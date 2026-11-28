@@ -7,6 +7,7 @@ import (
 	"time"
 )
 
+// Result holds the outcome of a single check.
 type Result struct {
 	URL        string
 	Up         bool
@@ -15,7 +16,7 @@ type Result struct {
 }
 
 func main() {
-	// Make sure the user typed: probe check <url>
+	// Only one command for now: probe check <url>
 	if len(os.Args) != 3 || os.Args[1] != "check" {
 		fmt.Fprintln(os.Stderr, "usage: probe check <url>")
 		os.Exit(1)
@@ -23,18 +24,18 @@ func main() {
 
 	url := os.Args[2]
 
-	// Give up after 10s so a server that never answers can't hang the probe
+	// The default client has no timeout, so a stuck server would hang us forever.
 	client := &http.Client{Timeout: 10 * time.Second}
 
 	res := check(client, url)
 
-	// No answer at all
+	// Never got a response (DNS, connection, timeout, etc).
 	if res.Err != nil {
 		fmt.Fprintln(os.Stderr, "DOWN", res.URL, res.Err)
 		os.Exit(1)
 	}
 
-	// The server answered, but with an error code
+	// Got a response, but not a healthy one.
 	if !res.Up {
 		fmt.Fprintln(os.Stderr, "DOWN", res.URL, res.StatusCode)
 		os.Exit(1)
@@ -43,17 +44,16 @@ func main() {
 	fmt.Println("UP", res.URL, res.StatusCode)
 }
 
-// check visits url once and reports what happened.
-// It never prints or exits; that's main's job.
+// check hits the URL once and returns what happened.
+// Printing and exit codes are handled in main.
 func check(client *http.Client, url string) Result {
-	// Send the request
 	resp, err := client.Get(url)
 	if err != nil {
 		return Result{URL: url, Err: err}
 	}
 	defer resp.Body.Close()
 
-	// 200-399 means OK; 4xx/5xx means the site is broken
+	// Treat anything outside 200-399 as down.
 	if resp.StatusCode < 200 || resp.StatusCode >= 400 {
 		return Result{URL: url, StatusCode: resp.StatusCode}
 	}
