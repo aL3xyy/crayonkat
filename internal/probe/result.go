@@ -1,0 +1,27 @@
+// Package probe runs uptime checks and reports the results.
+package probe
+
+import "time"
+
+// Status is the outcome of a check.
+type Status string
+
+const (
+	StatusUp       Status = "UP"
+	StatusDegraded Status = "DEGRADED" // Works, but slow.
+	StatusDown     Status = "DOWN"
+	StatusUnknown  Status = "UNKNOWN" // Can't tell, e.g. we got rate limited.
+)
+
+// Reason explains why a check isn't UP. Empty when it is.
+type Reason string
+
+// Result holds the outcome of a single check.
+type Result struct {
+	URL        string
+	Status     Status
+	Reason     Reason
+	StatusCode int           // 0 if we never got a response.
+	Latency    time.Duration // How long the check took.
+	Err        error         // nil if we got a response, even a bad one.
+}
