@@ -26,20 +26,23 @@ The `probe check` command sends one HTTP request to a URL and reports the result
 
 ```bash
 go run ./cmd/probe check https://example.com
-# UP 200 https://example.com
+# UP 200 https://example.com 422ms
 ```
 
 | Situation | Result | Exit code |
 |---|---|---|
 | Status 200 to 399 | `UP` | `0` |
-| Status 4xx or 5xx | `DOWN` | `1` |
-| No response (DNS failure, refused connection, timeout after 10s) | `DOWN` | `1` |
-| Wrong arguments | usage message | `1` |
+| Status 4xx or 5xx | `DOWN` | `2` |
+| No response (DNS failure, refused connection, timeout after 15s) | `DOWN` | `2` |
+| Invalid URL | `UNKNOWN` | `3` |
+| Wrong arguments | usage message | `3` |
 
-Results go to stdout and errors to stderr, so you can script it:
+Exit codes follow the Nagios convention (`0` OK, `1` warning, `2` critical, `3` unknown), so other monitoring tools can read them.
+
+The result goes to stdout and error details to stderr, so you can script it:
 
 ```bash
-go run ./cmd/probe check https://example.com || echo "site is down"
+go run ./cmd/probe check https://example.com || echo "site is not up"
 ```
 
 ## Coming next

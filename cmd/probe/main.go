@@ -1,62 +1,63 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"os"
+	"os/signal"
 	"time"
+
+	"github.com/aL3xyy/crayonkat/internal/probe"
 )
 
-// Result holds the outcome of a single check.
-type Result struct {
-	URL        string
-	Up         bool
-	StatusCode int
-	Err        error
-}
+// Exit codes follow the Nagios convention, which most monitoring tools already understand.
+const (
+	exitUp       = 0
+	exitDegraded = 1
+	exitDown     = 2
+	exitUnknown  = 3
+)
 
 func main() {
-	// Only one command for now: probe check <url>
-	if len(os.Args) != 3 || os.Args[1] != "check" {
-		fmt.Fprintln(os.Stderr, "usage: probe check <url>")
-		os.Exit(1)
-	}
-
-	url := os.Args[2]
-
-	// The default client has no timeout, so a stuck server would hang us forever.
-	client := &http.Client{Timeout: 10 * time.Second}
-
-	res := check(client, url)
-
-	// Never got a response (DNS, connection, timeout, etc).
-	if res.Err != nil {
-		fmt.Fprintln(os.Stderr, "DOWN", res.URL, res.Err)
-		os.Exit(1)
-	}
-
-	// Got a response, but not a healthy one.
-	if !res.Up {
-		fmt.Fprintln(os.Stderr, "DOWN", res.URL, res.StatusCode)
-		os.Exit(1)
-	}
-
-	fmt.Println("UP", res.URL, res.StatusCode)
+	os.Exit(run(os.Args[1:]))
 }
 
-// check hits the URL once and returns what happened.
-// Printing and exit codes are handled in main.
-func check(client *http.Client, url string) Result {
-	resp, err := client.Get(url)
-	if err != nil {
-		return Result{URL: url, Err: err}
+// run does the actual work and hands back an exit code.
+// It lives outside main because os.Exit skips defers, and we want ours to run.
+func run(args []string) int {
+	if len(args) != 2 || args[0] != "check" {
+		fmt.Fprintln(os.Stderr, "usage: probe check <url>")
+		return exitUnknown
 	}
-	defer resp.Body.Close()
+	url := args[1]
 
-	// Treat anything outside 200-399 as down.
-	if resp.StatusCode < 200 || resp.StatusCode >= 400 {
-		return Result{URL: url, StatusCode: resp.StatusCode}
+	// If someone hits Ctrl+C, cancel the request instead of just dying.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	// Give up after 15s. The requirements doc calls that DOWN.
+	client := &http.Client{Timeout: 15 * time.Second}
+
+	res := probe.Check(ctx, client, url)
+
+	fmt.Println(res.Status, res.StatusCode, res.URL, res.Latency.Round(time.Millisecond))
+	if res.Err != nil {
+		fmt.Fprintln(os.Stderr, "error:", res.Err)
 	}
+	return exitCode(res.Status)
+}
 
-	return Result{URL: url, Up: true, StatusCode: resp.StatusCode}
+// exitCode maps a check status to the exit code scripts will see.
+func exitCode(s probe.Status) int {
+	switch s {
+	case probe.StatusUp:
+		return exitUp
+	case probe.StatusDegraded:
+		return exitDegraded
+	case probe.StatusDown:
+		return exitDown
+	default:
+		return exitUnknown
+	}
 }
