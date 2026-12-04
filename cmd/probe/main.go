@@ -41,7 +41,12 @@ func run(args []string) int {
 
 	res := probe.Check(ctx, client, url)
 
-	fmt.Println(res.Status, res.StatusCode, res.URL, res.Latency.Round(time.Millisecond))
+	// Print "-" when there's no reason, so the columns always line up for scripts.
+	reason := res.Reason
+	if reason == "" {
+		reason = "-"
+	}
+	fmt.Println(res.Status, reason, res.StatusCode, res.URL, res.Latency.Round(time.Millisecond))
 	if res.Err != nil {
 		fmt.Fprintln(os.Stderr, "error:", res.Err)
 	}

@@ -2,6 +2,7 @@ package probe
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"net"
 	"net/http"
@@ -48,5 +49,9 @@ func failureReason(err error) Reason {
 	if errors.As(err, &dnsErr) {
 		return ReasonDNS
 	}
-	return ""
+	var certErr *tls.CertificateVerificationError
+	if errors.As(err, &certErr) {
+		return ReasonTLS
+	}
+	return ReasonOther
 }

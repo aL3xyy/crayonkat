@@ -26,14 +26,19 @@ The `probe check` command sends one HTTP request to a URL and reports the result
 
 ```bash
 go run ./cmd/probe check https://example.com
-# UP 200 https://example.com 422ms
+# UP - 200 https://example.com 422ms
+
+go run ./cmd/probe check http://does-not-exist.invalid
+# DOWN DNS 0 http://does-not-exist.invalid 1ms
 ```
+
+Each line is: status, reason (`-` when UP), status code, URL, latency.
 
 | Situation | Result | Exit code |
 |---|---|---|
 | Status 200 to 399 | `UP` | `0` |
 | Status 4xx or 5xx | `DOWN` | `2` |
-| No response (DNS failure, refused connection, timeout after 15s) | `DOWN` | `2` |
+| No response | `DOWN` with a reason: `TIMEOUT` (15s), `REFUSED`, `DNS`, `TLS` or `OTHER` | `2` |
 | Invalid URL | `UNKNOWN` | `3` |
 | Wrong arguments | usage message | `3` |
 
@@ -47,7 +52,6 @@ go run ./cmd/probe check https://example.com || echo "site is not up"
 
 ## Coming next
 
-- Classify *why* a check failed (DNS, refused, timeout, TLS)
 - TCP, DNS and TLS certificate checks
 - A control plane that stores results in PostgreSQL and opens incidents
 - Probes in 3 regions with a majority vote

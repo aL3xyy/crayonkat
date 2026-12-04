@@ -71,9 +71,37 @@ func TestCheckFailures(t *testing.T) {
 		{
 			name: "unknown domain fails dns",
 			setup: func(t *testing.T) (*http.Client, string) {
+				// .invalid is reserved, so it's guaranteed never to resolve.
 				return &http.Client{}, "http://does-not-exist.invalid"
 			},
 			wantReason: ReasonDNS,
+		},
+		{
+			name: "untrusted cert fails tls",
+			setup: func(t *testing.T) (*http.Client, string) {
+				// The test server signs its own cert, so a plain client won't trust it.
+				srv := httptest.NewTLSServer(http.NotFoundHandler())
+				t.Cleanup(srv.Close)
+				return &http.Client{}, srv.URL
+			},
+			wantReason: ReasonTLS,
+		},
+		{
+			name: "server hangs up mid-request is other",
+			setup: func(t *testing.T) (*http.Client, string) {
+				// Grab the raw connection and close it without sending anything back.
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					conn, _, err := w.(http.Hijacker).Hijack()
+					if err != nil {
+						t.Errorf("hijack: %v", err)
+						return
+					}
+					conn.Close()
+				}))
+				t.Cleanup(srv.Close)
+				return &http.Client{}, srv.URL
+			},
+			wantReason: ReasonOther,
 		},
 	}
 

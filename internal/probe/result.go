@@ -21,6 +21,7 @@ const (
 	ReasonRefused Reason = "REFUSED"
 	ReasonDNS     Reason = "DNS"
 	ReasonTLS     Reason = "TLS"
+	ReasonOther   Reason = "OTHER" // Failed in a way that isn't classified yet.
 )
 
 // Result holds the outcome of a single check.
