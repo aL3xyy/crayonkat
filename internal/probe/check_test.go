@@ -8,12 +8,12 @@ import (
 )
 
 // TestCheck covers the cases where the server does answer,
-// so all we care about is the status code.
+// so only the status code matters.
 func TestCheck(t *testing.T) {
 	tests := []struct {
 		name       string
 		code       int    // status the fake server sends back
-		wantStatus Status // what we expect Check to say
+		wantStatus Status // what Check should report
 	}{
 		{name: "200 is up", code: http.StatusOK, wantStatus: StatusUp},
 		{name: "500 is down", code: http.StatusInternalServerError, wantStatus: StatusDown},
@@ -37,7 +37,7 @@ func TestCheck(t *testing.T) {
 }
 
 // TestCheckFailures covers the cases where nothing comes back at all,
-// and checks that we can tell why.
+// and checks that Check reports why.
 func TestCheckFailures(t *testing.T) {
 	tests := []struct {
 		name       string

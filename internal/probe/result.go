@@ -10,7 +10,7 @@ const (
 	StatusUp       Status = "UP"
 	StatusDegraded Status = "DEGRADED" // Works, but slow.
 	StatusDown     Status = "DOWN"
-	StatusUnknown  Status = "UNKNOWN" // Can't tell, e.g. we got rate limited.
+	StatusUnknown  Status = "UNKNOWN" // Can't tell, e.g. the probe got rate limited.
 )
 
 // Reason explains why a check isn't UP. Empty when it is.
@@ -28,7 +28,7 @@ type Result struct {
 	URL        string
 	Status     Status
 	Reason     Reason
-	StatusCode int           // 0 if we never got a response.
+	StatusCode int           // 0 if no response came back.
 	Latency    time.Duration // How long the check took.
-	Err        error         // nil if we got a response, even a bad one.
+	Err        error         // nil if a response came back, even a bad one.
 }

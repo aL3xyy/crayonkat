@@ -24,7 +24,7 @@ func main() {
 }
 
 // run does the actual work and hands back an exit code.
-// It lives outside main because os.Exit skips defers, and we want ours to run.
+// It lives outside main because os.Exit skips defers, and run's defers need to fire.
 func run(args []string) int {
 	if len(args) != 2 || args[0] != "check" {
 		fmt.Fprintln(os.Stderr, "usage: probe check <url>")

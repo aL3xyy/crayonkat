@@ -13,7 +13,7 @@ import (
 func Check(ctx context.Context, client *http.Client, url string) Result {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		// The URL itself is broken, so we never even reached the site.
+		// The URL itself is broken, so the site was never contacted.
 		return Result{URL: url, Status: StatusUnknown, Err: err}
 	}
 
@@ -35,7 +35,7 @@ func Check(ctx context.Context, client *http.Client, url string) Result {
 	return res
 }
 
-// failureReason works out why we got no response.
+// failureReason works out why a request got no response.
 func failureReason(err error) Reason {
 	var netErr net.Error
 	if errors.As(err, &netErr) && netErr.Timeout() {
