@@ -16,6 +16,13 @@ const (
 // Reason explains why a check isn't UP. Empty when it is.
 type Reason string
 
+const (
+	ReasonTimeout Reason = "TIMEOUT"
+	ReasonRefused Reason = "REFUSED"
+	ReasonDNS     Reason = "DNS"
+	ReasonTLS     Reason = "TLS"
+)
+
 // Result holds the outcome of a single check.
 type Result struct {
 	URL        string

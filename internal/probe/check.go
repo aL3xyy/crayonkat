@@ -2,6 +2,8 @@ package probe
 
 import (
 	"context"
+	"errors"
+	"net"
 	"net/http"
 	"time"
 )
@@ -20,7 +22,7 @@ func Check(ctx context.Context, client *http.Client, url string) Result {
 	latency := time.Since(start)
 	if err != nil {
 		// Nothing came back. Could be DNS, a refused connection or a timeout.
-		return Result{URL: url, Status: StatusDown, Latency: latency, Err: err}
+		return Result{URL: url, Status: StatusDown, Reason: failureReason(err), Latency: latency, Err: err}
 	}
 	defer resp.Body.Close()
 
@@ -31,4 +33,20 @@ func Check(ctx context.Context, client *http.Client, url string) Result {
 		res.Status = StatusDown
 	}
 	return res
+}
+
+// failureReason works out why we got no response.
+func failureReason(err error) Reason {
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return ReasonTimeout
+	}
+	if isRefused(err) {
+		return ReasonRefused
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		return ReasonDNS
+	}
+	return ""
 }
