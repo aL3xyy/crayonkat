@@ -17,11 +17,12 @@ const (
 type Reason string
 
 const (
-	ReasonTimeout Reason = "TIMEOUT"
-	ReasonRefused Reason = "REFUSED"
-	ReasonDNS     Reason = "DNS"
-	ReasonTLS     Reason = "TLS"
-	ReasonOther   Reason = "OTHER" // Failed in a way that isn't classified yet.
+	ReasonTimeout    Reason = "TIMEOUT"
+	ReasonRefused    Reason = "REFUSED"
+	ReasonDNS        Reason = "DNS"
+	ReasonTLS        Reason = "TLS"
+	ReasonHTTPStatus Reason = "HTTP_STATUS" // Server answered, but with a 4xx or 5xx.
+	ReasonOther      Reason = "OTHER"       // Failed in a way that isn't classified yet.
 )
 
 // Result holds the outcome of a single check.

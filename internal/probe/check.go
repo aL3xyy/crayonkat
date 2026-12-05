@@ -31,6 +31,7 @@ func Check(ctx context.Context, client *http.Client, url string) Result {
 		res.Status = StatusUp
 	} else {
 		res.Status = StatusDown
+		res.Reason = ReasonHTTPStatus
 	}
 	return res
 }

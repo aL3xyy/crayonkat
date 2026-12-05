@@ -2,10 +2,9 @@
 
 <img width="1402" height="1122" alt="Kawaii Cat Hugging a Giant Crayon" src="https://github.com/user-attachments/assets/6e779c19-f6d6-46e1-86b2-894e04d030db" />
 
-
 Multi-region uptime and incident monitoring with a highly available control plane, written in Go.
 
-> 🚧 **Early development.** Design is done, and I'm now writing code: **Phase 1, networking**, building the probe that checks whether a site is up.
+> 🚧 **Early development.** Phase 1 (networking) is in progress: the probe that checks whether a site is up.
 
 ## Progress
 
@@ -37,7 +36,7 @@ Each line is: status, reason (`-` when UP), status code, URL, latency.
 | Situation | Result | Exit code |
 |---|---|---|
 | Status 200 to 399 | `UP` | `0` |
-| Status 4xx or 5xx | `DOWN` | `2` |
+| Any other status (4xx, 5xx) | `DOWN` with reason `HTTP_STATUS` | `2` |
 | No response | `DOWN` with a reason: `TIMEOUT` (15s), `REFUSED`, `DNS`, `TLS` or `OTHER` | `2` |
 | Invalid URL | `UNKNOWN` | `3` |
 | Wrong arguments | usage message | `3` |
