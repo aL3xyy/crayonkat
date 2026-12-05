@@ -35,7 +35,8 @@ Each line is: status, reason (`-` when UP), status code, URL, latency.
 
 | Situation | Result | Exit code |
 |---|---|---|
-| Status 200 to 399 | `UP` | `0` |
+| Status 200 to 399 in under 10s | `UP` | `0` |
+| Status 200 to 399, but 10s or slower | `DEGRADED` with reason `SLOW` | `1` |
 | Status 429 (rate limited) | `UNKNOWN` with reason `RATE_LIMITED` | `3` |
 | Any other status (4xx, 5xx) | `DOWN` with reason `HTTP_STATUS` | `2` |
 | No response | `DOWN` with a reason: `TIMEOUT` (15s), `REFUSED`, `DNS`, `TLS` or `OTHER` | `2` |

@@ -23,6 +23,7 @@ const (
 	ReasonTLS         Reason = "TLS"
 	ReasonHTTPStatus  Reason = "HTTP_STATUS"  // Server answered, but with an error status.
 	ReasonRateLimited Reason = "RATE_LIMITED" // Server sent 429, too many requests from the probe.
+	ReasonSlow        Reason = "SLOW"         // Server answered fine, but took too long.
 	ReasonOther       Reason = "OTHER"        // Failed in a way that isn't classified yet.
 )
 

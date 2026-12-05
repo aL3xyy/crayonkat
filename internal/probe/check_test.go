@@ -3,7 +3,6 @@ package probe
 import (
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 	"time"
 )
@@ -42,27 +41,32 @@ func TestCheck(t *testing.T) {
 	}
 }
 
-// TestFromStatusCode checks what each status code means for the site,
+// TestFromResponse checks what a status code and response time mean for the site,
 // no server needed.
-func TestFromStatusCode(t *testing.T) {
+func TestFromResponse(t *testing.T) {
 	tests := []struct {
+		name       string
 		code       int
+		latency    time.Duration
 		wantStatus Status
 		wantReason Reason
 	}{
-		{code: 200, wantStatus: StatusUp},
-		{code: 399, wantStatus: StatusUp}, // last code that still counts as up
-		{code: 400, wantStatus: StatusDown, wantReason: ReasonHTTPStatus},
-		{code: 429, wantStatus: StatusUnknown, wantReason: ReasonRateLimited},
-		{code: 500, wantStatus: StatusDown, wantReason: ReasonHTTPStatus},
+		{name: "200 is up", code: 200, wantStatus: StatusUp},
+		{name: "399 is still up", code: 399, wantStatus: StatusUp},
+		{name: "400 is down", code: 400, wantStatus: StatusDown, wantReason: ReasonHTTPStatus},
+		{name: "429 is unknown", code: 429, wantStatus: StatusUnknown, wantReason: ReasonRateLimited},
+		{name: "500 is down", code: 500, wantStatus: StatusDown, wantReason: ReasonHTTPStatus},
+		{name: "just under 10s is up", code: 200, latency: 10*time.Second - time.Millisecond, wantStatus: StatusUp},
+		{name: "10s is degraded", code: 200, latency: 10 * time.Second, wantStatus: StatusDegraded, wantReason: ReasonSlow},
+		{name: "slow 500 is still down", code: 500, latency: 12 * time.Second, wantStatus: StatusDown, wantReason: ReasonHTTPStatus},
 	}
 
 	for _, tt := range tests {
-		t.Run(strconv.Itoa(tt.code), func(t *testing.T) {
-			gotStatus, gotReason := fromStatusCode(tt.code)
+		t.Run(tt.name, func(t *testing.T) {
+			gotStatus, gotReason := fromResponse(tt.code, tt.latency)
 			if gotStatus != tt.wantStatus || gotReason != tt.wantReason {
-				t.Errorf("fromStatusCode(%d) = %s, %q, want %s, %q",
-					tt.code, gotStatus, gotReason, tt.wantStatus, tt.wantReason)
+				t.Errorf("fromResponse(%d, %v) = %s, %q, want %s, %q",
+					tt.code, tt.latency, gotStatus, gotReason, tt.wantStatus, tt.wantReason)
 			}
 		})
 	}

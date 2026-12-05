@@ -26,20 +26,25 @@ func Check(ctx context.Context, client *http.Client, url string) Result {
 	}
 	defer resp.Body.Close()
 
-	status, reason := fromStatusCode(resp.StatusCode)
+	status, reason := fromResponse(resp.StatusCode, latency)
 	return Result{URL: url, Status: status, Reason: reason, StatusCode: resp.StatusCode, Latency: latency}
 }
 
-// fromStatusCode works out what a status code means for the site.
-func fromStatusCode(code int) (Status, Reason) {
+// slowAfter is how long a good response can take before it counts as DEGRADED.
+const slowAfter = 10 * time.Second
+
+// fromResponse works out what a status code and response time mean for the site.
+func fromResponse(code int, latency time.Duration) (Status, Reason) {
 	switch {
-	case code >= 200 && code < 400:
-		return StatusUp, ""
 	case code == http.StatusTooManyRequests:
 		// The server is alive, it just won't answer the probe right now.
 		return StatusUnknown, ReasonRateLimited
-	default:
+	case code < 200 || code >= 400:
 		return StatusDown, ReasonHTTPStatus
+	case latency >= slowAfter:
+		return StatusDegraded, ReasonSlow
+	default:
+		return StatusUp, ""
 	}
 }
 
