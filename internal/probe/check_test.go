@@ -3,6 +3,7 @@ package probe
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -36,6 +37,32 @@ func TestCheck(t *testing.T) {
 			}
 			if got.Reason != tt.wantReason {
 				t.Errorf("reason = %q, want %q", got.Reason, tt.wantReason)
+			}
+		})
+	}
+}
+
+// TestFromStatusCode checks what each status code means for the site,
+// no server needed.
+func TestFromStatusCode(t *testing.T) {
+	tests := []struct {
+		code       int
+		wantStatus Status
+		wantReason Reason
+	}{
+		{code: 200, wantStatus: StatusUp},
+		{code: 399, wantStatus: StatusUp}, // last code that still counts as up
+		{code: 400, wantStatus: StatusDown, wantReason: ReasonHTTPStatus},
+		{code: 429, wantStatus: StatusUnknown, wantReason: ReasonRateLimited},
+		{code: 500, wantStatus: StatusDown, wantReason: ReasonHTTPStatus},
+	}
+
+	for _, tt := range tests {
+		t.Run(strconv.Itoa(tt.code), func(t *testing.T) {
+			gotStatus, gotReason := fromStatusCode(tt.code)
+			if gotStatus != tt.wantStatus || gotReason != tt.wantReason {
+				t.Errorf("fromStatusCode(%d) = %s, %q, want %s, %q",
+					tt.code, gotStatus, gotReason, tt.wantStatus, tt.wantReason)
 			}
 		})
 	}

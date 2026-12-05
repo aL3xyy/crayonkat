@@ -26,14 +26,21 @@ func Check(ctx context.Context, client *http.Client, url string) Result {
 	}
 	defer resp.Body.Close()
 
-	res := Result{URL: url, StatusCode: resp.StatusCode, Latency: latency}
-	if resp.StatusCode >= 200 && resp.StatusCode < 400 {
-		res.Status = StatusUp
-	} else {
-		res.Status = StatusDown
-		res.Reason = ReasonHTTPStatus
+	status, reason := fromStatusCode(resp.StatusCode)
+	return Result{URL: url, Status: status, Reason: reason, StatusCode: resp.StatusCode, Latency: latency}
+}
+
+// fromStatusCode works out what a status code means for the site.
+func fromStatusCode(code int) (Status, Reason) {
+	switch {
+	case code >= 200 && code < 400:
+		return StatusUp, ""
+	case code == http.StatusTooManyRequests:
+		// The server is alive, it just won't answer the probe right now.
+		return StatusUnknown, ReasonRateLimited
+	default:
+		return StatusDown, ReasonHTTPStatus
 	}
-	return res
 }
 
 // failureReason works out why a request got no response.
