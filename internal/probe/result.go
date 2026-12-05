@@ -30,6 +30,6 @@ type Result struct {
 	Status     Status
 	Reason     Reason
 	StatusCode int           // 0 if no response came back.
-	Latency    time.Duration // How long the check took.
+	Latency    time.Duration // Time until the response headers came back.
 	Err        error         // nil if a response came back, even a bad one.
 }

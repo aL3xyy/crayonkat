@@ -22,7 +22,6 @@ func Check(ctx context.Context, client *http.Client, url string) Result {
 	resp, err := client.Do(req)
 	latency := time.Since(start)
 	if err != nil {
-		// Nothing came back. Could be DNS, a refused connection or a timeout.
 		return Result{URL: url, Status: StatusDown, Reason: failureReason(err), Latency: latency, Err: err}
 	}
 	defer resp.Body.Close()
