@@ -17,14 +17,15 @@ const (
 type Reason string
 
 const (
-	ReasonTimeout     Reason = "TIMEOUT"
-	ReasonRefused     Reason = "REFUSED"
-	ReasonDNS         Reason = "DNS"
-	ReasonTLS         Reason = "TLS"
-	ReasonHTTPStatus  Reason = "HTTP_STATUS"  // Server answered, but with an error status.
-	ReasonRateLimited Reason = "RATE_LIMITED" // Server sent 429, too many requests from the probe.
-	ReasonSlow        Reason = "SLOW"         // Server answered fine, but took too long.
-	ReasonOther       Reason = "OTHER"        // Failed in a way that isn't classified yet.
+	ReasonTimeout            Reason = "TIMEOUT"
+	ReasonRefused            Reason = "REFUSED"
+	ReasonDNS                Reason = "DNS"
+	ReasonTLS                Reason = "TLS"
+	ReasonHTTPStatus         Reason = "HTTP_STATUS"         // Server answered, but with an error status.
+	ReasonRateLimited        Reason = "RATE_LIMITED"        // Server sent 429, too many requests from the probe.
+	ReasonSlow               Reason = "SLOW"                // Server answered fine, but took too long.
+	ReasonUnexpectedRedirect Reason = "UNEXPECTED_REDIRECT" // Redirects ended up on another site.
+	ReasonOther              Reason = "OTHER"               // Failed in a way that isn't classified yet.
 )
 
 // Result holds the outcome of a single check.

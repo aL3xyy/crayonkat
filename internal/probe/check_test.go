@@ -3,6 +3,7 @@ package probe
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -48,6 +49,7 @@ func TestFromResponse(t *testing.T) {
 		name       string
 		code       int
 		latency    time.Duration
+		leftSite   bool
 		wantStatus Status
 		wantReason Reason
 	}{
@@ -58,15 +60,72 @@ func TestFromResponse(t *testing.T) {
 		{name: "500 is down", code: 500, wantStatus: StatusDown, wantReason: ReasonHTTPStatus},
 		{name: "just under 10s is up", code: 200, latency: 10*time.Second - time.Millisecond, wantStatus: StatusUp},
 		{name: "10s is degraded", code: 200, latency: 10 * time.Second, wantStatus: StatusDegraded, wantReason: ReasonSlow},
+		{name: "redirect to another site is down", code: 200, leftSite: true, wantStatus: StatusDown, wantReason: ReasonUnexpectedRedirect},
+		{name: "redirect away beats a 500", code: 500, leftSite: true, wantStatus: StatusDown, wantReason: ReasonUnexpectedRedirect},
 		{name: "slow 500 is still down", code: 500, latency: 12 * time.Second, wantStatus: StatusDown, wantReason: ReasonHTTPStatus},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gotStatus, gotReason := fromResponse(tt.code, tt.latency)
+			gotStatus, gotReason := fromResponse(tt.code, tt.latency, tt.leftSite)
 			if gotStatus != tt.wantStatus || gotReason != tt.wantReason {
-				t.Errorf("fromResponse(%d, %v) = %s, %q, want %s, %q",
-					tt.code, tt.latency, gotStatus, gotReason, tt.wantStatus, tt.wantReason)
+				t.Errorf("fromResponse(%d, %v, %v) = %s, %q, want %s, %q",
+					tt.code, tt.latency, tt.leftSite, gotStatus, gotReason, tt.wantStatus, tt.wantReason)
+			}
+		})
+	}
+}
+
+// TestSameSite checks which hosts count as the same site for the redirect rule.
+func TestSameSite(t *testing.T) {
+	tests := []struct {
+		a, b string
+		want bool
+	}{
+		{a: "example.com", b: "example.com", want: true},
+		{a: "example.com", b: "www.example.com", want: true},
+		{a: "Example.COM", b: "example.com", want: true}, // hostnames ignore case
+		{a: "www.bbc.co.uk", b: "news.bbc.co.uk", want: true},
+		{a: "example.com", b: "example.org", want: false},
+		{a: "alice.github.io", b: "bob.github.io", want: false}, // different owners under github.io
+		{a: "127.0.0.1", b: "127.0.0.1", want: true},
+		{a: "10.0.0.1", b: "127.0.0.1", want: false}, // IPs have to match exactly
+		{a: "localhost", b: "127.0.0.1", want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.a+" vs "+tt.b, func(t *testing.T) {
+			if got := sameSite(tt.a, tt.b); got != tt.want {
+				t.Errorf("sameSite(%q, %q) = %v, want %v", tt.a, tt.b, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestCheckRedirect follows real redirects. Both servers run on this machine,
+// so "another site" is faked by sending the redirect to localhost instead of 127.0.0.1.
+func TestCheckRedirect(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	t.Cleanup(target.Close)
+
+	tests := []struct {
+		name       string
+		to         string // where the first server redirects to
+		wantStatus Status
+		wantReason Reason
+	}{
+		{name: "same host is up", to: target.URL, wantStatus: StatusUp},
+		{name: "other host is down", to: strings.Replace(target.URL, "127.0.0.1", "localhost", 1), wantStatus: StatusDown, wantReason: ReasonUnexpectedRedirect},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.RedirectHandler(tt.to, http.StatusFound))
+			defer srv.Close()
+
+			got := Check(t.Context(), srv.Client(), srv.URL)
+			if got.Status != tt.wantStatus || got.Reason != tt.wantReason {
+				t.Errorf("got %s %q, want %s %q", got.Status, got.Reason, tt.wantStatus, tt.wantReason)
 			}
 		})
 	}

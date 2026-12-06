@@ -35,6 +35,7 @@ Each line is: status, reason (`-` when UP), status code, URL, latency.
 
 | Situation | Result | Exit code |
 |---|---|---|
+| Redirected to another site | `DOWN` with reason `UNEXPECTED_REDIRECT` | `2` |
 | Status 200 to 399 in under 10s | `UP` | `0` |
 | Status 200 to 399, but 10s or slower | `DEGRADED` with reason `SLOW` | `1` |
 | Status 429 (rate limited) | `UNKNOWN` with reason `RATE_LIMITED` | `3` |
@@ -60,7 +61,7 @@ go run ./cmd/probe check https://example.com || echo "site is not up"
 
 ## Requirements
 
-- Go 1.25+
+- Go 1.26+
 
 ## Docs
 

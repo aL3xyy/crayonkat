@@ -6,7 +6,10 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"strings"
 	"time"
+
+	"golang.org/x/net/publicsuffix"
 )
 
 // Check does a single GET to url and tells you how it went.
@@ -26,16 +29,22 @@ func Check(ctx context.Context, client *http.Client, url string) Result {
 	}
 	defer resp.Body.Close()
 
-	status, reason := fromResponse(resp.StatusCode, latency)
+	// resp.Request is the last request in the redirect chain, so its host is where things ended up.
+	leftSite := !sameSite(req.URL.Hostname(), resp.Request.URL.Hostname())
+	status, reason := fromResponse(resp.StatusCode, latency, leftSite)
 	return Result{URL: url, Status: status, Reason: reason, StatusCode: resp.StatusCode, Latency: latency}
 }
 
 // slowAfter is how long a good response can take before it counts as DEGRADED.
 const slowAfter = 10 * time.Second
 
-// fromResponse works out what a status code and response time mean for the site.
-func fromResponse(code int, latency time.Duration) (Status, Reason) {
+// fromResponse works out what a response means for the site: its status code,
+// how long it took, and whether redirects left the site.
+func fromResponse(code int, latency time.Duration, leftSite bool) (Status, Reason) {
 	switch {
+	case leftSite:
+		// Whatever answered isn't the monitored site, so its status code means nothing.
+		return StatusDown, ReasonUnexpectedRedirect
 	case code == http.StatusTooManyRequests:
 		// The server is alive, it just won't answer the probe right now.
 		return StatusUnknown, ReasonRateLimited
@@ -66,4 +75,19 @@ func failureReason(err error) Reason {
 		return ReasonTLS
 	}
 	return ReasonOther
+}
+
+// sameSite reports whether two hosts belong to the same site, e.g.
+// example.com and www.example.com.
+func sameSite(a, b string) bool {
+	if strings.EqualFold(a, b) {
+		return true
+	}
+	// IPs have no domain to share, so only an exact match counts.
+	if net.ParseIP(a) != nil || net.ParseIP(b) != nil {
+		return false
+	}
+	siteA, errA := publicsuffix.EffectiveTLDPlusOne(strings.ToLower(a))
+	siteB, errB := publicsuffix.EffectiveTLDPlusOne(strings.ToLower(b))
+	return errA == nil && errB == nil && siteA == siteB
 }
