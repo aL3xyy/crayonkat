@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/probe"
@@ -27,19 +28,20 @@ func main() {
 // It lives outside main because os.Exit skips defers, and run's defers need to fire.
 func run(args []string) int {
 	if len(args) != 2 || args[0] != "check" {
-		fmt.Fprintln(os.Stderr, "usage: probe check <url>")
+		fmt.Fprintln(os.Stderr, "usage: probe check <url | tcp://host:port>")
 		return exitUnknown
 	}
-	url := args[1]
+	target := args[1]
 
-	// If someone hits Ctrl+C, cancel the request instead of just dying.
+	// If someone hits Ctrl+C, cancel the check instead of just dying.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	// Give up after 15s. The requirements doc calls that DOWN.
-	client := &http.Client{Timeout: 15 * time.Second}
+	// Give up after 15s, whatever the kind of check. The requirements doc calls that DOWN.
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
 
-	res := probe.Check(ctx, client, url)
+	res := check(ctx, target)
 
 	// Print "-" when there's no reason, so the columns always line up for scripts.
 	reason := res.Reason
@@ -64,5 +66,17 @@ func exitCode(s probe.Status) int {
 		return exitDown
 	default:
 		return exitUnknown
+	}
+}
+
+// check runs the right kind of check for target, picked by its scheme.
+func check(ctx context.Context, target string) probe.Result {
+	scheme, rest, _ := strings.Cut(target, "://")
+	switch scheme {
+	case "tcp":
+		return probe.CheckTCP(ctx, rest)
+	default:
+		// The timeout comes from ctx, so the client doesn't need its own.
+		return probe.Check(ctx, &http.Client{}, target)
 	}
 }

@@ -21,7 +21,7 @@ A monitoring script on one machine isn't reliable. If the machine sleeps, crashe
 
 ## What works today
 
-The `probe check` command sends one HTTP request to a URL and reports the result:
+The `probe check` command checks one target and reports the result. A web URL gets an HTTP check, and `tcp://host:port` checks that a port accepts connections:
 
 ```bash
 go run ./cmd/probe check https://example.com
@@ -29,9 +29,12 @@ go run ./cmd/probe check https://example.com
 
 go run ./cmd/probe check http://does-not-exist.invalid
 # DOWN DNS 0 http://does-not-exist.invalid 1ms
+
+go run ./cmd/probe check tcp://example.com:443
+# UP - 0 tcp://example.com:443 120ms
 ```
 
-Each line is: status, reason (`-` when UP), status code, URL, latency.
+Each line is: status, reason (`-` when UP), HTTP status code (`0` when there isn't one), target, latency.
 
 | Situation | Result | Exit code |
 |---|---|---|
@@ -44,6 +47,8 @@ Each line is: status, reason (`-` when UP), status code, URL, latency.
 | Invalid URL | `UNKNOWN` | `3` |
 | Wrong arguments | usage message | `3` |
 
+For `tcp://` targets it's simpler: a completed TCP handshake is `UP`, a failure is `DOWN` with `TIMEOUT`, `REFUSED` or `DNS`, and a missing port is `UNKNOWN`.
+
 Exit codes follow the Nagios convention (`0` OK, `1` warning, `2` critical, `3` unknown), so other monitoring tools can read them.
 
 The result goes to stdout and error details to stderr, so you can script it:
@@ -54,7 +59,7 @@ go run ./cmd/probe check https://example.com || echo "site is not up"
 
 ## Coming next
 
-- TCP, DNS and TLS certificate checks
+- DNS and TLS certificate checks
 - A control plane that stores results in PostgreSQL and opens incidents
 - Probes in 3 regions with a majority vote
 - Alerts by Telegram and email
