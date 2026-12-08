@@ -1,0 +1,28 @@
+package probe
+
+import (
+	"context"
+	"net"
+	"time"
+)
+
+// CheckTCP opens a TCP connection to addr (host:port) and closes it again.
+// Timeouts are up to the caller, through ctx.
+func CheckTCP(ctx context.Context, addr string) Result {
+	target := "tcp://" + addr
+	if _, _, err := net.SplitHostPort(addr); err != nil {
+		// No usable host:port, so nothing was contacted.
+		return Result{URL: target, Status: StatusUnknown, Err: err}
+	}
+
+	var d net.Dialer
+	start := time.Now()
+	conn, err := d.DialContext(ctx, "tcp", addr)
+	latency := time.Since(start)
+	if err != nil {
+		return Result{URL: target, Status: StatusDown, Reason: failureReason(err), Latency: latency, Err: err}
+	}
+	conn.Close() // Only the handshake matters, nothing gets sent.
+
+	return Result{URL: target, Status: StatusUp, Latency: latency}
+}
