@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"net/http"
 	"os"
@@ -28,7 +29,7 @@ func main() {
 // It lives outside main because os.Exit skips defers, and run's defers need to fire.
 func run(args []string) int {
 	if len(args) != 2 || args[0] != "check" {
-		fmt.Fprintln(os.Stderr, "usage: probe check <url | tcp://host:port | dns://host>")
+		fmt.Fprintln(os.Stderr, "usage: probe check <url | tcp://host:port | dns://host | tls://host:port>")
 		return exitUnknown
 	}
 	target := args[1]
@@ -48,7 +49,12 @@ func run(args []string) int {
 	if reason == "" {
 		reason = "-"
 	}
-	fmt.Println(res.Status, reason, res.StatusCode, res.URL, res.Latency.Round(time.Millisecond))
+	fields := []any{res.Status, reason, res.StatusCode, res.URL, res.Latency.Round(time.Millisecond)}
+	if !res.CertExpiry.IsZero() {
+		// Only TLS checks read a cert. Keeping it last means the first 5 columns never move.
+		fields = append(fields, "expires="+res.CertExpiry.Format(time.DateOnly))
+	}
+	fmt.Println(fields...)
 	if res.Err != nil {
 		fmt.Fprintln(os.Stderr, "error:", res.Err)
 	}
@@ -77,6 +83,9 @@ func check(ctx context.Context, target string) probe.Result {
 		return probe.CheckTCP(ctx, rest)
 	case "dns":
 		return probe.CheckDNS(ctx, rest)
+	case "tls":
+		// A zero Dialer trusts the system's certificate authorities, like a browser.
+		return probe.CheckTLS(ctx, &tls.Dialer{}, rest)
 	default:
 		// The timeout comes from ctx, so the client doesn't need its own.
 		return probe.Check(ctx, &http.Client{}, target)
