@@ -8,7 +8,7 @@ type Status string
 
 const (
 	StatusUp       Status = "UP"
-	StatusDegraded Status = "DEGRADED" // Works, but slow.
+	StatusDegraded Status = "DEGRADED" // Works, but needs attention, e.g. slow or cert expiring soon.
 	StatusDown     Status = "DOWN"
 	StatusUnknown  Status = "UNKNOWN" // Can't tell, e.g. the probe got rate limited.
 )
@@ -25,6 +25,7 @@ const (
 	ReasonRateLimited        Reason = "RATE_LIMITED"        // Server sent 429, too many requests from the probe.
 	ReasonSlow               Reason = "SLOW"                // Server answered fine, but took too long.
 	ReasonUnexpectedRedirect Reason = "UNEXPECTED_REDIRECT" // Redirects ended up on another site.
+	ReasonCertExpiring       Reason = "CERT_EXPIRING"       // Cert is valid, but runs out soon.
 	ReasonOther              Reason = "OTHER"               // Failed in a way that isn't classified yet.
 )
 
