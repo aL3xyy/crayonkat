@@ -1,6 +1,6 @@
 # CrayonKat
 
-<img width="1402" height="1122" alt="Kawaii Cat Hugging a Giant Crayon" src="https://github.com/user-attachments/assets/6e779c19-f6d6-46e1-86b2-894e04d030db" />
+![CrayonKat: a cat drawing with a green crayon, next to the tagline "Probe. Verify. Stay up."](docs/assets/banner.png)
 
 Multi-region uptime and incident monitoring with a highly available control plane, written in Go.
 
