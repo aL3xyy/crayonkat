@@ -1,0 +1,27 @@
+package probe
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"time"
+)
+
+// CheckDNS looks up host and reports UP if it resolves to at least one address.
+// Timeouts are up to the caller, through ctx.
+func CheckDNS(ctx context.Context, host string) Result {
+	target := "dns://" + host
+	if host == "" || net.ParseIP(host) != nil {
+		// Nothing to look up, so nothing was contacted.
+		return Result{URL: target, Status: StatusUnknown, Err: fmt.Errorf("%q is not a hostname", host)}
+	}
+
+	start := time.Now()
+	_, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	latency := time.Since(start)
+	if err != nil {
+		return Result{URL: target, Status: StatusDown, Reason: failureReason(err), Latency: latency, Err: err}
+	}
+
+	return Result{URL: target, Status: StatusUp, Latency: latency}
+}
