@@ -35,6 +35,7 @@ type Result struct {
 	Status     Status
 	Reason     Reason
 	StatusCode int           // 0 if no response came back.
-	Latency    time.Duration // Time until the response headers came back.
-	Err        error         // nil if a response came back, even a bad one.
+	Latency    time.Duration // Time until the target answered (headers, handshake or lookup).
+	Err        error         // nil if the target answered, even badly.
+	CertExpiry time.Time     // When the cert runs out. Zero unless a TLS check read one.
 }
