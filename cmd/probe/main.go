@@ -28,7 +28,7 @@ func main() {
 // It lives outside main because os.Exit skips defers, and run's defers need to fire.
 func run(args []string) int {
 	if len(args) != 2 || args[0] != "check" {
-		fmt.Fprintln(os.Stderr, "usage: probe check <url | tcp://host:port>")
+		fmt.Fprintln(os.Stderr, "usage: probe check <url | tcp://host:port | dns://host>")
 		return exitUnknown
 	}
 	target := args[1]
@@ -75,6 +75,8 @@ func check(ctx context.Context, target string) probe.Result {
 	switch scheme {
 	case "tcp":
 		return probe.CheckTCP(ctx, rest)
+	case "dns":
+		return probe.CheckDNS(ctx, rest)
 	default:
 		// The timeout comes from ctx, so the client doesn't need its own.
 		return probe.Check(ctx, &http.Client{}, target)
