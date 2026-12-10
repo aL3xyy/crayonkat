@@ -63,8 +63,11 @@ func failureReason(err error) Reason {
 	if errors.As(err, &netErr) && netErr.Timeout() {
 		return ReasonTimeout
 	}
-	if isRefused(err) {
+	if errors.Is(err, errRefused) {
 		return ReasonRefused
+	}
+	if errors.Is(err, errReset) {
+		return ReasonReset
 	}
 	var dnsErr *net.DNSError
 	if errors.As(err, &dnsErr) {

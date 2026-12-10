@@ -19,6 +19,7 @@ type Reason string
 const (
 	ReasonTimeout            Reason = "TIMEOUT"
 	ReasonRefused            Reason = "REFUSED"
+	ReasonReset              Reason = "RESET" // The other side aborted the connection mid-way.
 	ReasonDNS                Reason = "DNS"
 	ReasonTLS                Reason = "TLS"
 	ReasonHTTPStatus         Reason = "HTTP_STATUS"         // Server answered, but with an error status.

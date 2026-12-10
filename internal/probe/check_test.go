@@ -1,6 +1,7 @@
 package probe
 
 import (
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -197,6 +198,26 @@ func TestCheckFailures(t *testing.T) {
 				return &http.Client{}, srv.URL
 			},
 			wantReason: ReasonOther,
+		},
+		{
+			name: "aborted connection is reset",
+			setup: func(t *testing.T) (*http.Client, string) {
+				// Linger 0 makes Close send RST instead of FIN, like a crashed server or a firewall killing the connection.
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					conn, _, err := w.(http.Hijacker).Hijack()
+					if err != nil {
+						t.Errorf("hijack: %v", err)
+						return
+					}
+					if err := conn.(*net.TCPConn).SetLinger(0); err != nil {
+						t.Errorf("set linger: %v", err)
+					}
+					conn.Close()
+				}))
+				t.Cleanup(srv.Close)
+				return &http.Client{}, srv.URL
+			},
+			wantReason: ReasonReset,
 		},
 	}
 
