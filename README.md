@@ -69,6 +69,21 @@ The result goes to stdout and error details to stderr, so you can script it:
 go run ./cmd/probe check https://example.com || echo "site is not up"
 ```
 
+To build a binary instead of using `go run`:
+
+```bash
+go build -o bin/probe ./cmd/probe
+./bin/probe check tls://example.com:443
+```
+
+## Tests
+
+```bash
+go test -race ./...
+```
+
+The tests don't need internet. They start real servers on `127.0.0.1` and cause each failure on purpose: a closed port for `REFUSED`, a reserved `.invalid` name for `DNS`, an untrusted self-signed cert for `TLS`, a connection closed with RST for `RESET`, and so on. They're table-driven and run with the race detector.
+
 ## Coming next
 
 - A scheduler that runs many checks on a timer, with a bounded worker pool
@@ -83,4 +98,4 @@ go run ./cmd/probe check https://example.com || echo "site is not up"
 ## Docs
 
 - [Requirements](docs/design/000-requirements.md): what CrayonKat must do and why
-- [Architecture decisions](docs/adr/): records of key design choices
+- [Probe design](docs/design/001-probe.md): how `probe check` works, the decisions behind it, and its known limits
