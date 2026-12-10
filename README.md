@@ -49,7 +49,7 @@ Each line is: status, reason (`-` when UP), HTTP status code (`0` when there isn
 | Status 200 to 399, but 10s or slower | `DEGRADED` with reason `SLOW` | `1` |
 | Status 429 (rate limited) | `UNKNOWN` with reason `RATE_LIMITED` | `3` |
 | Any other status (4xx, 5xx) | `DOWN` with reason `HTTP_STATUS` | `2` |
-| No response | `DOWN` with a reason: `TIMEOUT` (15s), `REFUSED`, `DNS`, `TLS` or `OTHER` | `2` |
+| No response | `DOWN` with a reason: `TIMEOUT` (15s), `REFUSED`, `RESET`, `DNS`, `TLS` or `OTHER` | `2` |
 | Invalid URL | `UNKNOWN` | `3` |
 | Wrong arguments | usage message | `3` |
 
@@ -58,6 +58,8 @@ For `tcp://` targets it's simpler: a completed TCP handshake is `UP`, a failure 
 For `dns://` targets, a name that resolves to at least one address is `UP`, a lookup that fails is `DOWN` with `DNS` or `TIMEOUT`, and an empty name or an IP is `UNKNOWN`. It uses the machine's own resolver, so a cached answer can hide a fresh DNS outage for a while.
 
 For `tls://` targets, a certificate that fails the handshake (expired, untrusted or for the wrong name) is `DOWN` with `TLS`. A valid one that expires within 14 days is `DEGRADED` with `CERT_EXPIRING` (exit code `1`), so there's time to renew it. Anything else is `UP`. Certificates are trusted the same way a browser trusts them, through the system's certificate authorities. A missing port is `UNKNOWN`.
+
+`REFUSED` means nothing is listening on the port. `RESET` means the server, or a firewall or proxy in between, cut the connection off mid-way.
 
 Exit codes follow the Nagios convention (`0` OK, `1` warning, `2` critical, `3` unknown), so other monitoring tools can read them.
 
