@@ -4,16 +4,16 @@
 
 Multi-region uptime and incident monitoring with a highly available control plane, written in Go.
 
-> 🚧 **Early development.** Phase 1 (networking) is in progress: the probe that checks whether a site is up.
+> 🚧 **Early development.** Phase 1 is done: the probe that checks whether a site is up. Phase 2, a scheduler that runs checks on a timer, is next.
 
 ## Progress
 
 | Phase | What | Status |
 |---|---|---|
 | 0. Design | Requirements, check rules, alerting policy ([doc](docs/design/000-requirements.md)) | ✅ Done |
-| 1. Networking | `probe check` CLI: HTTP, TCP, DNS and TLS checks with classified failures | 🔨 In progress |
-| 2. Control plane | API and PostgreSQL storage for monitors and results | ⏳ Planned |
-| 3+ | Shipping, multi-region probes, high availability | ⏳ Planned |
+| 1. Networking | `probe check` CLI: HTTP, TCP, DNS and TLS checks with classified failures ([doc](docs/design/001-probe.md)) | ✅ Done |
+| 2. Concurrency | Scheduler and worker pool that run thousands of checks on time | 🔜 Next |
+| 3+ | Storage and API, alerts, multi-region probes, high availability | ⏳ Planned |
 
 ## Why
 
@@ -71,6 +71,7 @@ go run ./cmd/probe check https://example.com || echo "site is not up"
 
 ## Coming next
 
+- A scheduler that runs many checks on a timer, with a bounded worker pool
 - A control plane that stores results in PostgreSQL and opens incidents
 - Probes in 3 regions with a majority vote
 - Alerts by Telegram and email
