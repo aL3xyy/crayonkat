@@ -60,6 +60,10 @@ func fromResponse(code int, latency time.Duration, leftSite bool) (Status, Reaso
 
 // fromError works out what a failed check means for the site.
 func fromError(err error) (Status, Reason) {
+	if errors.Is(err, context.Canceled) {
+		// The probe was stopped, so nothing was learned about the target.
+		return StatusUnknown, ReasonCanceled
+	}
 	var netErr net.Error
 	if errors.As(err, &netErr) && netErr.Timeout() {
 		return StatusDown, ReasonTimeout

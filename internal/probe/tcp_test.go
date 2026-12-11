@@ -54,6 +54,17 @@ func TestCheckTCP(t *testing.T) {
 			wantReason: ReasonTimeout,
 		},
 		{
+			name: "cancelled check is unknown",
+			setup: func(t *testing.T) (context.Context, string) {
+				// Cancelled before it starts, like Ctrl+C or a shutdown. The site's state is unknown, not down.
+				ctx, cancel := context.WithCancel(t.Context())
+				cancel()
+				return ctx, "127.0.0.1:80"
+			},
+			wantStatus: StatusUnknown,
+			wantReason: ReasonCanceled,
+		},
+		{
 			name: "unknown host is a dns failure",
 			setup: func(t *testing.T) (context.Context, string) {
 				return t.Context(), "does-not-exist.invalid:80"

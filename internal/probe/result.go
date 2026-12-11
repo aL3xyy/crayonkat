@@ -27,6 +27,7 @@ const (
 	ReasonSlow               Reason = "SLOW"                // Server answered fine, but took too long.
 	ReasonUnexpectedRedirect Reason = "UNEXPECTED_REDIRECT" // Redirects ended up on another site.
 	ReasonCertExpiring       Reason = "CERT_EXPIRING"       // Cert is valid, but runs out soon.
+	ReasonCanceled           Reason = "CANCELED"            // The probe was stopped before it finished.
 	ReasonOther              Reason = "OTHER"               // Failed in a way that isn't classified yet.
 )
 
