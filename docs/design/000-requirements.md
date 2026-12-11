@@ -83,4 +83,4 @@ Regional failures stay visible on their own, even when the overall status is UP.
 - Who gets alerted when a monitor stays **UNKNOWN** for a long time? Silent blindness is dangerous.
 - How do we stop **flapping** (a site toggling UP/DOWN and spamming alerts)? Look into hysteresis.
 - Where does my multi-region deployment run? → Decide in **Phase 4** (ADR).
-- The roadmap's Phase 3 says "multi-tenant schema," which conflicts with the self-hosted decision. → Revisit in **Phase 3**.
+- Should the database support many separate users (multi-tenant), or just one, since every friend runs their own copy? → Decide in **Phase 3**.
