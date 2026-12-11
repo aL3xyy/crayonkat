@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/probe"
@@ -34,8 +35,8 @@ func run(args []string) int {
 	}
 	target := args[1]
 
-	// If someone hits Ctrl+C, cancel the check instead of just dying.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	// On Ctrl+C (SIGINT) or a polite stop from kill or Docker (SIGTERM), cancel the check instead of just dying.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	// Give up after 15s, whatever the kind of check. The requirements doc calls that DOWN.
