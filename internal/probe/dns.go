@@ -20,7 +20,8 @@ func CheckDNS(ctx context.Context, host string) Result {
 	_, err := net.DefaultResolver.LookupIPAddr(ctx, host)
 	latency := time.Since(start)
 	if err != nil {
-		return Result{URL: target, Status: StatusDown, Reason: failureReason(err), Latency: latency, Err: err}
+		status, reason := fromError(err)
+		return Result{URL: target, Status: status, Reason: reason, Latency: latency, Err: err}
 	}
 
 	return Result{URL: target, Status: StatusUp, Latency: latency}

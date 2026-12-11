@@ -25,7 +25,8 @@ func Check(ctx context.Context, client *http.Client, url string) Result {
 	resp, err := client.Do(req)
 	latency := time.Since(start)
 	if err != nil {
-		return Result{URL: url, Status: StatusDown, Reason: failureReason(err), Latency: latency, Err: err}
+		status, reason := fromError(err)
+		return Result{URL: url, Status: status, Reason: reason, Latency: latency, Err: err}
 	}
 	defer resp.Body.Close()
 
@@ -57,27 +58,27 @@ func fromResponse(code int, latency time.Duration, leftSite bool) (Status, Reaso
 	}
 }
 
-// failureReason works out why a request got no response.
-func failureReason(err error) Reason {
+// fromError works out what a failed check means for the site.
+func fromError(err error) (Status, Reason) {
 	var netErr net.Error
 	if errors.As(err, &netErr) && netErr.Timeout() {
-		return ReasonTimeout
+		return StatusDown, ReasonTimeout
 	}
 	if errors.Is(err, errRefused) {
-		return ReasonRefused
+		return StatusDown, ReasonRefused
 	}
 	if errors.Is(err, errReset) {
-		return ReasonReset
+		return StatusDown, ReasonReset
 	}
 	var dnsErr *net.DNSError
 	if errors.As(err, &dnsErr) {
-		return ReasonDNS
+		return StatusDown, ReasonDNS
 	}
 	var certErr *tls.CertificateVerificationError
 	if errors.As(err, &certErr) {
-		return ReasonTLS
+		return StatusDown, ReasonTLS
 	}
-	return ReasonOther
+	return StatusDown, ReasonOther
 }
 
 // sameSite reports whether two hosts belong to the same site, e.g.

@@ -31,7 +31,8 @@ func CheckTLS(ctx context.Context, dialer *tls.Dialer, addr string) Result {
 	latency := time.Since(start)
 	if err != nil {
 		// An invalid or expired cert fails right here, in the handshake.
-		return Result{URL: target, Status: StatusDown, Reason: failureReason(err), Latency: latency, Err: err}
+		status, reason := fromError(err)
+		return Result{URL: target, Status: status, Reason: reason, Latency: latency, Err: err}
 	}
 	defer conn.Close()
 

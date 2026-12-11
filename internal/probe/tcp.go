@@ -20,7 +20,8 @@ func CheckTCP(ctx context.Context, addr string) Result {
 	conn, err := d.DialContext(ctx, "tcp", addr)
 	latency := time.Since(start)
 	if err != nil {
-		return Result{URL: target, Status: StatusDown, Reason: failureReason(err), Latency: latency, Err: err}
+		status, reason := fromError(err)
+		return Result{URL: target, Status: status, Reason: reason, Latency: latency, Err: err}
 	}
 	conn.Close() // Only the handshake matters, nothing gets sent.
 
