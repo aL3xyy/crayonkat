@@ -1,5 +1,7 @@
 # CrayonKat
 
+[![CI](https://github.com/aL3xyy/crayonkat/actions/workflows/ci.yml/badge.svg)](https://github.com/aL3xyy/crayonkat/actions/workflows/ci.yml)
+
 ![CrayonKat: a cat drawing with a green crayon, next to the tagline "Probe. Verify. Stay up."](docs/assets/banner.png)
 
 Multi-region uptime and incident monitoring with a highly available control plane, written in Go.
