@@ -51,6 +51,7 @@ Each line is: status, reason (`-` when UP), HTTP status code (`0` when there isn
 | Any other status (4xx, 5xx) | `DOWN` with reason `HTTP_STATUS` | `2` |
 | No response | `DOWN` with a reason: `TIMEOUT` (15s), `REFUSED`, `RESET`, `DNS`, `TLS` or `OTHER` | `2` |
 | Invalid URL | `UNKNOWN` | `3` |
+| Check stopped (Ctrl+C) | `UNKNOWN` with reason `CANCELED` | `3` |
 | Wrong arguments | usage message | `3` |
 
 For `tcp://` targets it's simpler: a completed TCP handshake is `UP`, a failure is `DOWN` with `TIMEOUT`, `REFUSED` or `DNS`, and a missing port is `UNKNOWN`.
