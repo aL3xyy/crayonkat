@@ -33,7 +33,7 @@ const (
 
 // Result holds the outcome of a single check.
 type Result struct {
-	URL        string
+	Target     string // What was checked, e.g. https://example.com or tcp://example.com:443.
 	Status     Status
 	Reason     Reason
 	StatusCode int           // 0 if no response came back.

@@ -13,7 +13,7 @@ func CheckDNS(ctx context.Context, host string) Result {
 	target := "dns://" + host
 	if host == "" || net.ParseIP(host) != nil {
 		// Nothing to look up, so nothing was contacted.
-		return Result{URL: target, Status: StatusUnknown, Err: fmt.Errorf("%q is not a hostname", host)}
+		return Result{Target: target, Status: StatusUnknown, Err: fmt.Errorf("%q is not a hostname", host)}
 	}
 
 	start := time.Now()
@@ -21,8 +21,8 @@ func CheckDNS(ctx context.Context, host string) Result {
 	latency := time.Since(start)
 	if err != nil {
 		status, reason := fromError(err)
-		return Result{URL: target, Status: status, Reason: reason, Latency: latency, Err: err}
+		return Result{Target: target, Status: status, Reason: reason, Latency: latency, Err: err}
 	}
 
-	return Result{URL: target, Status: StatusUp, Latency: latency}
+	return Result{Target: target, Status: StatusUp, Latency: latency}
 }

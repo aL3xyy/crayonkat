@@ -22,7 +22,7 @@ func Check(ctx context.Context, client *http.Client, url string) Result {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		// The URL itself is broken, so the site was never contacted.
-		return Result{URL: url, Status: StatusUnknown, Err: err}
+		return Result{Target: url, Status: StatusUnknown, Err: err}
 	}
 	req.Header.Set("User-Agent", userAgent)
 
@@ -31,14 +31,14 @@ func Check(ctx context.Context, client *http.Client, url string) Result {
 	latency := time.Since(start)
 	if err != nil {
 		status, reason := fromError(err)
-		return Result{URL: url, Status: status, Reason: reason, Latency: latency, Err: err}
+		return Result{Target: url, Status: status, Reason: reason, Latency: latency, Err: err}
 	}
 	defer resp.Body.Close()
 
 	// resp.Request is the last request in the redirect chain, so its host is where things ended up.
 	leftSite := !sameSite(req.URL.Hostname(), resp.Request.URL.Hostname())
 	status, reason := fromResponse(resp.StatusCode, latency, leftSite)
-	return Result{URL: url, Status: status, Reason: reason, StatusCode: resp.StatusCode, Latency: latency}
+	return Result{Target: url, Status: status, Reason: reason, StatusCode: resp.StatusCode, Latency: latency}
 }
 
 // slowAfter is how long a good response can take before it counts as DEGRADED.

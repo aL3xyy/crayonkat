@@ -49,7 +49,7 @@ func run(args []string) int {
 	if reason == "" {
 		reason = "-"
 	}
-	fields := []any{res.Status, reason, res.StatusCode, res.URL, res.Latency.Round(time.Millisecond)}
+	fields := []any{res.Status, reason, res.StatusCode, res.Target, res.Latency.Round(time.Millisecond)}
 	if !res.CertExpiry.IsZero() {
 		// Only TLS checks read a cert. Keeping it last means the first 5 columns never move.
 		fields = append(fields, "expires="+res.CertExpiry.Format(time.DateOnly))
