@@ -12,6 +12,10 @@ import (
 	"golang.org/x/net/publicsuffix"
 )
 
+// userAgent names the probe in every request. Some firewalls block Go's default
+// one, and the link tells site owners what's checking them.
+const userAgent = "CrayonKat/0.1 (+https://github.com/aL3xyy/crayonkat)"
+
 // Check does a single GET to url and tells you how it went.
 // Timeouts are up to the caller, through ctx and the client.
 func Check(ctx context.Context, client *http.Client, url string) Result {
@@ -20,6 +24,7 @@ func Check(ctx context.Context, client *http.Client, url string) Result {
 		// The URL itself is broken, so the site was never contacted.
 		return Result{URL: url, Status: StatusUnknown, Err: err}
 	}
+	req.Header.Set("User-Agent", userAgent)
 
 	start := time.Now()
 	resp, err := client.Do(req)

@@ -236,3 +236,19 @@ func TestCheckFailures(t *testing.T) {
 		})
 	}
 }
+
+// TestCheckUserAgent checks that requests say they come from CrayonKat. Some
+// firewalls block Go's default User-Agent, which would look like the site is down.
+func TestCheckUserAgent(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.UserAgent()
+	}))
+	t.Cleanup(srv.Close)
+
+	Check(t.Context(), srv.Client(), srv.URL)
+
+	if got != userAgent {
+		t.Errorf("User-Agent = %q, want %q", got, userAgent)
+	}
+}
