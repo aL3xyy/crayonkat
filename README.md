@@ -100,3 +100,7 @@ The tests don't need internet. They start real servers on `127.0.0.1` and cause 
 
 - [Requirements](docs/design/000-requirements.md): what CrayonKat must do and why
 - [Probe design](docs/design/001-probe.md): how `probe check` works, the decisions behind it, and its known limits
+
+## License
+
+MIT, see [LICENSE](LICENSE).
