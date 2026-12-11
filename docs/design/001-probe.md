@@ -46,7 +46,7 @@ All four kinds go through one command. It's easier to learn, every kind prints t
 | `UP` | Working | `0` |
 | `DEGRADED` | Working, but needs attention (slow, or cert expiring soon) | `1` |
 | `DOWN` | Not working | `2` |
-| `UNKNOWN` | Can't tell (bad input, or the probe got rate limited) | `3` |
+| `UNKNOWN` | Can't tell (bad input, the probe got rate limited, or the check was stopped) | `3` |
 
 The reason says why a check isn't UP. It's empty only for UP, because there's nothing to fix then. DEGRADED and UNKNOWN get a reason too, since they also need someone to look.
 
@@ -62,6 +62,7 @@ The reason says why a check isn't UP. It's empty only for UP, because there's no
 | `SLOW` | A good answer that took 10s or more |
 | `UNEXPECTED_REDIRECT` | Redirects ended up on another site |
 | `CERT_EXPIRING` | The certificate is valid but runs out within 14 days |
+| `CANCELED` | The check was stopped (Ctrl+C or a shutdown) before it finished |
 | `OTHER` | Failed in a way that isn't classified yet |
 
 Exit codes follow the Nagios convention, the standard most monitoring tools already understand, so they can run the probe and read its result without extra work.
@@ -95,8 +96,16 @@ An expired or untrusted cert makes browsers block the site with a warning, so fo
 *Alternative:* only checking validity (no early warning), or treating expired as DEGRADED (but users can't use the site).
 
 **OS error codes live in `errno_other.go` and `errno_windows.go`.**
-Linux and Windows use different numbers for the same error (refused: `ECONNREFUSED` vs `10061`, reset: `ECONNRESET` vs `10054`), and Go's `syscall` package doesn't export the Windows ones. Build tags pick the right file for each OS, and `failureReason` just checks the constants.
+Linux and Windows use different numbers for the same error (refused: `ECONNREFUSED` vs `10061`, reset: `ECONNRESET` vs `10054`), and Go's `syscall` package doesn't export the Windows ones. Build tags pick the right file for each OS, and `fromError` just checks the constants.
 *Alternative:* one file that picks the codes with `runtime.GOOS` at run time. It works, but mixes both systems in every check. Build tags are the usual Go way, and each file stays simple.
+
+**A stopped check is UNKNOWN / CANCELED, not DOWN.**
+When the check is cancelled (Ctrl+C, or later a scheduler shutting down), the probe stopped looking, and nothing was learned about the target. `fromError` checks for `context.Canceled` first and returns UNKNOWN. A deadline running out is different: that means the target was too slow, so it stays DOWN / TIMEOUT.
+*Alternative:* treating every error as DOWN. Then every shutdown would record a false DOWN for each check in flight.
+
+**HTTP checks send a `CrayonKat/0.1` User-Agent.**
+Go's default, `Go-http-client/1.1`, is used by a lot of bots, so some sites behind Cloudflare or a firewall answer it with a 403. The probe would call a healthy site DOWN. The User-Agent names the tool doing the checking, not the site being checked, so it's the same for everyone. The link in it tells site owners what's visiting.
+*Alternative:* Go's default (false DOWNs), or pretending to be a browser (dishonest, and firewalls catch it anyway).
 
 **Standard library only, plus `golang.org/x/net/publicsuffix`.**
 The probe is an HTTP *client*. Gin is a framework for writing HTTP *servers* (routing, middleware), so it has nothing to offer here. The public suffix list isn't in the standard library, but `x/net` is maintained by the Go team.
