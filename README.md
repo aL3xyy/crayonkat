@@ -6,7 +6,7 @@
 
 Multi-region uptime and incident monitoring with a highly available control plane, written in Go.
 
-> 🚧 **Early development.** Phase 1 is done: the probe that checks whether a site is up. Phase 2, a scheduler that runs checks on a timer, is next.
+> 🚧 **Early development.** Phases 1 and 2 work: the probe that checks whether a site is up, and a scheduler that runs thousands of those checks on time. In a load test it ran 10,000 checks every 30 seconds with a p99 start delay of about 1ms ([results](#performance)).
 
 ## Progress
 
@@ -14,12 +14,12 @@ Multi-region uptime and incident monitoring with a highly available control plan
 |---|---|---|
 | 0. Design | Requirements, check rules, alerting policy ([doc](docs/design/000-requirements.md)) | ✅ Done |
 | 1. Networking | `probe check` CLI: HTTP, TCP, DNS and TLS checks with classified failures ([doc](docs/design/001-probe.md)) | ✅ Done |
-| 2. Concurrency | Scheduler and worker pool that run thousands of checks on time | 🔜 Next |
+| 2. Concurrency | Scheduler and worker pool that run thousands of checks on time, load-tested ([doc](docs/design/002-scheduler.md)) | 🚧 Nearly done (metrics next) |
 | 3+ | Storage and API, alerts, multi-region probes, high availability | ⏳ Planned |
 
 ## Why
 
-A monitoring script on one machine isn't reliable. If the machine sleeps, crashes or loses internet, monitoring stops, and a brief network blip can look like an outage. CrayonKat runs probes from several regions and declares a site **DOWN** only when most of them agree, so one probe's bad network can't trigger a false alert.
+A monitoring script on one machine isn't reliable. If the machine sleeps, crashes or loses internet, monitoring stops, and a brief network blip can look like an outage. The plan is for CrayonKat to run probes from several regions and declare a site **DOWN** only when most of them agree, so one probe's bad network can't trigger a false alert.
 
 ## What works today
 
@@ -79,6 +79,68 @@ go build -o bin/probe ./cmd/probe
 ./bin/probe check tls://example.com:443
 ```
 
+## Running it continuously
+
+`crayonkat` is the long-running program. It reads a list of monitors and checks each one on its own interval with a fixed pool of workers. Copy the example list and start it:
+
+```bash
+cp monitors.example.json monitors.json
+go run ./cmd/crayonkat
+```
+
+```json
+[
+  {"name": "example site", "target": "https://example.com", "interval": "30s"},
+  {"name": "example dns", "target": "dns://example.com"}
+]
+```
+
+The interval defaults to 1 minute and can't be under 10 seconds. Targets use the same formats as `probe check`. It logs one line per check, and once a minute a summary of how late checks started:
+
+```
+level=INFO msg=check name="example site" status=UP reason="" latency=608ms lateness=6.6ms
+level=INFO msg=lateness count=6 p50=7.4ms p99=8.9ms max=8.9ms
+```
+
+Flags: `-monitors` (default `monitors.json`) and `-workers` (default `100`). Ctrl+C or `SIGTERM` stops it: no new checks start, and running ones get 5 seconds to finish before they're cancelled.
+
+## Performance
+
+The number that matters for a scheduler is **lateness**: how long after its planned time a check actually starts. A check that starts late means an alert that arrives late. It's measured from the planned time, so time spent waiting for a free worker counts too.
+
+Load test on 2026-12-16, every monitor an HTTP check at a 30s interval, 10 minutes per run:
+
+| Monitors | Workers | Checks per minute (planned) | p50 | p99 | Max |
+|---|---|---|---|---|---|
+| 100 | 100 | 200 (200) | 0.6ms | 1.1ms | ~1.5ms |
+| 1,000 | 100 | 2,000 (2,000) | 0.6ms | 1.1ms | ~2ms |
+| 5,000 | 100 | 10,000 (10,000) | 0.56ms | 45ms | 94ms |
+| 10,000 | 100 | ~11,900 (20,000) | 30–37s | 48s | 49s |
+| 10,000 | 200 | 20,000 (20,000) | 0.49ms | 1.07ms | 32ms |
+
+Every one of the ~442,000 checks came back `UP`.
+
+What the numbers show:
+
+- **The worker pool sets the ceiling.** Each check took 500ms, so 100 workers can finish at most 100 / 0.5s = 200 checks a second, or 12,000 a minute (Little's Law). At 10,000 monitors, which need 20,000 a minute, it topped out at ~11,900.
+- **Overload degrades gracefully.** When it fell behind, lateness leveled off at ~48s instead of growing forever, because a monitor that misses its slot skips to the next one instead of piling up a backlog. Monitors were checked about every 50s instead of every 30s, and nothing crashed.
+- **Doubling the pool fixed it.** With 200 workers, 10,000 monitors ran on schedule with a p99 of ~1ms.
+
+The test setup and its limits:
+
+- One laptop (Ryzen 5 5600H, Ubuntu), with the scheduler and the test server on the same machine over loopback, so they shared the CPU and there was no real network in between.
+- The test server answered every request with `200` after exactly 500ms. Real sites vary, and slower ones need more workers for the same load.
+
+To run it yourself, start the test server in one terminal and the scheduler in another:
+
+```bash
+go build -o bin/ ./cmd/...
+bin/fakeserver                          # answers every request after 500ms
+bin/genmonitors -n 5000 -o load5000.json
+bin/crayonkat -monitors load5000.json > run.log
+grep 'msg=lateness' run.log             # one summary per minute
+```
+
 ## Tests
 
 ```bash
@@ -89,7 +151,7 @@ The tests don't need internet. They start real servers on `127.0.0.1` and cause 
 
 ## Coming next
 
-- A scheduler that runs many checks on a timer, with a bounded worker pool
+- Scheduler metrics with OpenTelemetry
 - A control plane that stores results in PostgreSQL and opens incidents
 - Probes in 3 regions with a majority vote
 - Alerts by Telegram and email
@@ -102,6 +164,7 @@ The tests don't need internet. They start real servers on `127.0.0.1` and cause 
 
 - [Requirements](docs/design/000-requirements.md): what CrayonKat must do and why
 - [Probe design](docs/design/001-probe.md): how `probe check` works, the decisions behind it, and its known limits
+- [Scheduler design](docs/design/002-scheduler.md): how checks are timed and spread across workers, and how lateness is measured
 
 ## License
 
