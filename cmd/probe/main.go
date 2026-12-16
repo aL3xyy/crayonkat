@@ -2,12 +2,10 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
 	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -43,7 +41,8 @@ func run(args []string) int {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	res := check(ctx, target)
+	// The timeout comes from ctx, so the client doesn't need its own.
+	res := probe.CheckTarget(ctx, &http.Client{}, target)
 
 	// Print "-" when there's no reason, so the columns always line up for scripts.
 	reason := res.Reason
@@ -73,22 +72,5 @@ func exitCode(s probe.Status) int {
 		return exitDown
 	default:
 		return exitUnknown
-	}
-}
-
-// check runs the right kind of check for target, picked by its scheme.
-func check(ctx context.Context, target string) probe.Result {
-	scheme, rest, _ := strings.Cut(target, "://")
-	switch scheme {
-	case "tcp":
-		return probe.CheckTCP(ctx, rest)
-	case "dns":
-		return probe.CheckDNS(ctx, rest)
-	case "tls":
-		// A zero Dialer trusts the system's certificate authorities, like a browser.
-		return probe.CheckTLS(ctx, &tls.Dialer{}, rest)
-	default:
-		// The timeout comes from ctx, so the client doesn't need its own.
-		return probe.Check(ctx, &http.Client{}, target)
 	}
 }
