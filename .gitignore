@@ -28,3 +28,6 @@ docs/ROADMAP.md
 
 # Your own monitors list (copy monitors.example.json to start)
 /monitors.json
+
+# Generated load-test monitor files (cmd/genmonitors)
+/load*.json
