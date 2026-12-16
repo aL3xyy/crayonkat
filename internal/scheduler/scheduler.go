@@ -3,6 +3,7 @@ package scheduler
 import (
 	"container/heap"
 	"context"
+	"math/rand/v2"
 	"sync"
 	"time"
 )
@@ -22,7 +23,10 @@ func Run(ctx context.Context, monitors []Monitor, workers int, check checkFunc) 
 	var q queue
 	now := time.Now()
 	for _, m := range monitors {
-		heap.Push(&q, entry{mon: m, next: now})
+		// Start each monitor at a random point within its interval. Otherwise
+		// every monitor fires in the same second, then nothing until the next
+		// round. nextRun counts from the planned time, so they stay spread out.
+		heap.Push(&q, entry{mon: m, next: now.Add(rand.N(m.Interval))})
 	}
 	schedule(ctx, &q, jobs, done)
 	close(jobs)

@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"sync"
 	"testing"
@@ -12,16 +13,18 @@ import (
 )
 
 func TestRun(t *testing.T) {
-	// Each row runs two monitors (every 10s and every 30s) for 55s of fake time
-	// and counts how often each one was checked.
+	// Each row runs two monitors (every 10s and every 30s) for 60s of fake time
+	// and counts how often each one was checked. 60s is a whole number of both
+	// intervals, so the counts come out the same wherever jitter puts the first run.
 	tests := []struct {
 		name      string
 		checkTime time.Duration
 		want      map[string]int
 	}{
-		// Runs at 0, 10, 20, 30, 40, 50 and at 0, 30.
+		// 6 runs of the 10s monitor and 2 of the 30s one.
 		{"on schedule", time.Second, map[string]int{"10s": 6, "30s": 2}},
-		// A 25s check on a 10s monitor must not overlap itself: runs at 0 and 30 only.
+		// A 25s check on a 10s monitor must not overlap itself, so it runs
+		// only twice: at the start, and at the first slot after it finishes.
 		{"check slower than interval", 25 * time.Second, map[string]int{"10s": 2, "30s": 2}},
 	}
 	for _, tt := range tests {
@@ -41,7 +44,7 @@ func TestRun(t *testing.T) {
 					return probe.Result{}
 				}
 
-				ctx, cancel := context.WithTimeout(t.Context(), 55*time.Second)
+				ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 				defer cancel()
 				Run(ctx, monitors, 2, check)
 
@@ -51,4 +54,32 @@ func TestRun(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestRunSpreadsFirstRuns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		monitors := make([]Monitor, 100)
+		for i := range monitors {
+			monitors[i] = Monitor{Target: fmt.Sprint(i), Interval: 10 * time.Second}
+		}
+		// Record when each check starts. Without jitter, all 100 start at 0s.
+		start := time.Now()
+		var mu sync.Mutex
+		starts := map[time.Duration]bool{}
+		check := func(ctx context.Context, target string) probe.Result {
+			mu.Lock()
+			starts[time.Since(start)] = true
+			mu.Unlock()
+			return probe.Result{}
+		}
+
+		// One interval long, so only the first runs are recorded.
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		Run(ctx, monitors, 100, check)
+
+		if len(starts) < 90 {
+			t.Errorf("100 monitors started at only %d different times, want them spread out", len(starts))
+		}
+	})
 }

@@ -58,3 +58,35 @@ func TestRunPool(t *testing.T) {
 		})
 	}
 }
+
+func TestRunPoolTimeout(t *testing.T) {
+	// A check gets its interval or 15s, whichever is shorter.
+	tests := []struct {
+		name           string
+		interval, want time.Duration
+	}{
+		{"short interval", 10 * time.Second, 10 * time.Second},
+		{"long interval", time.Minute, 15 * time.Second},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				// A target that never answers: the check only ends when its ctx does.
+				check := func(ctx context.Context, target string) probe.Result {
+					<-ctx.Done()
+					return probe.Result{}
+				}
+				jobs := make(chan entry, 1)
+				done := make(chan result, 1)
+				jobs <- entry{mon: Monitor{Interval: tt.interval}}
+				close(jobs)
+
+				start := time.Now()
+				runPool(t.Context(), 1, jobs, done, check)
+				if got := time.Since(start); got != tt.want {
+					t.Errorf("check ran for %s, want %s", got, tt.want)
+				}
+			})
+		})
+	}
+}

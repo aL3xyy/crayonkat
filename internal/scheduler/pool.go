@@ -3,6 +3,7 @@ package scheduler
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/probe"
 )
@@ -27,9 +28,23 @@ func runPool(ctx context.Context, workers int, jobs <-chan entry, done chan<- re
 	for range workers {
 		wg.Go(func() {
 			for e := range jobs {
-				done <- result{entry: e, res: check(ctx, e.mon.Target)}
+				done <- result{entry: e, res: runCheck(ctx, e, check)}
 			}
 		})
 	}
 	wg.Wait()
+}
+
+// maxTimeout caps every check, matching the probe CLI. The requirements call a
+// target that takes longer than this DOWN.
+const maxTimeout = 15 * time.Second
+
+// runCheck runs one check with a deadline: the monitor's interval or
+// maxTimeout, whichever is shorter. Without it, a target that never answers
+// would hold a worker forever. It's its own function so the deferred cancel
+// runs after every check, not only when the worker stops.
+func runCheck(ctx context.Context, e entry, check checkFunc) probe.Result {
+	ctx, cancel := context.WithTimeout(ctx, min(e.mon.Interval, maxTimeout))
+	defer cancel()
+	return check(ctx, e.mon.Target)
 }
