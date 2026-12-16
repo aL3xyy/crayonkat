@@ -2,9 +2,9 @@ package scheduler
 
 import "time"
 
-// entry is a monitor waiting for its next run. The monitor itself gets added
-// with the scheduler loop, the first code that reads it.
+// entry is a monitor waiting for its next run.
 type entry struct {
+	mon  Monitor
 	next time.Time
 }
 
