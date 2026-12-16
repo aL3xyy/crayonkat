@@ -58,7 +58,7 @@ const gracePeriod = 5 * time.Second
 
 // logResult writes one line per finished check.
 func logResult(r result) {
-	slog.Info("check", "name", r.mon.Name, "status", r.res.Status, "reason", r.res.Reason, "latency", r.res.Latency)
+	slog.Info("check", "name", r.mon.Name, "status", r.res.Status, "reason", r.res.Reason, "latency", r.res.Latency, "lateness", r.lateness())
 }
 
 // schedule is the main loop. It hands each monitor to a worker when it's due,

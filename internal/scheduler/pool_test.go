@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -89,4 +90,34 @@ func TestRunPoolTimeout(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestRunPoolLateness(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// Three checks all due right now, one worker, each check takes 1s. The
+		// second has to wait 1s for the worker and the third 2s. That wait is
+		// lateness, and it's the number Phase 2 measures.
+		check := func(ctx context.Context, target string) probe.Result {
+			time.Sleep(time.Second)
+			return probe.Result{}
+		}
+		planned := time.Now()
+		jobs := make(chan entry, 3)
+		done := make(chan result, 3)
+		for range 3 {
+			jobs <- entry{mon: Monitor{Interval: time.Minute}, next: planned}
+		}
+		close(jobs)
+		runPool(t.Context(), 1, jobs, done, check)
+		close(done)
+
+		var got []time.Duration
+		for r := range done {
+			got = append(got, r.lateness())
+		}
+		want := []time.Duration{0, time.Second, 2 * time.Second}
+		if !slices.Equal(got, want) {
+			t.Errorf("lateness = %v, want %v", got, want)
+		}
+	})
 }

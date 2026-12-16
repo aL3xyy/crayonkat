@@ -16,7 +16,15 @@ type CheckFunc func(ctx context.Context, target string) probe.Result
 // needs that entry to book the next run.
 type result struct {
 	entry
-	res probe.Result
+	started time.Time // when a worker actually began the check
+	res     probe.Result
+}
+
+// lateness is how long the check started after it was planned. It counts from
+// the planned time, not from when a worker freed up, so time spent waiting for
+// a busy pool shows up here instead of being hidden.
+func (r result) lateness() time.Duration {
+	return r.started.Sub(r.next)
 }
 
 // runPool starts a fixed number of workers that take entries from jobs, run
@@ -28,7 +36,9 @@ func runPool(ctx context.Context, workers int, jobs <-chan entry, done chan<- re
 	for range workers {
 		wg.Go(func() {
 			for e := range jobs {
-				done <- result{entry: e, res: runCheck(ctx, e, check)}
+				// Read the clock before the check runs, or this would be the finish time.
+				started := time.Now()
+				done <- result{entry: e, started: started, res: runCheck(ctx, e, check)}
 			}
 		})
 	}
