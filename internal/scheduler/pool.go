@@ -8,9 +8,9 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/probe"
 )
 
-// checkFunc runs one check. The pool takes it as a parameter, so tests can
+// CheckFunc runs one check. The pool takes it as a parameter, so tests can
 // pass a fake one that needs no network.
-type checkFunc func(ctx context.Context, target string) probe.Result
+type CheckFunc func(ctx context.Context, target string) probe.Result
 
 // result is a finished check, with the entry it came from. The scheduler
 // needs that entry to book the next run.
@@ -23,7 +23,7 @@ type result struct {
 // their checks and send the results to done. A fixed pool caps how many checks
 // run at once, so overload shows up as lateness instead of a crash. It returns
 // once jobs is closed and every worker has finished.
-func runPool(ctx context.Context, workers int, jobs <-chan entry, done chan<- result, check checkFunc) {
+func runPool(ctx context.Context, workers int, jobs <-chan entry, done chan<- result, check CheckFunc) {
 	var wg sync.WaitGroup
 	for range workers {
 		wg.Go(func() {
@@ -43,7 +43,7 @@ const maxTimeout = 15 * time.Second
 // maxTimeout, whichever is shorter. Without it, a target that never answers
 // would hold a worker forever. It's its own function so the deferred cancel
 // runs after every check, not only when the worker stops.
-func runCheck(ctx context.Context, e entry, check checkFunc) probe.Result {
+func runCheck(ctx context.Context, e entry, check CheckFunc) probe.Result {
 	ctx, cancel := context.WithTimeout(ctx, min(e.mon.Interval, maxTimeout))
 	defer cancel()
 	return check(ctx, e.mon.Target)

@@ -10,7 +10,7 @@ import (
 
 // Run checks every monitor on its own interval until ctx is cancelled.
 // It returns once the scheduler has stopped and every worker has finished.
-func Run(ctx context.Context, monitors []Monitor, workers int, check checkFunc) {
+func Run(ctx context.Context, monitors []Monitor, workers int, check CheckFunc) {
 	jobs := make(chan entry)
 	// A monitor goes back into the queue only after its result comes in, so at
 	// most one check per monitor is ever in flight. That means done never holds
