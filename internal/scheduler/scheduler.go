@@ -18,8 +18,13 @@ func Run(ctx context.Context, monitors []Monitor, workers int, check CheckFunc) 
 	// more than len(monitors) results, and workers never get stuck sending to it.
 	done := make(chan result, len(monitors))
 
+	// Checks run on their own context, so a stop doesn't kill them mid-check.
+	// They only get cancelled if they're still running after gracePeriod.
+	checkCtx, cancelChecks := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelChecks()
+
 	var wg sync.WaitGroup
-	wg.Go(func() { runPool(ctx, workers, jobs, done, check) })
+	wg.Go(func() { runPool(checkCtx, workers, jobs, done, check) })
 
 	var q queue
 	now := time.Now()
@@ -30,8 +35,30 @@ func Run(ctx context.Context, monitors []Monitor, workers int, check CheckFunc) 
 		heap.Push(&q, entry{mon: m, next: now.Add(rand.N(m.Interval))})
 	}
 	schedule(ctx, &q, jobs, done)
+
+	// Stopped: no new checks start, and monitors still waiting in the queue are
+	// dropped (they never started, so nothing is lost). Running checks get
+	// gracePeriod to finish, then they're cancelled and come back as
+	// UNKNOWN / CANCELED instead of a false DOWN.
 	close(jobs)
+	grace := time.AfterFunc(gracePeriod, cancelChecks)
+	defer grace.Stop()
 	wg.Wait()
+
+	// Log what finished during the grace period, so no result is lost.
+	close(done)
+	for r := range done {
+		logResult(r)
+	}
+}
+
+// gracePeriod is how long running checks get to finish after a stop. It has to
+// be shorter than Docker's 10s, after which Docker kills the process outright.
+const gracePeriod = 5 * time.Second
+
+// logResult writes one line per finished check.
+func logResult(r result) {
+	slog.Info("check", "name", r.mon.Name, "status", r.res.Status, "reason", r.res.Reason, "latency", r.res.Latency)
 }
 
 // schedule is the main loop. It hands each monitor to a worker when it's due,
@@ -57,7 +84,7 @@ func schedule(ctx context.Context, q *queue, jobs chan<- entry, done <-chan resu
 				return
 			}
 		case r := <-done:
-			slog.Info("check", "name", r.mon.Name, "status", r.res.Status, "reason", r.res.Reason, "latency", r.res.Latency)
+			logResult(r)
 			r.next = nextRun(r.next, time.Now(), r.mon.Interval)
 			heap.Push(q, r.entry)
 		}

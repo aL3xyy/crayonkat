@@ -83,3 +83,41 @@ func TestRunSpreadsFirstRuns(t *testing.T) {
 		}
 	})
 }
+
+func TestRunGracePeriod(t *testing.T) {
+	// The stop arrives while a check is running. Run should give that check
+	// up to 5s to finish, then cancel it.
+	tests := []struct {
+		name      string
+		checkTime time.Duration
+		want      time.Duration
+	}{
+		{"check finishes within grace", 3 * time.Second, 3 * time.Second},
+		{"check cut off after grace", time.Minute, 5 * time.Second},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, stop := context.WithCancel(t.Context())
+				defer stop()
+
+				// The check itself sends the stop, so it's sure to be mid-check.
+				var stoppedAt time.Time
+				check := func(ctx context.Context, target string) probe.Result {
+					stoppedAt = time.Now()
+					stop()
+					select {
+					case <-time.After(tt.checkTime):
+					case <-ctx.Done():
+					}
+					return probe.Result{}
+				}
+
+				Run(ctx, []Monitor{{Target: "a", Interval: time.Minute}}, 1, check)
+				if got := time.Since(stoppedAt); got != tt.want {
+					t.Errorf("Run returned %s after the stop, want %s", got, tt.want)
+				}
+			})
+		})
+	}
+}
