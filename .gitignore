@@ -25,3 +25,6 @@ Thumbs.db
 # Private notes
 CLAUDE.md
 docs/ROADMAP.md
+
+# Your own monitors list (copy monitors.example.json to start)
+/monitors.json

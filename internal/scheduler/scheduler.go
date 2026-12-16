@@ -3,6 +3,7 @@ package scheduler
 import (
 	"container/heap"
 	"context"
+	"log/slog"
 	"math/rand/v2"
 	"sync"
 	"time"
@@ -56,6 +57,7 @@ func schedule(ctx context.Context, q *queue, jobs chan<- entry, done <-chan resu
 				return
 			}
 		case r := <-done:
+			slog.Info("check", "name", r.mon.Name, "status", r.res.Status, "reason", r.res.Reason, "latency", r.res.Latency)
 			r.next = nextRun(r.next, time.Now(), r.mon.Interval)
 			heap.Push(q, r.entry)
 		}

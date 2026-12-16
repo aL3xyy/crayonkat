@@ -1,0 +1,6 @@
+[
+  {"name": "example site", "target": "https://example.com", "interval": "30s"},
+  {"name": "example port", "target": "tcp://example.com:443", "interval": "1m"},
+  {"name": "example dns", "target": "dns://example.com"},
+  {"name": "example cert", "target": "tls://example.com:443", "interval": "1h"}
+]
