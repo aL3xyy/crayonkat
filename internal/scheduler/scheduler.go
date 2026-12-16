@@ -64,6 +64,12 @@ func logResult(r result) {
 // schedule is the main loop. It hands each monitor to a worker when it's due,
 // and puts it back in the queue with its next run time once the result is in.
 func schedule(ctx context.Context, q *queue, jobs chan<- entry, done <-chan result) {
+	// Lateness of every check that finished this minute. It's cleared after
+	// each summary, so memory stays bounded however long the program runs.
+	var lateness []time.Duration
+	tick := time.NewTicker(time.Minute)
+	defer tick.Stop()
+
 	for {
 		// A nil channel never fires, so with an empty queue (every monitor is
 		// out being checked) the loop just waits for results.
@@ -83,10 +89,21 @@ func schedule(ctx context.Context, q *queue, jobs chan<- entry, done <-chan resu
 			case <-ctx.Done():
 				return
 			}
+		case <-tick.C:
+			logLateness(lateness)
+			// [:0] empties the slice but keeps its memory for the next minute.
+			lateness = lateness[:0]
 		case r := <-done:
 			logResult(r)
+			lateness = append(lateness, r.lateness())
 			r.next = nextRun(r.next, time.Now(), r.mon.Interval)
 			heap.Push(q, r.entry)
 		}
 	}
+}
+
+// logLateness writes one summary line per minute. At thousands of monitors the
+// per-check lines are too many to read; this line is where p99 comes from.
+func logLateness(l []time.Duration) {
+	slog.Info("lateness", "count", len(l), "p50", percentile(l, 50), "p99", percentile(l, 99), "max", percentile(l, 100))
 }
