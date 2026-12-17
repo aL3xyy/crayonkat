@@ -47,6 +47,10 @@ func TestSkips(t *testing.T) {
 		// The scheduler is fine; the target is the problem.
 		{"check ran long", at(0), at(15), 0, 1},
 		{"both", at(12), at(27), 1, 1},
+		// Started 9s late and took 2s, so it ends past the 10s slot. The check
+		// itself was quick; the late start lost the slot. Seen in the 10k load
+		// test, where this was miscounted as overrun.
+		{"late start, quick check", at(9), at(11), 1, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -12,11 +12,13 @@ func nextRun(planned, now time.Time, interval time.Duration) time.Time {
 }
 
 // skips counts the runs nextRun will skip for a check that finished, split by
-// cause. late is slots that passed before the check started: the pool was
-// behind. overrun is slots that passed while it ran: the target was slow or
-// dead. Only late means the scheduler needs more workers, so they're kept apart.
+// cause. overrun is how many whole intervals the check itself ran: the target
+// was slow or dead. late is the rest, lost because the check started late: the
+// pool was behind. Only late means the scheduler needs more workers, so
+// they're kept apart. Overrun comes from the check's own duration, so a quick
+// check that started late and ended just past a slot still counts as late.
 func skips(planned, started, finished time.Time, interval time.Duration) (late, overrun int) {
 	total := int(finished.Sub(planned) / interval)
-	late = int(started.Sub(planned) / interval)
-	return late, total - late
+	overrun = int(finished.Sub(started) / interval)
+	return total - overrun, overrun
 }
