@@ -6,7 +6,7 @@
 
 Uptime monitoring written in Go. Planned: probes in several regions that vote before calling a site DOWN, and a highly available control plane.
 
-> 🚧 **Early development.** Phases 1 and 2 work: the probe that checks whether a site is up, and a scheduler that runs thousands of those checks on time. In a load test it ran 10,000 checks every 30 seconds with a p99 start delay of about 1ms ([results](#performance)).
+> 🚧 **Early development.** Phase 1 is done: the probe that checks whether a site is up. Phase 2, a scheduler that runs thousands of those checks on time, works and is load-tested; metrics are next. In a load test it ran 10,000 checks every 30 seconds with a p99 start delay of about 1ms ([results](#performance)).
 
 ## Progress
 
@@ -56,7 +56,7 @@ Each line is: status, reason (`-` when UP), HTTP status code (`0` when there isn
 | Check stopped (Ctrl+C) | `UNKNOWN` with reason `CANCELED` | `3` |
 | Wrong arguments | usage message | `3` |
 
-For `tcp://` targets it's simpler: a completed TCP handshake is `UP`, a failure is `DOWN` with `TIMEOUT`, `REFUSED` or `DNS`, and a missing port is `UNKNOWN`.
+For `tcp://` targets it's simpler: a completed TCP handshake is `UP`, a failure is `DOWN` with the same reasons as an HTTP check that got no response (`TIMEOUT`, `REFUSED`, `RESET`, `DNS` or `OTHER`), and a missing port is `UNKNOWN`.
 
 For `dns://` targets, a name that resolves to at least one address is `UP`, a lookup that fails is `DOWN` with `DNS` or `TIMEOUT`, and an empty name or an IP is `UNKNOWN`. It uses the machine's own resolver, so a cached answer can hide a fresh DNS outage for a while.
 
@@ -110,20 +110,22 @@ The number that matters for a scheduler is **lateness**: how long after its plan
 
 Load test on 2026-12-16, every monitor an HTTP check at a 30s interval, 10 minutes per run:
 
-| Monitors | Workers | Checks per minute (planned) | p50 | p99 | Max |
-|---|---|---|---|---|---|
-| 100 | 100 | 200 (200) | 0.6ms | 1.1ms | ~1.5ms |
-| 1,000 | 100 | 2,000 (2,000) | 0.6ms | 1.1ms | ~2ms |
-| 5,000 | 100 | 10,000 (10,000) | 0.56ms | 45ms | 94ms |
-| 10,000 | 100 | ~11,900 (20,000) | 30–37s | 48s | 49s |
-| 10,000 | 200 | 20,000 (20,000) | 0.49ms | 1.07ms | 32ms |
+| Monitors | Workers | Checks per minute (planned) | Skipped per minute | p50 | p99 | Max |
+|---|---|---|---|---|---|---|
+| 100 | 100 | 200 (200) | — | 0.6ms | 1.1ms | ~1.5ms |
+| 1,000 | 100 | 2,000 (2,000) | — | 0.6ms | 1.1ms | ~2ms |
+| 5,000 | 100 | 10,000 (10,000) | — | 0.56ms | 45ms | 94ms |
+| 10,000 | 100 | ~11,900 (20,000) | ~8,000 (6,700–9,800) | 30–37s | 48s | 49s |
+| 10,000 | 200 | 20,000 (20,000) | — | 0.49ms | 1.07ms | 32ms |
+
+— means the run happened before skip counting existed; checks per minute matched the plan, so nothing was being skipped. The 10,000 / 100 skip count is from a rerun on 2026-12-17. It's the total only: that run's split into late and overrun came from a version that miscounted some late starts as overruns (fixed since).
 
 Every one of the ~442,000 checks came back `UP`.
 
 What the numbers show:
 
 - **The worker pool sets the ceiling.** Each check took 500ms, so 100 workers can finish at most 100 / 0.5s = 200 checks a second, or 12,000 a minute (Little's Law). At 10,000 monitors, which need 20,000 a minute, it topped out at ~11,900.
-- **Overload degrades gracefully.** When it fell behind, lateness leveled off at ~48s instead of growing forever, because a monitor that misses its slot skips to the next one instead of piling up a backlog. Monitors were checked about every 50s instead of every 30s, and nothing crashed. The skipped runs are the real cost: a rerun on 2026-12-17 with skip counting measured 6,700–9,800 skipped runs a minute, about 8,000 on average, which matches 20,000 planned minus ~11,900 run. The lateness numbers only cover checks that ran, which is why the summary line also reports skipped runs, split in two: `skipped_late` means the pool started a check a whole interval late, so it needs more workers; `skipped_overrun` means a check itself ran past its next slot, which is a slow or dead target, not a scheduler problem.
+- **Overload degrades gracefully.** When it fell behind, lateness leveled off at ~48s instead of growing forever, because a monitor that misses its slot skips to the next one instead of piling up a backlog. Monitors were checked about every 50s instead of every 30s, and nothing crashed. The skipped runs are the real cost: about 8,000 a minute, which matches 20,000 planned minus ~11,900 run. The lateness numbers only cover checks that ran, which is why the summary line also reports skipped runs, split in two: `skipped_late` means the pool started a check a whole interval late, so it needs more workers; `skipped_overrun` means a check itself ran past its next slot, which is a slow or dead target, not a scheduler problem.
 - **Doubling the pool fixed it.** With 200 workers, 10,000 monitors ran on schedule with a p99 of ~1ms.
 
 The test setup and its limits:
