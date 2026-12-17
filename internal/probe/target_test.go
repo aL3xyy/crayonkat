@@ -29,6 +29,9 @@ func TestCheckTarget(t *testing.T) {
 		// The test server's cert isn't trusted by the system, so reaching
 		// the TLS check shows up as DOWN / TLS.
 		{"tls", "tls://" + tlsHost, StatusDown, ReasonTLS},
+		// No scheme: rejected up front instead of being tried as HTTP and
+		// coming back DOWN.
+		{"no scheme", "example.com", StatusUnknown, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -61,7 +64,10 @@ func TestValidateTarget(t *testing.T) {
 		{"tls://example.com:https", true}, // port must be a number
 		{"tcp://example.com:70000", true},
 		{"dns://", true},
-		{"dns://1.2.3.4", true}, // an IP has nothing to resolve
+		{"dns://1.2.3.4", true},        // an IP has nothing to resolve
+		{"dns://example.com/", true},   // a path isn't part of a hostname
+		{"dns://example.com:53", true}, // dns:// takes a name, not a server
+		{"https://example.com:0", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.target, func(t *testing.T) {

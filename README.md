@@ -52,7 +52,7 @@ Each line is: status, reason (`-` when UP), HTTP status code (`0` when there isn
 | Status 429 (rate limited) | `UNKNOWN` with reason `RATE_LIMITED` | `3` |
 | Any other status (4xx, 5xx) | `DOWN` with reason `HTTP_STATUS` | `2` |
 | No response | `DOWN` with a reason: `TIMEOUT` (15s), `REFUSED`, `RESET`, `DNS`, `TLS` or `OTHER` | `2` |
-| Invalid URL | `UNKNOWN` | `3` |
+| Invalid target (no or unknown scheme, no host, bad port) | `UNKNOWN` | `3` |
 | Check stopped (Ctrl+C) | `UNKNOWN` with reason `CANCELED` | `3` |
 | Wrong arguments | usage message | `3` |
 
