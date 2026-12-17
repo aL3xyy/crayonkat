@@ -41,7 +41,7 @@ Each monitor has a `name`, a `target` (any target `probe check` accepts, like `h
 
 The default interval is 1 minute, and the minimum is 10s. Checking more often hammers the site and can get the probe rate-limited or blocked, which shows up as a false DOWN.
 
-The timeout comes from the interval and has to be shorter than it. That's checked when the file is loaded, so a bad file fails at startup, not at 3am.
+Every check gets the same 15s timeout as `probe check`, even on a 10s monitor. Cutting it at the interval would turn a slow 10–15s answer into DOWN instead of DEGRADED. A check that runs past its next slot is fine: that slot is skipped and counted.
 
 ## Scheduling
 

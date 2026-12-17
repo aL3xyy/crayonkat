@@ -49,12 +49,14 @@ func runPool(ctx context.Context, workers int, jobs <-chan entry, done chan<- re
 // target that takes longer than this DOWN.
 const maxTimeout = 15 * time.Second
 
-// runCheck runs one check with a deadline: the monitor's interval or
-// maxTimeout, whichever is shorter. Without it, a target that never answers
-// would hold a worker forever. It's its own function so the deferred cancel
-// runs after every check, not only when the worker stops.
+// runCheck runs one check with a maxTimeout deadline. Without it, a target
+// that never answers would hold a worker forever. The deadline is the same on
+// every monitor, even a 10s one: cutting at the interval would turn a slow
+// 10–15s answer into DOWN instead of DEGRADED. A check that overruns its slot
+// is fine, nextRun skips to the next free one. It's its own function so the
+// deferred cancel runs after every check, not only when the worker stops.
 func runCheck(ctx context.Context, e entry, check CheckFunc) probe.Result {
-	ctx, cancel := context.WithTimeout(ctx, min(e.mon.Interval, maxTimeout))
+	ctx, cancel := context.WithTimeout(ctx, maxTimeout)
 	defer cancel()
 	return check(ctx, e.mon.Target)
 }

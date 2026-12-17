@@ -61,12 +61,13 @@ func TestRunPool(t *testing.T) {
 }
 
 func TestRunPoolTimeout(t *testing.T) {
-	// A check gets its interval or 15s, whichever is shorter.
+	// Every check gets 15s, even on a 10s monitor. Cutting it at the interval
+	// would turn a slow 10–15s answer into DOWN/TIMEOUT instead of DEGRADED/SLOW.
 	tests := []struct {
 		name           string
 		interval, want time.Duration
 	}{
-		{"short interval", 10 * time.Second, 10 * time.Second},
+		{"short interval", 10 * time.Second, 15 * time.Second},
 		{"long interval", time.Minute, 15 * time.Second},
 	}
 	for _, tt := range tests {
