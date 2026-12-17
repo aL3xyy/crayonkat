@@ -24,6 +24,9 @@ func TestPercentile(t *testing.T) {
 		{"p50 of 100", hundred, 50, 50 * ms},
 		{"p99 of 100", hundred, 99, 99 * ms},
 		{"p100 is the max", hundred, 100, 100 * ms},
+		// Out-of-range p clamps to the ends instead of indexing out of bounds.
+		{"p0 is the min", hundred, 0, 1 * ms},
+		{"over 100 is the max", hundred, 150, 100 * ms},
 		// With only 10 values, the top 1% is the single slowest one.
 		{"p99 of 10 is the slowest", []time.Duration{5 * ms, 1 * ms, 9 * ms, 2 * ms, 8 * ms, 3 * ms, 7 * ms, 4 * ms, 6 * ms, 10 * ms}, 99, 10 * ms},
 	}
