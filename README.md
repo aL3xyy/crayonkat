@@ -6,7 +6,7 @@
 
 Uptime monitoring written in Go. Planned: probes in several regions that vote before calling a site DOWN, and a highly available control plane.
 
-> 🚧 **Early development.** Phase 1 is done: the probe that checks whether a site is up. Phase 2, a scheduler that runs thousands of those checks on time, works and is load-tested; metrics are next. In a load test it ran 10,000 checks every 30 seconds with a p99 start delay of about 1ms ([results](#performance)).
+> 🚧 **Early development.** Phase 1 is done: the probe that checks whether a site is up. Phase 2, a scheduler that runs thousands of those checks on time, works and is load-tested; metrics are next. In a load test with 200 workers it ran 10,000 checks every 30 seconds with a p99 start delay of about 1ms; at the default 100 workers the same load fell behind ([results](#performance)).
 
 ## Progress
 
