@@ -33,6 +33,8 @@ func TestLoad(t *testing.T) {
 		{name: "too short", input: `[{"name": "a", "target": "https://example.com", "interval": "5s"}]`, wantErr: true},
 		{name: "bad interval", input: `[{"name": "a", "target": "https://example.com", "interval": "soon"}]`, wantErr: true},
 		{name: "no target", input: `[{"name": "a"}]`, wantErr: true},
+		{name: "bad target", input: `[{"name": "a", "target": "example.com"}]`, wantErr: true},
+		{name: "same name twice", input: `[{"name": "a", "target": "https://example.com"}, {"name": "a", "target": "dns://example.com"}]`, wantErr: true},
 		{name: "no name", input: `[{"target": "https://example.com"}]`, wantErr: true},
 		{name: "unknown field", input: `[{"name": "a", "target": "https://example.com", "intervall": "30s"}]`, wantErr: true},
 		{name: "empty list", input: `[]`, wantErr: true},

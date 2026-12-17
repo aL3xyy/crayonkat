@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"time"
+
+	"github.com/aL3xyy/crayonkat/internal/probe"
 )
 
 const (
@@ -42,12 +44,22 @@ func Load(r io.Reader) ([]Monitor, error) {
 	}
 
 	monitors := make([]Monitor, 0, len(raw))
+	// Names show up in every log line (and later in stored results), so two
+	// monitors with the same name would be impossible to tell apart.
+	seen := make(map[string]bool, len(raw))
 	for i, m := range raw {
 		if m.Name == "" {
 			return nil, fmt.Errorf("monitor %d: no name", i+1)
 		}
+		if seen[m.Name] {
+			return nil, fmt.Errorf("monitor %d %q: name already used", i+1, m.Name)
+		}
+		seen[m.Name] = true
 		if m.Target == "" {
 			return nil, fmt.Errorf("monitor %d %q: no target", i+1, m.Name)
+		}
+		if err := probe.ValidateTarget(m.Target); err != nil {
+			return nil, fmt.Errorf("monitor %d %q: target %q: %w", i+1, m.Name, m.Target, err)
 		}
 		interval, err := parseInterval(m.Interval)
 		if err != nil {

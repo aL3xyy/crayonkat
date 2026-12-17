@@ -39,3 +39,36 @@ func TestCheckTarget(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateTarget(t *testing.T) {
+	tests := []struct {
+		target  string
+		wantErr bool
+	}{
+		{"https://example.com", false},
+		{"http://example.com:8080/health", false},
+		{"tcp://example.com:443", false},
+		{"tls://example.com:443", false},
+		{"dns://example.com", false},
+		// These would all pass startup and then come back DOWN, which looks
+		// like a real outage instead of a typo in the file.
+		{"example.com", true},           // no scheme
+		{"TCP://example.com:443", true}, // schemes are lowercase
+		{"ftp://example.com", true},
+		{"https://", true},
+		{"tcp://example.com", true},       // no port
+		{"tcp://:443", true},              // no host
+		{"tls://example.com:https", true}, // port must be a number
+		{"tcp://example.com:70000", true},
+		{"dns://", true},
+		{"dns://1.2.3.4", true}, // an IP has nothing to resolve
+	}
+	for _, tt := range tests {
+		t.Run(tt.target, func(t *testing.T) {
+			err := ValidateTarget(tt.target)
+			if gotErr := err != nil; gotErr != tt.wantErr {
+				t.Errorf("ValidateTarget(%q) error = %v, want error: %t", tt.target, err, tt.wantErr)
+			}
+		})
+	}
+}

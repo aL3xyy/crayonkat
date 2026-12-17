@@ -95,7 +95,7 @@ go run ./cmd/crayonkat
 ]
 ```
 
-The interval defaults to 1 minute and can't be under 10 seconds. Targets use the same formats as `probe check`. It logs one line per check, and once a minute a summary of how late checks started:
+The interval defaults to 1 minute and can't be under 10 seconds. Targets use the same formats as `probe check`. The file is checked at startup: an unknown scheme (only lowercase `http`, `https`, `tcp`, `dns` and `tls`), a missing host or port, or two monitors with the same name stops it with an error instead of turning into a false DOWN later. It logs one line per check, and once a minute a summary of how late checks started:
 
 ```
 level=INFO msg=check name="example site" status=UP reason="" latency=608ms lateness=6.6ms
