@@ -99,7 +99,7 @@ The interval defaults to 1 minute and can't be under 10 seconds. Targets use the
 
 ```
 level=INFO msg=check name="example site" status=UP reason="" latency=608ms lateness=6.6ms
-level=INFO msg=lateness count=6 p50=7.4ms p99=8.9ms max=8.9ms
+level=INFO msg=lateness count=6 skipped=0 p50=7.4ms p99=8.9ms max=8.9ms
 ```
 
 Flags: `-monitors` (default `monitors.json`) and `-workers` (default `100`). Ctrl+C or `SIGTERM` stops it: no new checks start, and running ones get 5 seconds to finish before they're cancelled.
@@ -123,7 +123,7 @@ Every one of the ~442,000 checks came back `UP`.
 What the numbers show:
 
 - **The worker pool sets the ceiling.** Each check took 500ms, so 100 workers can finish at most 100 / 0.5s = 200 checks a second, or 12,000 a minute (Little's Law). At 10,000 monitors, which need 20,000 a minute, it topped out at ~11,900.
-- **Overload degrades gracefully.** When it fell behind, lateness leveled off at ~48s instead of growing forever, because a monitor that misses its slot skips to the next one instead of piling up a backlog. Monitors were checked about every 50s instead of every 30s, and nothing crashed.
+- **Overload degrades gracefully.** When it fell behind, lateness leveled off at ~48s instead of growing forever, because a monitor that misses its slot skips to the next one instead of piling up a backlog. Monitors were checked about every 50s instead of every 30s, and nothing crashed. The skipped runs are the real cost: about 8,100 a minute (20,000 planned minus ~11,900 run). The lateness numbers only cover checks that ran, which is why the summary line now also reports `skipped` (it was added after this test).
 - **Doubling the pool fixed it.** With 200 workers, 10,000 monitors ran on schedule with a p99 of ~1ms.
 
 The test setup and its limits:
