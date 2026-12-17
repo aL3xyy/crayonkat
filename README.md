@@ -4,7 +4,7 @@
 
 ![CrayonKat: a cat drawing with a green crayon, next to the tagline "Probe. Verify. Stay up."](docs/assets/banner.png)
 
-Multi-region uptime and incident monitoring with a highly available control plane, written in Go.
+Uptime monitoring written in Go. Planned: probes in several regions that vote before calling a site DOWN, and a highly available control plane.
 
 > 🚧 **Early development.** Phases 1 and 2 work: the probe that checks whether a site is up, and a scheduler that runs thousands of those checks on time. In a load test it ran 10,000 checks every 30 seconds with a p99 start delay of about 1ms ([results](#performance)).
 
