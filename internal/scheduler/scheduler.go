@@ -65,10 +65,10 @@ func logResult(r result) {
 // and puts it back in the queue with its next run time once the result is in.
 func schedule(ctx context.Context, q *queue, jobs chan<- entry, done <-chan result) {
 	// Lateness of every check that finished this minute, and how many runs were
-	// skipped because the pool fell a whole interval behind. Both are cleared
-	// after each summary, so memory stays bounded however long it runs.
+	// skipped (see skips). All of it is cleared after each summary, so memory
+	// stays bounded however long it runs.
 	var lateness []time.Duration
-	var skipped int
+	var skippedLate, skippedOverrun int
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 
@@ -93,16 +93,18 @@ func schedule(ctx context.Context, q *queue, jobs chan<- entry, done <-chan resu
 				return
 			}
 		case <-tick.C:
-			logLateness(lateness, skipped)
+			logLateness(lateness, skippedLate, skippedOverrun)
 			// [:0] empties the slice but keeps its memory for the next minute.
 			lateness = lateness[:0]
-			skipped = 0
+			skippedLate, skippedOverrun = 0, 0
 		case r := <-done:
 			logResult(r)
 			lateness = append(lateness, r.lateness())
-			var missed int
-			r.next, missed = nextRun(r.next, time.Now(), r.mon.Interval)
-			skipped += missed
+			now := time.Now()
+			late, overrun := skips(r.next, r.started, now, r.mon.Interval)
+			skippedLate += late
+			skippedOverrun += overrun
+			r.next = nextRun(r.next, now, r.mon.Interval)
 			heap.Push(q, r.entry)
 		}
 	}
@@ -111,8 +113,9 @@ func schedule(ctx context.Context, q *queue, jobs chan<- entry, done <-chan resu
 // logLateness writes one summary line per minute. At thousands of monitors the
 // per-check lines are too many to read; this line is where p99 comes from.
 // Skipped runs go on the same line because p99 alone looks fine while runs
-// are being dropped: it only covers checks that ran.
-func logLateness(l []time.Duration, skipped int) {
-	slog.Info("lateness", "count", len(l), "skipped", skipped,
+// are being dropped: it only covers checks that ran. skipped_late above 0
+// means the pool is behind; skipped_overrun only means some target is slow.
+func logLateness(l []time.Duration, skippedLate, skippedOverrun int) {
+	slog.Info("lateness", "count", len(l), "skipped_late", skippedLate, "skipped_overrun", skippedOverrun,
 		"p50", percentile(l, 50), "p99", percentile(l, 99), "max", percentile(l, 100))
 }
