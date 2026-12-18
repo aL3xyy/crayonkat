@@ -11,6 +11,7 @@
 ## Why CrayonKat
 
 - **One program, nothing else.** No database, no Docker, no account. Runs on a laptop, an old PC or a Raspberry Pi.
+- **Light.** About 18 MB of memory with 4 sites, about 32 MB with 1,000.
 - **Set up in the browser.** Add, edit and remove sites from the dashboard. Changes apply right away, no restart.
 - **Tells you why, not just "down".** Timeout, connection refused, DNS failure, bad certificate or an HTTP error code.
 - **Checks more than websites.** Websites, open ports, domain names and certificates that are about to expire.
@@ -34,16 +35,13 @@ To open the status page from your phone, run `./crayonkat -addr :8080` and use t
 
 ## A closer look
 
-<table>
-<tr>
-<td><img src="docs/assets/screens/status-details-down.png" alt="A row opened: connection refused, down since 22:27, and a response-time chart where the line stops"></td>
-<td><img src="docs/assets/screens/detail-up.png" alt="Details page for github: 100% uptime, 888 ms average, the certificate expiry and recent checks"></td>
-</tr>
-<tr>
-<td><img src="docs/assets/screens/admin.png" alt="Dashboard listing six monitors with their target, interval, status and an Edit button"></td>
-<td><img src="docs/assets/screens/admin-empty.png" alt="Empty dashboard: the pixel cat, 'Nothing to watch yet' and an 'Add your first monitor' button"></td>
-</tr>
-</table>
+Click a site to see what went wrong, since when, and how fast it's been answering.
+
+![A row opened: connection refused, down since 22:27, and a response-time chart where the line stops](docs/assets/screens/status-details-down.png)
+
+Add, edit and remove sites from the dashboard.
+
+![Dashboard listing six monitors with their target, interval, status and an Edit button](docs/assets/screens/admin.png)
 
 ## Status
 
