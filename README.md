@@ -1,22 +1,62 @@
-# CrayonKat
+<h1 align="center">CrayonKat</h1>
 
-[![CI](https://github.com/aL3xyy/crayonkat/actions/workflows/ci.yml/badge.svg)](https://github.com/aL3xyy/crayonkat/actions/workflows/ci.yml)
+<p align="center"><b>Uptime monitoring you can run anywhere.</b></p>
 
-**A self-hosted uptime monitor that's easy to run.** Start one program, open your browser and add your sites. CrayonKat watches them and shows what's up, what's down and why.
+<p align="center">
+  <a href="https://github.com/aL3xyy/crayonkat/actions/workflows/ci.yml"><img src="https://github.com/aL3xyy/crayonkat/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+</p>
 
-![Status page: six monitors, five up and "local api" down, each with a bar of its last 60 checks, uptime and latency](docs/assets/screens/status.png)
+<p align="center">
+  <img src="docs/assets/screens/status.png" width="900" alt="CrayonKat status page: six monitors, five up and one down, each with a bar of its last 60 checks, uptime and latency">
+</p>
 
-## Why CrayonKat
+CrayonKat is an open-source, self-hosted uptime monitor. Run one program on a laptop, an old PC or a Raspberry Pi, add your sites from the browser, and get a status page that shows what's up, what's down and why.
 
-- **One program, nothing else.** No database, no Docker, no account. Runs on a laptop, an old PC or a Raspberry Pi.
-- **Light.** About 18 MB of memory with 4 sites, about 32 MB with 1,000.
-- **Set up in the browser.** Add, edit and remove sites from the dashboard. Changes apply right away, no restart.
-- **Tells you why, not just "down".** Timeout, connection refused, DNS failure, bad certificate or an HTTP error code.
-- **Checks more than websites.** Websites, open ports, domain names and certificates that are about to expire.
-- **A status page you can share.** Uptime bars, response-time charts, light and dark theme. Only names are shown, never addresses.
-- **Keeps up.** Check every 10 seconds or once a day. In a load test it kept 10,000 sites on schedule ([numbers](docs/development.md#performance)).
+### What can you monitor?
 
-## Get started
+#### Websites
+
+Checks that a site answers, how fast, and with which status code. A slow answer shows as degraded, a redirect to another site as down.
+
+#### Ports
+
+Checks that a server accepts connections on a port, like a database or a game server.
+
+#### Domain names
+
+Checks that a domain still resolves, so an expired domain or broken DNS is caught early.
+
+#### Certificates
+
+Warns 14 days before a certificate expires, and flags ones that are expired, untrusted or for the wrong name.
+
+### What you get
+
+#### A status page you can share
+
+Uptime bars for the last 60 checks, response times and a clear headline that names what's broken. Only names are shown, never addresses.
+
+<p align="center">
+  <img src="docs/assets/screens/status-details-down.png" width="900" alt="A row opened: connection refused, down since 22:27, and a response-time chart where the line stops">
+</p>
+
+#### A dashboard to manage your sites
+
+Add, edit and remove sites from the browser. Changes apply right away, no restart.
+
+<p align="center">
+  <img src="docs/assets/screens/admin.png" width="900" alt="Dashboard listing six monitors with their target, interval, status and an Edit button">
+</p>
+
+### Why CrayonKat
+
+1. **One program, nothing else.** No database, no Docker, no account to create.
+2. **Light.** About 18 MB of memory with 4 sites, about 32 MB with 1,000.
+3. **Tells you why, not just "down".** Timeout, connection refused, DNS failure, bad certificate or an HTTP error code.
+4. **Keeps up.** Check every 10 seconds or once a day. In a load test it kept 10,000 sites on schedule ([numbers](docs/development.md#performance)).
+
+### Getting started
 
 Prebuilt downloads are coming. For now, build it (needs [Go](https://go.dev/dl/) 1.26+):
 
@@ -29,33 +69,18 @@ go build -o crayonkat ./cmd/crayonkat
 
 Open <http://127.0.0.1:8080/admin> and add your first site. The status page is at <http://127.0.0.1:8080>.
 
-To open the status page from your phone, run `./crayonkat -addr :8080` and use the address it prints. See the [usage guide](docs/usage.md) for everything else.
+**[Usage guide](docs/usage.md)** · **[Open it from your phone](docs/usage.md#running-crayonkat)**
 
-## A closer look
+### What's next
 
-Click a site to see what went wrong, since when, and how fast it's been answering.
-
-![A row opened: connection refused, down since 22:27, and a response-time chart where the line stops](docs/assets/screens/status-details-down.png)
-
-Add, edit and remove sites from the dashboard.
-
-![Dashboard listing six monitors with their target, interval, status and an Edit button](docs/assets/screens/admin.png)
-
-## Status
-
-Early, but it works today: monitoring, the status page and the dashboard. History is kept in memory (the last 60 checks per site), so it resets on restart.
-
-Coming next:
+CrayonKat is early, but it works today. History is kept in memory (the last 60 checks per site), so it resets on restart. Coming next:
 
 - Alerts by Telegram, email and webhook
 - Longer history (24 h, 7 d and 30 d uptime) and incidents
 - Prebuilt downloads
 
-## Learn more
+## Contributing
 
-- [Usage guide](docs/usage.md): the dashboard, flags, reaching it from other devices, and the `probe check` command
-- [Development](docs/development.md): tests, the load test and the design notes
+Issues and pull requests are welcome, big or small. The [development guide](docs/development.md) covers building, tests and the design notes.
 
-## License
-
-MIT, see [LICENSE](LICENSE).
+CrayonKat is [MIT licensed](LICENSE).
