@@ -1,0 +1,92 @@
+// Package status keeps recent check results in memory and serves them as the
+// status page.
+package status
+
+import (
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/aL3xyy/crayonkat/internal/probe"
+)
+
+// historySize is how many checks the page keeps per monitor. That's 10 minutes
+// on a 10s monitor and an hour on a 1m one, enough for the uptime bar.
+const historySize = 60
+
+// Check is one finished check, as the page needs it.
+type Check struct {
+	Status  probe.Status
+	Reason  probe.Reason
+	Latency time.Duration
+	At      time.Time // when the check finished
+}
+
+// MonitorStatus is one monitor's recent checks, oldest first.
+type MonitorStatus struct {
+	Name   string
+	Checks []Check
+}
+
+// history is a ring buffer: a fixed array where the newest check overwrites
+// the oldest one, so memory stays the same however long the program runs.
+type history struct {
+	checks [historySize]Check
+	next   int // the slot the next check goes into
+	count  int // how many slots are filled, up to historySize
+}
+
+// Store holds the recent checks of every monitor. The scheduler records into
+// it while page requests read from it, so every access goes through mu.
+type Store struct {
+	mu       sync.Mutex
+	names    []string // monitors in file order, which is the order on the page
+	monitors map[string]*history
+}
+
+// NewStore makes a store for the given monitor names. Every monitor gets an
+// entry up front, so the page lists it before its first check comes in.
+func NewStore(names []string) *Store {
+	// Cloned so the caller changing its slice later can't reorder the page
+	// behind the lock's back.
+	s := &Store{names: slices.Clone(names), monitors: make(map[string]*history, len(names))}
+	for _, n := range names {
+		s.monitors[n] = &history{}
+	}
+	return s
+}
+
+// Record saves one finished check. A name the store doesn't know is dropped:
+// names come from the monitors file, so an unknown one would only add a ghost
+// row to the page.
+func (s *Store) Record(name string, res probe.Result, at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h, ok := s.monitors[name]
+	if !ok {
+		return
+	}
+	h.checks[h.next] = Check{Status: res.Status, Reason: res.Reason, Latency: res.Latency, At: at}
+	h.next = (h.next + 1) % historySize
+	h.count = min(h.count+1, historySize)
+}
+
+// Snapshot returns a copy of every monitor's checks, oldest first. It's a
+// copy so the page can read it while the scheduler keeps recording.
+func (s *Store) Snapshot() []MonitorStatus {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]MonitorStatus, 0, len(s.names))
+	for _, n := range s.names {
+		h := s.monitors[n]
+		checks := make([]Check, 0, h.count)
+		// Once the ring has wrapped, the oldest check sits right after the
+		// newest one, not at index 0. Start there and go around.
+		oldest := (h.next - h.count + historySize) % historySize
+		for i := range h.count {
+			checks = append(checks, h.checks[(oldest+i)%historySize])
+		}
+		out = append(out, MonitorStatus{Name: n, Checks: checks})
+	}
+	return out
+}
