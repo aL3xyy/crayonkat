@@ -64,8 +64,10 @@
     </div>
     <div class="field{{if .IntervalErr}} bad{{end}}">
       <label for="interval">Check every</label>
-      <select id="interval" name="interval">{{range .Intervals}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
-      {{with .IntervalErr}}<p class="err">{{.}}</p>{{end}}
+      <input id="interval" name="interval" value="{{.Interval}}" list="intervals" placeholder="1m" spellcheck="false" autocomplete="off" required{{if .IntervalErr}} aria-invalid="true" aria-describedby="interval-err"{{end}}>
+      <datalist id="intervals">{{range .Intervals}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</datalist>
+      {{with .IntervalErr}}<p class="err" id="interval-err">{{.}}</p>{{end}}
+      <p class="hint">Pick one or type your own, like <code>45s</code>, <code>2h</code> or <code>5 min</code>. At least 10 seconds: checking more often can get the check blocked as a bot, which shows up as a false outage.</p>
     </div>
     <div class="actions">
       <a class="btn btn-ghost" href="/admin">Cancel</a>

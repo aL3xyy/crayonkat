@@ -116,7 +116,7 @@ func (a *admin) list(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *admin) newForm(w http.ResponseWriter, r *http.Request) {
-	f := monitorForm{Kind: "website", Interval: defaultFormInterval.String()}
+	f := monitorForm{Kind: "website", Interval: scheduler.FormatInterval(defaultFormInterval)}
 	a.renderForm(w, f, http.StatusOK)
 }
 
@@ -126,7 +126,7 @@ func (a *admin) editForm(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	f := monitorForm{Editing: m.Name, Name: m.Name, Interval: m.Interval.String()}
+	f := monitorForm{Editing: m.Name, Name: m.Name, Interval: scheduler.FormatInterval(m.Interval)}
 	f.Kind, f.Address = splitTarget(m.Target)
 	a.renderForm(w, f, http.StatusOK)
 }
@@ -177,7 +177,7 @@ func (a *admin) save(w http.ResponseWriter, r *http.Request, f monitorForm, appl
 func (a *admin) renderForm(w http.ResponseWriter, f monitorForm, code int) {
 	f.Nav = nav{Active: "admin", Admin: true}
 	f.Kinds = kindOptions(f.Kind)
-	f.Intervals = intervalOptions(f.Interval)
+	f.Intervals = suggestionOptions()
 	render(w, "form", f, code)
 }
 
@@ -187,7 +187,8 @@ type monitorForm struct {
 	Editing string // the name being edited, empty when adding
 
 	Name, Kind, Address, Interval string
-	Kinds, Intervals              []option
+	Kinds                         []option
+	Intervals                     []option // suggestions for the typed interval
 
 	// Errors, shown next to their field. Err is for the form as a whole.
 	NameErr, AddressErr, IntervalErr, Err string
@@ -211,9 +212,9 @@ func formFrom(r *http.Request) monitorForm {
 // the rest is up to scheduler.Validate, so the file and the form follow the
 // same rules.
 func (f monitorForm) monitor() (scheduler.Monitor, error) {
-	d, err := time.ParseDuration(f.Interval)
+	d, err := parseFormInterval(f.Interval)
 	if err != nil {
-		return scheduler.Monitor{}, &scheduler.InvalidError{Field: "interval", Err: errors.New("pick an interval from the list")}
+		return scheduler.Monitor{}, &scheduler.InvalidError{Field: "interval", Err: err}
 	}
 	return scheduler.Monitor{Name: strings.TrimSpace(f.Name), Target: targetFrom(f.Kind, f.Address), Interval: d}, nil
 }
@@ -258,29 +259,41 @@ func kindOptions(selected string) []option {
 	return out
 }
 
-// formIntervals are the choices in the interval dropdown.
-var formIntervals = []time.Duration{30 * time.Second, time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour}
+// intervalSuggestions fill the interval box's list. Any other interval can
+// be typed; the 10s minimum is checked by scheduler.Validate.
+var intervalSuggestions = []time.Duration{
+	10 * time.Second, 30 * time.Second, time.Minute, 5 * time.Minute, 15 * time.Minute,
+	time.Hour, 6 * time.Hour, 12 * time.Hour, 24 * time.Hour,
+}
 
 const defaultFormInterval = time.Minute
 
-// intervalOptions lists formIntervals. An interval that isn't one of them,
-// like 45s from a hand-edited file, is added and selected, so saving the
-// form never changes it quietly.
-func intervalOptions(selected string) []option {
-	cur, err := time.ParseDuration(selected)
-	if err != nil {
-		cur = defaultFormInterval
-	}
-	var out []option
-	found := false
-	for _, d := range formIntervals {
-		out = append(out, option{d.String(), every(d), d == cur})
-		found = found || d == cur
-	}
-	if !found {
-		out = append(out, option{cur.String(), every(cur), true})
+func suggestionOptions() []option {
+	out := make([]option, len(intervalSuggestions))
+	for i, d := range intervalSuggestions {
+		out[i] = option{Value: scheduler.FormatInterval(d), Label: every(d)}
 	}
 	return out
+}
+
+// unitWords turns the ways people write units into Go's. Longer words come
+// first: at each position the replacer tries them in this order.
+var unitWords = strings.NewReplacer(
+	"seconds", "s", "second", "s", "secs", "s", "sec", "s",
+	"minutes", "m", "minute", "m", "mins", "m", "min", "m",
+	"hours", "h", "hour", "h", "hrs", "h", "hr", "h",
+)
+
+// parseFormInterval reads a typed interval: Go's "1h30m", or the way people
+// write it, like "5 min" or "2 hours". A bare number is refused rather than
+// guessed as seconds or minutes.
+func parseFormInterval(s string) (time.Duration, error) {
+	s = strings.ToLower(strings.ReplaceAll(s, " ", ""))
+	d, err := time.ParseDuration(unitWords.Replace(s))
+	if err != nil {
+		return 0, errors.New("type a time like 30s, 5 min or 2h")
+	}
+	return d, nil
 }
 
 // targetFrom builds a target from the form's type and address, so nobody

@@ -152,7 +152,7 @@ func validateMonitor(m Monitor) error {
 func Save(path string, monitors []Monitor) error {
 	raw := make([]fileMonitor, len(monitors))
 	for i, m := range monitors {
-		raw[i] = fileMonitor{Name: m.Name, Target: m.Target, Interval: fmtInterval(m.Interval)}
+		raw[i] = fileMonitor{Name: m.Name, Target: m.Target, Interval: FormatInterval(m.Interval)}
 	}
 	b, err := json.MarshalIndent(raw, "", "  ")
 	if err != nil {
@@ -193,9 +193,9 @@ func Save(path string, monitors []Monitor) error {
 	return nil
 }
 
-// fmtInterval writes an interval the way a person would type it: "1m"
-// rather than Go's "1m0s".
-func fmtInterval(d time.Duration) string {
+// FormatInterval writes an interval the way a person would type it: "1m"
+// rather than Go's "1m0s". The file and the dashboard both use it.
+func FormatInterval(d time.Duration) string {
 	switch {
 	case d%time.Hour == 0:
 		return fmt.Sprintf("%dh", d/time.Hour)

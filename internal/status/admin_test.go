@@ -38,6 +38,34 @@ func TestTargetFrom(t *testing.T) {
 	}
 }
 
+func TestParseFormInterval(t *testing.T) {
+	tests := []struct {
+		in      string
+		want    time.Duration
+		wantErr bool
+	}{
+		{"30s", 30 * time.Second, false},
+		{"2h", 2 * time.Hour, false},
+		{"1h30m", 90 * time.Minute, false},
+		// The way people write it, not just Go's format.
+		{" 5 min ", 5 * time.Minute, false},
+		{"45 sec", 45 * time.Second, false},
+		{"2 hours", 2 * time.Hour, false},
+		{"1 hr", time.Hour, false},
+		{"10 Seconds", 10 * time.Second, false},
+		{"soon", 0, true},
+		// A bare number has no unit; guessing seconds or minutes is a trap.
+		{"30", 0, true},
+		{"", 0, true},
+	}
+	for _, tt := range tests {
+		got, err := parseFormInterval(tt.in)
+		if (err != nil) != tt.wantErr || got != tt.want {
+			t.Errorf("parseFormInterval(%q) = %v, %v; want %v, error %v", tt.in, got, err, tt.want, tt.wantErr)
+		}
+	}
+}
+
 func TestSplitTarget(t *testing.T) {
 	tests := []struct {
 		target, kind, address string
@@ -98,12 +126,13 @@ func TestAdminPages(t *testing.T) {
 	}{
 		// The dashboard is local-only, so it may show targets.
 		{"/admin", http.StatusOK, []string{"blog", "https://blog.example", "db.internal:5432", "Add monitor"}},
-		{"/admin/new", http.StatusOK, []string{"Add monitor", `name="address"`}},
+		{"/admin/new", http.StatusOK, []string{"Add monitor", `name="address"`,
+			// Suggestions, from 10s up to a day.
+			`<option value="10s">`, `<option value="24h">`}},
 		// Names can hold anything, so they're escaped in URLs.
 		{"/admin/monitors/a%2Fb%20c/edit", http.StatusOK, []string{`value="a/b c"`, `value="db.internal:5432"`,
-			// An interval not in the list is kept as an option, so saving
-			// doesn't quietly change it.
-			`<option value="45s" selected>`}},
+			// The box shows the interval as it's written in the file.
+			`id="interval" name="interval" value="45s"`}},
 		{"/admin/monitors/nope/edit", http.StatusNotFound, nil},
 		// The status page links to the dashboard when it's on.
 		{"/", http.StatusOK, []string{`href="/admin"`}},
