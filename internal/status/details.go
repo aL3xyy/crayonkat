@@ -3,6 +3,7 @@ package status
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -28,6 +29,8 @@ func fmtLatency(d time.Duration) string {
 // useful unit. It's for spans already in the past, so rounding down never
 // claims more than happened.
 func humanSpan(d time.Duration) string {
+	// A clock stepping back can make a span negative; never show "-3 s".
+	d = max(d, 0)
 	switch {
 	case d < time.Minute:
 		return fmt.Sprintf("%d s", d/time.Second)
@@ -67,10 +70,14 @@ func linkOf(target string, showLinks bool) string {
 	if !showLinks {
 		return ""
 	}
-	if strings.HasPrefix(target, "http://") || strings.HasPrefix(target, "https://") {
-		return target
+	u, err := url.Parse(target)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
 	}
-	return ""
+	// A password or a token in the query would reach every visitor, so only
+	// the scheme, host and path are linked.
+	u.User, u.RawQuery, u.Fragment = nil, "", ""
+	return u.String()
 }
 
 // wordOf is the status as a word for people. DEGRADED has two causes that

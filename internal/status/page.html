@@ -8,7 +8,8 @@
 <noscript><meta http-equiv="refresh" content="30"></noscript>
 <script>
 // Runs before the page paints, so a saved dark theme never flashes white.
-(function(){var d=document.documentElement,p=localStorage.getItem("ck-theme")||"system";d.classList.add("js");d.dataset.pref=p;if(p!=="system")d.dataset.theme=p;})();
+// localStorage throws when storage is blocked; the page then just follows the system.
+(function(){var d=document.documentElement,p="system";d.classList.add("js");try{p=localStorage.getItem("ck-theme")||p}catch(e){}d.dataset.pref=p;if(p!=="system")d.dataset.theme=p;})();
 </script>
 <style>
 :root{
@@ -250,7 +251,8 @@ html:not(.js) .theme{display:none}
   function apply(p){
     d.dataset.pref=p;
     if(p==="system")delete d.dataset.theme;else d.dataset.theme=p;
-    localStorage.setItem("ck-theme",p);mark();
+    try{localStorage.setItem("ck-theme",p)}catch(e){}
+    mark();
   }
   document.addEventListener("click",function(e){
     var b=e.target.closest(".theme button");if(!b||b.dataset.theme===d.dataset.pref)return;

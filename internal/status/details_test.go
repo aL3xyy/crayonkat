@@ -33,6 +33,8 @@ func TestHumanSpan(t *testing.T) {
 		want string
 	}{
 		{0, "0 s"},
+		// A clock stepping back must not show "-3 s".
+		{-3 * time.Second, "0 s"},
 		{45 * time.Second, "45 s"},
 		{90 * time.Second, "1 min"},
 		{12*time.Minute + 59*time.Second, "12 min"},
@@ -91,6 +93,9 @@ func TestLinkOf(t *testing.T) {
 		{"https, links off", "https://shop.example", false, ""},
 		{"https, links on", "https://shop.example", true, "https://shop.example"},
 		{"http, links on", "http://192.168.1.20:8096", true, "http://192.168.1.20:8096"},
+		// A password or token in the target must not reach every visitor.
+		{"credentials stripped", "https://user:secret@shop.example/health", true, "https://shop.example/health"},
+		{"query stripped", "https://shop.example/health?token=abc#x", true, "https://shop.example/health"},
 		// Not something a browser can open, and often an internal address.
 		{"tcp never", "tcp://db.internal:5432", true, ""},
 		{"dns never", "dns://example.com", true, ""},

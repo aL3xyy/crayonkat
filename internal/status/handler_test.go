@@ -122,3 +122,13 @@ func TestHandlerCat(t *testing.T) {
 		})
 	}
 }
+
+func TestHandlerEscapesNames(t *testing.T) {
+	// Names come from the monitors file, but the page must never run them.
+	s := NewStore(monitors("<script>alert(1)</script>"))
+	rec := httptest.NewRecorder()
+	Handler(s, false).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	if strings.Contains(rec.Body.String(), "<script>alert(1)") {
+		t.Error("monitor name is not escaped")
+	}
+}
