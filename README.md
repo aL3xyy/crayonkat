@@ -83,12 +83,15 @@ go build -o bin/probe ./cmd/probe
 
 ## Running it continuously
 
-`crayonkat` is the long-running program. It reads a list of monitors and checks each one on its own interval with a fixed pool of workers. Copy the example list and start it:
+`crayonkat` is the long-running program. It reads a list of monitors and checks each one on its own interval with a fixed pool of workers. Start it:
 
 ```bash
-cp monitors.example.json monitors.json
 go run ./cmd/crayonkat
 ```
+
+Then open the **dashboard** at <http://127.0.0.1:8080/admin> and add your sites: a website, a port, a domain or a certificate. Every change is saved to `monitors.json` and applied right away, no restart needed. The file is written safely (a temporary file, flushed to disk, then renamed over the old one), so a crash or a pulled plug never leaves half a file. Without a `monitors.json` it starts with an empty list; the startup log prints the full path it saves to.
+
+You can also write the file by hand, or start from the example with `cp monitors.example.json monitors.json`. Don't do both while it runs: the next dashboard save overwrites hand edits.
 
 ```json
 [
@@ -97,20 +100,24 @@ go run ./cmd/crayonkat
 ]
 ```
 
-The interval defaults to 1 minute and can't be under 10 seconds. Targets use the same formats as `probe check`. The file is checked at startup: an unknown scheme (only lowercase `http`, `https`, `tcp`, `dns` and `tls`), a missing host or port, or two monitors with the same name stops it with an error instead of turning into a false DOWN later. It logs one line per check, and once a minute a summary of how late checks started:
+The interval defaults to 1 minute and can't be under 10 seconds. Targets use the same formats as `probe check`. Up to 10,000 monitors. The file is checked at startup: an unknown scheme (only lowercase `http`, `https`, `tcp`, `dns` and `tls`), a missing host or port, or two monitors with the same name stops it with an error instead of turning into a false DOWN later. It logs one line per check, and once a minute a summary of how late checks started:
 
 ```
 level=INFO msg=check name="example site" status=UP reason="" latency=608ms lateness=6.6ms
 level=INFO msg=lateness count=6 skipped_late=0 skipped_overrun=0 p50=7.4ms p99=8.9ms max=8.9ms
 ```
 
-It also serves a **status page** at <http://127.0.0.1:8080>. The headline says what matters first ("shop is down", "All 5 monitors up"), and each monitor gets a row with its status, a bar of its last 60 checks, the uptime % over them and its latency. Click a row to open its details: what went wrong and since when, the response (like `200 OK` or `Port open`), average and p95 response time, certificate expiry, the last outage and a response-time chart. There's a light, dark and system theme. The page refreshes itself every 30 seconds, but waits while a row is open. History lives in memory, so it starts empty after a restart.
+It also serves a **status page** at <http://127.0.0.1:8080>. The headline says what matters first ("shop is down", "All 5 monitors up"), and each monitor gets a row with its status, a bar of its last 60 checks, the uptime % over them and its latency. Click a row to open its details: what went wrong and since when, the response (like `200 OK` or `Port open`), average and p95 response time, certificate expiry, the last outage and a response-time chart. There's a light, dark and system theme. The page refreshes itself every 30 seconds, but waits while a row is open. "Show all details" opens a page per monitor with its recent checks, min/max/avg/p95 response time and a larger chart. History lives in memory (the last 60 checks per monitor), so it starts empty after a restart.
 
 ![CrayonKat status page: six monitors, five up and one TCP port down, each with a bar of its recent checks, uptime and latency](docs/assets/status-page.png)
 
 Targets are never shown by default, only names, so the page is safe to share. `-show-links` adds a "Visit site" link for `http(s)` monitors (without any password or query string in the address); `tcp://`, `dns://` and `tls://` targets stay hidden even then.
 
-Flags: `-monitors` (default `monitors.json`), `-workers` (default `100`), `-show-links` (default off) and `-addr` (default `127.0.0.1:8080`, so only this machine can open the page). Use `-addr :8080` to make the page reachable from other machines, which is also what a Docker container needs, since a port mapping can't reach `127.0.0.1` inside it. Ctrl+C or `SIGTERM` stops it: no new checks start, running ones get 5 seconds to finish before they're cancelled, and the page stops at the same time.
+Flags: `-monitors` (default `monitors.json`), `-workers` (default `100`), `-show-links` (default off) and `-addr` (default `127.0.0.1:8080`, so only this machine can open the page). Use `-addr :8080` to make the page reachable from other machines, which is also what a Docker container needs, since a port mapping can't reach `127.0.0.1` inside it. The startup log then lists the machine's network addresses, like `http://192.168.1.20:8080`, to open from a phone on the same WiFi.
+
+**The dashboard only works on the machine CrayonKat runs on**, because there's no login yet. It's turned off with `-addr :8080`, and then monitors are edited in the file. Even on localhost, requests that name another host (DNS rebinding) and forms posted from other websites (cross-site request forgery) are refused.
+
+**Seeing it from anywhere:** [Tailscale](https://tailscale.com) puts your phone and the machine on one private network, so `http://<machine>:8080` works from anywhere without opening a port. [Cloudflare Tunnel](https://www.cloudflare.com/products/tunnel/) gives the status page a public link. Either way, run with `-addr :8080` so the page is reachable, and think before adding `-show-links` to a public page. Ctrl+C or `SIGTERM` stops it: no new checks start, running ones get 5 seconds to finish before they're cancelled, and the page stops at the same time.
 
 ## Performance
 
@@ -175,6 +182,8 @@ The tests don't need internet. They start real servers on `127.0.0.1` and cause 
 - [Requirements](docs/design/000-requirements.md): what CrayonKat must do and why
 - [Probe design](docs/design/001-probe.md): how `probe check` works, the decisions behind it, and its known limits
 - [Scheduler design](docs/design/002-scheduler.md): how checks are timed and spread across workers, and how lateness is measured
+- [Dashboard design](docs/design/004-dashboard.md): adding and editing monitors in the browser, live changes to the scheduler, and the localhost-only security rules
+- [UI design](docs/design/005-ui.md): the status page, its details, the theme switch and the cat
 - [ADR 0001: worker pool size](docs/adr/0001-worker-pool-size.md): why the pool is fixed at 100 workers by default, with the measured limits
 
 ## License

@@ -1,6 +1,6 @@
 # 004 — Dashboard
 
-Status: Draft · before the v0 deploy · written before the code
+Status: Done (2026-12-18) · notes on what changed while building it are marked **Built:**
 
 ## Problem
 
@@ -30,6 +30,8 @@ Every change is written safely: the new list goes to a temporary file in the sam
 
 **One owner for the list.** A small type holds the current list behind a mutex, and every change goes through it: **validate** (the fields, the unique name, the maximum) → **save** → **apply** (to the scheduler and the store), all under the lock. Two changes submitted at the same moment then can't both read the old list and lose one of them, and a change the scheduler would refuse is refused before anything is saved. If saving fails (disk full, no permission), the dashboard shows the error and nothing changes, so the running monitors always match the file.
 
+**Built:** the owner's methods take no request context. The file is saved before the running program is told, so a browser giving up mid-save must not stop the second step; only the program stopping does.
+
 ## Live changes
 
 The scheduler's loop is the only goroutine that touches its queue, and that stays true. Changes reach it through a channel, the same way results do:
@@ -42,7 +44,9 @@ The scheduler's loop is the only goroutine that touches its queue, and that stay
 
 **Where the scheduler hears about changes.** The loop reads the change channel in its main select, and also while it waits to hand a job to a busy pool, so a dashboard save never hangs behind a 15s check. The channel is buffered, and the sender gives up when the program is stopping, so a save during shutdown can't hang either.
 
-**A limit on the number of monitors.** The `done` channel is sized to the number of monitors so workers never block on it. With monitors added at runtime, that size isn't known up front, so there's a fixed maximum (10,000, the size already load-tested) and the channel is sized to it. Adding past the maximum is refused with a clear message.
+**A limit on the number of monitors.** There's a fixed maximum of 10,000 (the size already load-tested), and adding past it is refused with a clear message.
+
+**Built:** the results channel isn't sized to the maximum after all. While the loop waits to hand a job to a busy pool it also takes results, so it never stops reading them, and a channel with one slot per worker is enough (each worker holds at most one result). That's smaller, and it can't jam however many monitors come and go.
 
 The status page's store and the scheduler both learn about each change, so the page shows a new monitor right away (as "waiting for first check") and drops a deleted one.
 
