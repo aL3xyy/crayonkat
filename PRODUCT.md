@@ -17,7 +17,7 @@ They look at it in three ways: a quick glance on a phone, a browser tab left ope
 CrayonKat checks websites and services on a schedule and shows whether each one is up, slow, or down, with its recent history. Success: one glance answers "is everything fine?", and when something breaks, the page says what broke, since when, and why (timeout, DNS, TLS, HTTP status...).
 
 ## Positioning
-A single small Go binary that anyone can run on their own hardware, no account, no cloud, no database to set up. Light enough for a Pi with 1 GB of RAM (measured: ~18 MB RSS with 4 monitors, ~32 MB with 1,000 monitors). Failure reasons are classified (TIMEOUT, REFUSED, DNS, TLS, HTTP status, CERT_EXPIRING), not just "down". A hosted paid version may come later on the same tech.
+A single small Go binary that anyone can run on their own hardware, no account, no cloud, no database to set up. Light enough for a Pi with 1 GB of RAM (measured: ~18 MB RSS with 4 monitors, ~32 MB with 1,000 monitors). Failure reasons are classified (TIMEOUT, REFUSED, DNS, TLS, HTTP status, CERT_EXPIRING), not just "down".
 
 ## Operating Context
 - The binary serves its own pages. The status page is read-only; the dashboard (add, edit, remove monitors) only works on the machine itself (localhost).
