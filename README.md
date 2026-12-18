@@ -102,7 +102,9 @@ level=INFO msg=check name="example site" status=UP reason="" latency=608ms laten
 level=INFO msg=lateness count=6 skipped_late=0 skipped_overrun=0 p50=7.4ms p99=8.9ms max=8.9ms
 ```
 
-Flags: `-monitors` (default `monitors.json`) and `-workers` (default `100`). Ctrl+C or `SIGTERM` stops it: no new checks start, and running ones get 5 seconds to finish before they're cancelled.
+It also serves a **status page** at <http://127.0.0.1:8080>: every monitor with a colored dot, its status and reason, latency, when it was last checked, and a bar of its last 60 checks with the uptime % over them. Targets are never shown, only names. The page refreshes itself every 30 seconds. History lives in memory, so it starts empty after a restart.
+
+Flags: `-monitors` (default `monitors.json`), `-workers` (default `100`) and `-addr` (default `127.0.0.1:8080`, so only this machine can open the page). Use `-addr :8080` to make the page reachable from other machines, which is also what a Docker container needs, since a port mapping can't reach `127.0.0.1` inside it. Ctrl+C or `SIGTERM` stops it: no new checks start, running ones get 5 seconds to finish before they're cancelled, and the page stops at the same time.
 
 ## Performance
 
