@@ -83,6 +83,7 @@ func TestValidate(t *testing.T) {
 		// The dashboard puts each error next to its field, so the field matters.
 		{"no name", []Monitor{with(func(m *Monitor) { m.Name = "" })}, "name", true},
 		{"same name", []Monitor{ok, ok}, "name", true},
+		{"dot name", []Monitor{with(func(m *Monitor) { m.Name = ".." })}, "name", true},
 		{"bad target", []Monitor{with(func(m *Monitor) { m.Target = "example.com" })}, "target", true},
 		{"short interval", []Monitor{with(func(m *Monitor) { m.Interval = time.Second })}, "interval", true},
 		// done is sized to the maximum, so going past it could block workers.
@@ -170,5 +171,26 @@ func TestSaveFailureKeepsOldFile(t *testing.T) {
 	got, err := LoadFile(path)
 	if err != nil || !slices.Equal(got, old) {
 		t.Errorf("file after a failed save = %v, %v; want the old list", got, err)
+	}
+}
+
+func TestSaveKeepsFileMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no Unix file modes")
+	}
+	path := filepath.Join(t.TempDir(), "monitors.json")
+	if err := os.WriteFile(path, []byte("[]"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(path, nil); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A temp file starts as 0600; the save must not quietly make the file private.
+	if got := info.Mode().Perm(); got != 0o644 {
+		t.Errorf("mode after save = %o, want 644", got)
 	}
 }

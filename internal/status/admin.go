@@ -36,13 +36,11 @@ func adminHandler(store *Store, monitors *Monitors) http.Handler {
 	return localOnly(http.NewCrossOriginProtection().Handler(mux))
 }
 
-// localOnly refuses requests whose Host isn't this machine. Listening on
-// loopback keeps other devices out, but a malicious domain can point its
-// name at 127.0.0.1 (DNS rebinding) and then count as "same site". The
-// browser still sends that domain as Host, so it's caught here.
+// localOnly refuses requests that don't come from someone at this machine.
+// There's no login yet, so this is the dashboard's only lock.
 func localOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !loopbackHost(r.Host) {
+		if !fromThisMachine(r) {
 			http.Error(w, "the dashboard only opens on the machine CrayonKat runs on", http.StatusForbidden)
 			return
 		}
@@ -50,16 +48,41 @@ func localOnly(next http.Handler) http.Handler {
 	})
 }
 
-func loopbackHost(hostport string) bool {
+// proxyHeaders are added by proxies and tunnels to what they forward.
+var proxyHeaders = []string{"Forwarded", "X-Forwarded-For", "X-Real-Ip", "Cf-Connecting-Ip"}
+
+// fromThisMachine reports whether r comes straight from a browser on this
+// machine. All three must hold:
+//   - the Host names this machine. A malicious domain can point its name at
+//     127.0.0.1 (DNS rebinding) and then count as "same site", but the
+//     browser still sends that domain as Host.
+//   - the connection comes from loopback.
+//   - no proxy marked it. A proxy or tunnel running on this machine also
+//     connects from 127.0.0.1 and can forward with Host 127.0.0.1, which
+//     would hand the dashboard to whoever reaches the proxy.
+//
+// A proxy that adds none of these headers still gets through, so the README
+// says not to put the dashboard behind one.
+func fromThisMachine(r *http.Request) bool {
+	for _, h := range proxyHeaders {
+		if r.Header.Get(h) != "" {
+			return false
+		}
+	}
+	return isLoopback(r.Host) && isLoopback(r.RemoteAddr)
+}
+
+// isLoopback reports whether a host or host:port names this machine.
+func isLoopback(hostport string) bool {
 	host := hostport
 	if h, _, err := net.SplitHostPort(hostport); err == nil {
 		host = h
 	}
-	switch host {
-	case "localhost", "127.0.0.1", "::1":
+	if host == "localhost" {
 		return true
 	}
-	return false
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // adminRow is one monitor in the dashboard list.

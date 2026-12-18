@@ -80,6 +80,7 @@ func do(h http.Handler, method, path string, form url.Values) *httptest.Response
 	}
 	r := httptest.NewRequest(method, path, body)
 	r.Host = "127.0.0.1:8080"
+	r.RemoteAddr = "127.0.0.1:50000"
 	if form != nil {
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
@@ -193,6 +194,10 @@ func TestAdminSecurity(t *testing.T) {
 		// A form on another site posting to this one.
 		{"cross-site POST", "127.0.0.1:8080", map[string]string{"Sec-Fetch-Site": "cross-site"}, "POST", http.StatusForbidden},
 		{"cross-origin POST", "127.0.0.1:8080", map[string]string{"Origin": "https://evil.example"}, "POST", http.StatusForbidden},
+		// A proxy on this machine (nginx, a tunnel) can forward with Host
+		// 127.0.0.1, but it marks what it forwards.
+		{"behind a proxy", "127.0.0.1:8080", map[string]string{"X-Forwarded-For": "203.0.113.9"}, "GET", http.StatusForbidden},
+		{"behind cloudflared", "127.0.0.1:8080", map[string]string{"Cf-Connecting-IP": "203.0.113.9"}, "GET", http.StatusForbidden},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -203,6 +208,7 @@ func TestAdminSecurity(t *testing.T) {
 			}
 			r := httptest.NewRequest(tt.method, path, nil)
 			r.Host = tt.host
+			r.RemoteAddr = "127.0.0.1:50000"
 			for k, v := range tt.header {
 				r.Header.Set(k, v)
 			}
@@ -215,6 +221,26 @@ func TestAdminSecurity(t *testing.T) {
 				t.Error("a refused request still changed the monitors")
 			}
 		})
+	}
+}
+
+func TestFromThisMachine(t *testing.T) {
+	tests := []struct {
+		name   string
+		remote string
+		want   bool
+	}{
+		{"loopback", "127.0.0.1:50000", true},
+		{"ipv6 loopback", "[::1]:50000", true},
+		// Can't happen while listening on loopback, but it costs nothing to check.
+		{"another device", "192.168.1.30:50000", false},
+	}
+	for _, tt := range tests {
+		r := httptest.NewRequest("GET", "/admin", nil)
+		r.Host, r.RemoteAddr = "127.0.0.1:8080", tt.remote
+		if got := fromThisMachine(r); got != tt.want {
+			t.Errorf("%s: fromThisMachine() = %v, want %v", tt.name, got, tt.want)
+		}
 	}
 }
 

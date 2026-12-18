@@ -36,19 +36,19 @@ func detailHandler(store *Store, opts Options) http.HandlerFunc {
 			if m.Name != name {
 				continue
 			}
-			render(w, "detail", buildDetail(m, time.Now(), opts, r.Host), http.StatusOK)
+			render(w, "detail", buildDetail(m, time.Now(), opts, fromThisMachine(r)), http.StatusOK)
 			return
 		}
 		http.NotFound(w, r)
 	}
 }
 
-func buildDetail(m MonitorStatus, now time.Time, opts Options, host string) detailPage {
+// buildDetail builds the page. fromHere says whether the viewer is at this
+// machine (see fromThisMachine); with the dashboard on, they may see the
+// full address and an Edit link.
+func buildDetail(m MonitorStatus, now time.Time, opts Options, fromHere bool) detailPage {
 	admin := opts.Monitors != nil
-	// Same rule as the dashboard: listening on loopback, and the request
-	// names this machine. Never the visitor's address, which is 127.0.0.1
-	// for everyone coming through a tunnel or proxy.
-	local := admin && loopbackHost(host)
+	local := admin && fromHere
 	p := detailPage{
 		Nav:     nav{Active: "status", Admin: admin},
 		Local:   local,

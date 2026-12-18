@@ -27,9 +27,9 @@ type ResultFunc func(m Monitor, res probe.Result, finishedAt time.Time)
 // stopped, every worker has finished, and every result has been handed over.
 func Run(ctx context.Context, monitors []Monitor, workers int, check CheckFunc, onResult ResultFunc, changes <-chan []Monitor) {
 	jobs := make(chan entry)
-	// Every worker holds at most one result, so with room for one each,
-	// workers never get stuck handing results back, even during the drain
-	// after a stop when nothing else reads them.
+	// The loop reads results all the time, also while it waits for a free
+	// worker, and after a stop they're read until the last worker is done.
+	// So the buffer only smooths bursts; nothing relies on its size.
 	done := make(chan result, workers)
 
 	// Checks run on their own context, so a stop doesn't kill them mid-check.
@@ -59,11 +59,16 @@ func Run(ctx context.Context, monitors []Monitor, workers int, check CheckFunc, 
 	close(jobs)
 	grace := time.AfterFunc(gracePeriod, cancelChecks)
 	defer grace.Stop()
-	wg.Wait()
 
-	// Log and hand over what finished during the grace period, so no result
-	// is lost. Results of deleted or edited monitors are still dropped.
-	close(done)
+	// Log and hand over what finishes during the grace period, so no result
+	// is lost. Results are read while the workers finish, not after: a
+	// worker blocked on a full done would otherwise never finish, and
+	// wg.Wait would never return. Results of deleted or edited monitors are
+	// still dropped.
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
 	for r := range done {
 		if l.roster.current(r.entry) {
 			logResult(r)

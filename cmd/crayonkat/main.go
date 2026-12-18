@@ -99,14 +99,15 @@ func run() error {
 	local := ln.Addr().(*net.TCPAddr).IP.IsLoopback()
 	if local {
 		opts.Monitors = status.NewMonitors(file, monitors, func(list []scheduler.Monitor) error {
-			// The page first, so a new monitor shows as waiting right away.
-			store.SetMonitors(list)
+			// The scheduler first: if CrayonKat is stopping, the page must
+			// not show a list the scheduler never got.
 			select {
 			case changes <- list:
-				return nil
 			case <-ctx.Done():
 				return errors.New("CrayonKat is stopping")
 			}
+			store.SetMonitors(list)
+			return nil
 		})
 	}
 	srv := &http.Server{

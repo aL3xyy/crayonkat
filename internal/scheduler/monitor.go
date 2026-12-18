@@ -28,9 +28,8 @@ type Monitor struct {
 	Interval time.Duration
 }
 
-// MaxMonitors caps how many monitors can run at once. The scheduler sizes
-// its results channel to it, so workers never block handing a result back.
-// 10,000 is the size the load test covered.
+// MaxMonitors caps how many monitors can run at once: 10,000 is the size
+// the load test covered.
 const MaxMonitors = 10_000
 
 // InvalidError says which field of a monitor is wrong, so the dashboard can
@@ -129,6 +128,10 @@ func validateMonitor(m Monitor) error {
 	if strings.TrimSpace(m.Name) == "" {
 		return &InvalidError{"name", errors.New("no name")}
 	}
+	// They'd be cleaned out of the dashboard's URLs (/admin/monitors/../edit).
+	if m.Name == "." || m.Name == ".." {
+		return &InvalidError{"name", errors.New(`can't be "." or ".."`)}
+	}
 	if m.Target == "" {
 		return &InvalidError{"target", errors.New("no target")}
 	}
@@ -162,6 +165,14 @@ func Save(path string, monitors []Monitor) error {
 	}
 	// Removing after a successful rename fails harmlessly, the name is gone.
 	defer os.Remove(tmp.Name())
+	// CreateTemp makes the file private (0600). Keep the old file's mode, so
+	// a save doesn't quietly change who can read it.
+	if info, err := os.Stat(path); err == nil {
+		if err := tmp.Chmod(info.Mode().Perm()); err != nil {
+			tmp.Close()
+			return fmt.Errorf("save monitors: %w", err)
+		}
+	}
 	if _, err := tmp.Write(append(b, '\n')); err != nil {
 		tmp.Close()
 		return fmt.Errorf("save monitors: %w", err)
@@ -178,6 +189,7 @@ func Save(path string, monitors []Monitor) error {
 	if err := os.Rename(tmp.Name(), path); err != nil {
 		return fmt.Errorf("save monitors: %w", err)
 	}
+	syncDir(filepath.Dir(path))
 	return nil
 }
 
@@ -201,4 +213,16 @@ func parseInterval(s string) (time.Duration, error) {
 		return defaultInterval, nil
 	}
 	return time.ParseDuration(s)
+}
+
+// syncDir flushes the folder itself, so the rename (a change to the folder)
+// survives a power cut too, not just the file's data. Best effort: Windows
+// can't sync a folder, and the file is already complete either way.
+func syncDir(dir string) {
+	d, err := os.Open(dir)
+	if err != nil {
+		return
+	}
+	defer d.Close()
+	_ = d.Sync()
 }

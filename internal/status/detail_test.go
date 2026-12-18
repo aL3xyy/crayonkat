@@ -103,7 +103,7 @@ func TestDetailPage(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r := httptest.NewRequest("GET", tt.path, nil)
-			r.Host = tt.host
+			r.Host, r.RemoteAddr = tt.host, "127.0.0.1:50000"
 			rec := httptest.NewRecorder()
 			Handler(s, tt.opts).ServeHTTP(rec, r)
 			if rec.Code != tt.wantCode {
