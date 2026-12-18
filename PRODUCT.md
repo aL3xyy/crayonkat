@@ -39,7 +39,6 @@ A single small Go binary that anyone can run on their own hardware, no account, 
 ## Brand Commitments
 - Name: CrayonKat. Tagline on the banner: "Probe. Verify. Stay up."
 - Mascot: an original 8-bit pixel cat holding a crayon. White cat in light mode, black cat in dark mode. A small buddy present on every page (by the summary), bigger on first-run and empty screens. Its mood follows status: drawing when all up, alarmed when something is down, asleep while waiting, inviting on first run. Must be our own character, not Claude's or any other brand's mascot.
-- Existing banner: `docs/assets/banner.png` (a cat drawing with a green crayon).
 - Voice: plain, short, friendly, never cutesy in error states.
 
 ## Evidence on Hand
