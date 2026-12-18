@@ -11,7 +11,7 @@ import (
 )
 
 func TestHandler(t *testing.T) {
-	s := NewStore([]string{"blog", "shop"})
+	s := NewStore(monitors("blog", "shop"))
 	s.Record("shop", probe.Result{Target: "tcp://db.internal:5432", Status: probe.StatusDown, Reason: probe.ReasonRefused}, time.Now())
 	h := Handler(s)
 

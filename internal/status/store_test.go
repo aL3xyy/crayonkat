@@ -7,7 +7,18 @@ import (
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/probe"
+	"github.com/aL3xyy/crayonkat/internal/scheduler"
 )
+
+// monitors makes 10s monitors with the given names, for tests that only care
+// about names.
+func monitors(names ...string) []scheduler.Monitor {
+	ms := make([]scheduler.Monitor, len(names))
+	for i, n := range names {
+		ms[i] = scheduler.Monitor{Name: n, Target: "https://" + n + ".example", Interval: 10 * time.Second}
+	}
+	return ms
+}
 
 // record adds n checks to name, the i-th with a latency of i ms, so tests
 // can tell exactly which checks were kept and in what order.
@@ -52,7 +63,7 @@ func TestStoreHistory(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := NewStore([]string{"blog"})
+			s := NewStore(monitors("blog"))
 			record(s, "blog", tt.records)
 			got := latencies(s.Snapshot()[0].Checks)
 			if !slices.Equal(got, tt.want) {
@@ -63,12 +74,13 @@ func TestStoreHistory(t *testing.T) {
 }
 
 func TestStoreRecordKeepsResult(t *testing.T) {
-	s := NewStore([]string{"blog"})
+	s := NewStore(monitors("blog"))
 	at := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
-	res := probe.Result{Status: probe.StatusDown, Reason: probe.ReasonTimeout, Latency: 15 * time.Second}
+	expiry := at.Add(30 * 24 * time.Hour)
+	res := probe.Result{Status: probe.StatusDown, Reason: probe.ReasonHTTPStatus, StatusCode: 503, Latency: 2 * time.Second, CertExpiry: expiry}
 	s.Record("blog", res, at)
 
-	want := Check{Status: probe.StatusDown, Reason: probe.ReasonTimeout, Latency: 15 * time.Second, At: at}
+	want := Check{Status: probe.StatusDown, Reason: probe.ReasonHTTPStatus, StatusCode: 503, Latency: 2 * time.Second, CertExpiry: expiry, At: at}
 	if got := s.Snapshot()[0].Checks; len(got) != 1 || got[0] != want {
 		t.Errorf("checks = %+v, want [%+v]", got, want)
 	}
@@ -76,7 +88,7 @@ func TestStoreRecordKeepsResult(t *testing.T) {
 
 func TestStoreOrderAndUnknownNames(t *testing.T) {
 	// Not alphabetical: the page should list monitors in file order.
-	s := NewStore([]string{"shop", "api", "blog"})
+	s := NewStore(monitors("shop", "api", "blog"))
 	record(s, "api", 1)
 	// Every name comes from the monitors file, so an unknown one is a bug
 	// somewhere else. Dropping it keeps the page from growing a ghost row.
@@ -96,7 +108,7 @@ func TestStoreOrderAndUnknownNames(t *testing.T) {
 }
 
 func TestStoreSnapshotIsCopy(t *testing.T) {
-	s := NewStore([]string{"blog"})
+	s := NewStore(monitors("blog"))
 	record(s, "blog", 1)
 
 	// The page reads a snapshot while the scheduler keeps recording. If
@@ -111,7 +123,7 @@ func TestStoreSnapshotIsCopy(t *testing.T) {
 func TestStoreConcurrent(t *testing.T) {
 	// The scheduler records while page requests read. Run both at once so
 	// -race catches any access without the lock.
-	s := NewStore([]string{"blog"})
+	s := NewStore(monitors("blog"))
 	var wg sync.WaitGroup
 	wg.Go(func() { record(s, "blog", 500) })
 	for range 4 {
@@ -125,5 +137,17 @@ func TestStoreConcurrent(t *testing.T) {
 
 	if got := len(s.Snapshot()[0].Checks); got != historySize {
 		t.Errorf("checks = %d, want %d", got, historySize)
+	}
+}
+
+func TestStoreKeepsMonitorConfig(t *testing.T) {
+	// The details need the target (for the optional link and the kind of
+	// check) and the interval (for "every 30s"), not just the name.
+	m := scheduler.Monitor{Name: "shop", Target: "tcp://db.internal:5432", Interval: 30 * time.Second}
+	s := NewStore([]scheduler.Monitor{m})
+
+	got := s.Snapshot()[0]
+	if got.Name != m.Name || got.Target != m.Target || got.Interval != m.Interval {
+		t.Errorf("snapshot = %q %q %s, want %q %q %s", got.Name, got.Target, got.Interval, m.Name, m.Target, m.Interval)
 	}
 }

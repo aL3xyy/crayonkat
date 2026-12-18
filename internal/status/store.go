@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/probe"
+	"github.com/aL3xyy/crayonkat/internal/scheduler"
 )
 
 // historySize is how many checks the page keeps per monitor. That's 10 minutes
@@ -16,16 +17,20 @@ const historySize = 60
 
 // Check is one finished check, as the page needs it.
 type Check struct {
-	Status  probe.Status
-	Reason  probe.Reason
-	Latency time.Duration
-	At      time.Time // when the check finished
+	Status     probe.Status
+	Reason     probe.Reason
+	StatusCode int // HTTP checks only, 0 otherwise
+	Latency    time.Duration
+	CertExpiry time.Time // zero unless the check spoke TLS
+	At         time.Time // when the check finished
 }
 
-// MonitorStatus is one monitor's recent checks, oldest first.
+// MonitorStatus is one monitor's config and its recent checks, oldest first.
 type MonitorStatus struct {
-	Name   string
-	Checks []Check
+	Name     string
+	Target   string
+	Interval time.Duration
+	Checks   []Check
 }
 
 // history is a ring buffer: a fixed array where the newest check overwrites
@@ -40,18 +45,18 @@ type history struct {
 // it while page requests read from it, so every access goes through mu.
 type Store struct {
 	mu       sync.Mutex
-	names    []string // monitors in file order, which is the order on the page
+	config   []scheduler.Monitor // file order, which is the order on the page
 	monitors map[string]*history
 }
 
-// NewStore makes a store for the given monitor names. Every monitor gets an
-// entry up front, so the page lists it before its first check comes in.
-func NewStore(names []string) *Store {
-	// Cloned so the caller changing its slice later can't reorder the page
+// NewStore makes a store for the given monitors. Every monitor gets an entry
+// up front, so the page lists it before its first check comes in.
+func NewStore(monitors []scheduler.Monitor) *Store {
+	// Cloned so the caller changing its slice later can't change the page
 	// behind the lock's back.
-	s := &Store{names: slices.Clone(names), monitors: make(map[string]*history, len(names))}
-	for _, n := range names {
-		s.monitors[n] = &history{}
+	s := &Store{config: slices.Clone(monitors), monitors: make(map[string]*history, len(monitors))}
+	for _, m := range monitors {
+		s.monitors[m.Name] = &history{}
 	}
 	return s
 }
@@ -66,7 +71,14 @@ func (s *Store) Record(name string, res probe.Result, at time.Time) {
 	if !ok {
 		return
 	}
-	h.checks[h.next] = Check{Status: res.Status, Reason: res.Reason, Latency: res.Latency, At: at}
+	h.checks[h.next] = Check{
+		Status:     res.Status,
+		Reason:     res.Reason,
+		StatusCode: res.StatusCode,
+		Latency:    res.Latency,
+		CertExpiry: res.CertExpiry,
+		At:         at,
+	}
 	h.next = (h.next + 1) % historySize
 	h.count = min(h.count+1, historySize)
 }
@@ -76,9 +88,9 @@ func (s *Store) Record(name string, res probe.Result, at time.Time) {
 func (s *Store) Snapshot() []MonitorStatus {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make([]MonitorStatus, 0, len(s.names))
-	for _, n := range s.names {
-		h := s.monitors[n]
+	out := make([]MonitorStatus, 0, len(s.config))
+	for _, m := range s.config {
+		h := s.monitors[m.Name]
 		checks := make([]Check, 0, h.count)
 		// Once the ring has wrapped, the oldest check sits right after the
 		// newest one, not at index 0. Start there and go around.
@@ -86,7 +98,7 @@ func (s *Store) Snapshot() []MonitorStatus {
 		for i := range h.count {
 			checks = append(checks, h.checks[(oldest+i)%historySize])
 		}
-		out = append(out, MonitorStatus{Name: n, Checks: checks})
+		out = append(out, MonitorStatus{Name: m.Name, Target: m.Target, Interval: m.Interval, Checks: checks})
 	}
 	return out
 }

@@ -71,11 +71,7 @@ func run() error {
 
 	// The store keeps recent results for the status page. Record only takes a
 	// mutex for a moment, so it's safe to call from the scheduler's loop.
-	names := make([]string, len(monitors))
-	for i, m := range monitors {
-		names[i] = m.Name
-	}
-	store := status.NewStore(names)
+	store := status.NewStore(monitors)
 	onResult := func(m scheduler.Monitor, res probe.Result, finishedAt time.Time) {
 		store.Record(m.Name, res, finishedAt)
 	}
