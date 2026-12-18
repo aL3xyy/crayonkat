@@ -14,7 +14,7 @@ import (
 func TestHandler(t *testing.T) {
 	s := NewStore(monitors("blog", "shop"))
 	s.Record("shop", probe.Result{Target: "tcp://db.internal:5432", Status: probe.StatusDown, Reason: probe.ReasonRefused}, time.Now())
-	h := Handler(s, false)
+	h := Handler(s, Options{})
 
 	tests := []struct {
 		method, path string
@@ -79,7 +79,7 @@ func TestHandlerLinks(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			Handler(s, tt.showLinks).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+			Handler(s, Options{ShowLinks: tt.showLinks}).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 			body := rec.Body.String()
 			for _, w := range tt.want {
 				if !strings.Contains(body, w) {
@@ -110,7 +110,7 @@ func TestHandlerCat(t *testing.T) {
 			s := NewStore(monitors("blog"))
 			s.Record("blog", probe.Result{Status: tt.status}, time.Now())
 			rec := httptest.NewRecorder()
-			Handler(s, false).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+			Handler(s, Options{}).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 			body := rec.Body.String()
 
 			// Only the current mood is sent; the others would be dead weight.
@@ -127,7 +127,7 @@ func TestHandlerEscapesNames(t *testing.T) {
 	// Names come from the monitors file, but the page must never run them.
 	s := NewStore(monitors("<script>alert(1)</script>"))
 	rec := httptest.NewRecorder()
-	Handler(s, false).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	Handler(s, Options{}).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 	if strings.Contains(rec.Body.String(), "<script>alert(1)") {
 		t.Error("monitor name is not escaped")
 	}

@@ -1,7 +1,6 @@
 package status
 
 import (
-	"context"
 	"errors"
 	"slices"
 	"sync"
@@ -22,12 +21,15 @@ type Monitors struct {
 	mu    sync.Mutex
 	path  string
 	list  []scheduler.Monitor
-	apply func(context.Context, []scheduler.Monitor) error
+	apply func([]scheduler.Monitor) error
 }
 
 // NewMonitors starts with list, as loaded from path. apply hands each saved
-// list to the scheduler and the page.
-func NewMonitors(path string, list []scheduler.Monitor, apply func(context.Context, []scheduler.Monitor) error) *Monitors {
+// list to the scheduler and the page; it should only fail when the program
+// is stopping. It gets no request context on purpose: the file is already
+// saved by then, and a browser giving up mustn't leave the running program
+// out of step with it.
+func NewMonitors(path string, list []scheduler.Monitor, apply func([]scheduler.Monitor) error) *Monitors {
 	return &Monitors{path: path, list: slices.Clone(list), apply: apply}
 }
 
@@ -50,16 +52,16 @@ func (m *Monitors) Get(name string) (scheduler.Monitor, bool) {
 }
 
 // Add puts a new monitor at the end of the list.
-func (m *Monitors) Add(ctx context.Context, mon scheduler.Monitor) error {
-	return m.change(ctx, func(list []scheduler.Monitor) ([]scheduler.Monitor, error) {
+func (m *Monitors) Add(mon scheduler.Monitor) error {
+	return m.change(func(list []scheduler.Monitor) ([]scheduler.Monitor, error) {
 		return append(list, mon), nil
 	})
 }
 
 // Edit replaces the monitor called name, keeping its place in the list. The
 // new version may have a different name.
-func (m *Monitors) Edit(ctx context.Context, name string, mon scheduler.Monitor) error {
-	return m.change(ctx, func(list []scheduler.Monitor) ([]scheduler.Monitor, error) {
+func (m *Monitors) Edit(name string, mon scheduler.Monitor) error {
+	return m.change(func(list []scheduler.Monitor) ([]scheduler.Monitor, error) {
 		i := indexOf(list, name)
 		if i < 0 {
 			return nil, ErrNoMonitor
@@ -70,8 +72,8 @@ func (m *Monitors) Edit(ctx context.Context, name string, mon scheduler.Monitor)
 }
 
 // Delete removes the monitor called name.
-func (m *Monitors) Delete(ctx context.Context, name string) error {
-	return m.change(ctx, func(list []scheduler.Monitor) ([]scheduler.Monitor, error) {
+func (m *Monitors) Delete(name string) error {
+	return m.change(func(list []scheduler.Monitor) ([]scheduler.Monitor, error) {
 		i := indexOf(list, name)
 		if i < 0 {
 			return nil, ErrNoMonitor
@@ -83,7 +85,7 @@ func (m *Monitors) Delete(ctx context.Context, name string) error {
 // change runs edit on a copy of the list, then validates, saves and applies
 // the result, all under the lock. The list is only replaced once all three
 // worked.
-func (m *Monitors) change(ctx context.Context, edit func([]scheduler.Monitor) ([]scheduler.Monitor, error)) error {
+func (m *Monitors) change(edit func([]scheduler.Monitor) ([]scheduler.Monitor, error)) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	next, err := edit(slices.Clone(m.list))
@@ -96,7 +98,7 @@ func (m *Monitors) change(ctx context.Context, edit func([]scheduler.Monitor) ([
 	if err := scheduler.Save(m.path, next); err != nil {
 		return err
 	}
-	if err := m.apply(ctx, next); err != nil {
+	if err := m.apply(next); err != nil {
 		return err
 	}
 	m.list = next

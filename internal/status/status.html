@@ -1,0 +1,79 @@
+{{define "status"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+{{template "head" .Headline.Text}}
+{{/* Without JavaScript the page can't skip reloads while a row is open, so it falls back to a plain reload. */}}
+<noscript><meta http-equiv="refresh" content="30"></noscript>
+</head>
+<body>
+{{template "top" .Nav}}
+<main class="wrap">
+  <section class="sum s-{{.Headline.State}}">
+    {{.Cat}}
+    <div>
+      <h1>{{.Headline.Lead}}{{with .Headline.Word}}<span class="kw-{{$.Headline.State}}">{{.}}</span>{{end}}{{.Headline.Tail}}</h1>
+      <p class="sub">{{with .Headline.Note}}{{.}} · updated{{else}}Updated{{end}} {{.Updated}}</p>
+    </div>
+    {{if and .Nav.Admin (not .Rows)}}<a class="btn btn-primary" href="/admin/new">Add your first monitor</a>{{end}}
+  </section>
+  {{if .Rows}}
+  <div class="card list">
+    <div class="thead"><span>Monitor</span><span>Status</span><span>Last 60 checks</span><span class="r">Uptime</span><span class="r">Latency</span><span></span></div>
+    {{range .Rows}}
+    <details class="row"><summary>
+      <span class="c-name"><span class="nm">{{.Name}}</span><span class="kind">{{.Kind}}</span></span>
+      <span class="c-status"><span class="st st-{{.State}}"><i></i>{{.Word}}</span></span>
+      <span class="c-bars"><span class="bars">{{range .Bars}}<i class="b-{{.State}}" title="{{.Title}}"></i>{{end}}</span></span>
+      <span class="c-num c-up" data-l="Uptime">{{.Uptime}}</span>
+      <span class="c-num c-lat" data-l="Latency">{{.Latency}}</span>
+      <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+    </summary>
+    {{if eq .State "waiting"}}
+    <div class="detail"><p class="dim">No checks yet. The first result shows up within {{.Every}}.</p></div>
+    {{else}}
+    <div class="detail">
+      {{with .Link}}<div class="d-head"><a class="visit" href="{{.}}" target="_blank" rel="noopener noreferrer">Visit site<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3h7v7M13 3L5 11"/></svg></a></div>{{end}}
+      <dl class="facts">
+        {{if .What}}<div class="wide"><dt>What happened</dt><dd>{{.What}}{{if .Since}} <span class="dim">{{.Word}} {{.Since}}</span>{{end}}</dd></div>{{end}}
+        <div><dt>Response</dt><dd>{{.Response}}</dd></div>
+        <div><dt>Response time</dt><dd>{{if .ResponseTime}}{{.ResponseTime}} avg <span class="dim">· {{.ResponseP95}} p95</span>{{else}}–{{end}}</dd></div>
+        {{if .HasCert}}<div><dt>Certificate</dt><dd{{if .Cert.Warn}} class="cert-warn"{{end}}>{{if .Cert.Expired}}Expired {{.Cert.Date}}{{else}}Expires {{.Cert.Date}} <span class="dim">({{.Cert.Left}})</span>{{end}}</dd></div>{{end}}
+        <div><dt>Last outage</dt><dd>{{.LastOutage}}</dd></div>
+        <div><dt>Checks</dt><dd>{{.Kind}} every {{.Every}} <span class="dim">· last {{.Checked}}</span></dd></div>
+      </dl>
+      {{if .HasChart}}
+      <figure class="spark sp-{{.Chart.State}}">
+        <figcaption>Response time{{if .Chart.Gaps}}<span class="gap-l">No response</span>{{end}}</figcaption>
+        <div class="spark-body">
+          <div class="spark-y"><span>{{.Chart.Max}}</span><span>0</span></div>
+          <svg viewBox="0 0 590 80" preserveAspectRatio="none" role="img" aria-label="Response time chart">
+            <line x1="0" y1="80" x2="590" y2="80" class="axis"/>
+            {{range .Chart.Gaps}}<rect class="gap" x="{{.X}}" y="0" width="{{.W}}" height="80"/>{{end}}
+            {{range .Chart.Runs}}<polygon class="area" points="{{.Area}}"/><polyline points="{{.Line}}"/>{{end}}
+          </svg>
+        </div>
+      </figure>
+      {{end}}
+    </div>
+    {{end}}
+    </details>
+    {{end}}
+  </div>
+  {{end}}
+  <p class="foot">This page refreshes on its own</p>
+</main>
+{{template "theme-script"}}
+<script>
+// Refresh every 30 seconds, but never while a row is open (it would snap
+// shut) or while the tab is hidden. A skipped reload happens as soon as
+// the row closes or the tab comes back.
+(function(){
+  var due=false;
+  function reload(){if(due&&!document.hidden&&!document.querySelector("details[open]"))location.reload();}
+  setInterval(function(){due=true;reload();},30000);
+  document.addEventListener("toggle",reload,true);
+  document.addEventListener("visibilitychange",reload);
+})();
+</script>
+</body>
+</html>{{end}}

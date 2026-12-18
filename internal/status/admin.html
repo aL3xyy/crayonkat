@@ -1,0 +1,84 @@
+{{/* The dashboard: the monitor list and the add/edit form. */}}
+{{define "admin"}}<!DOCTYPE html>
+<html lang="en">
+<head>{{template "head" "Monitors"}}</head>
+<body>
+{{template "top" .Nav}}
+<main class="wrap">
+  {{if .Rows}}
+  <div class="page-h">
+    <div><h1>Monitors</h1><p class="sub">{{len .Rows}} monitor{{if ne (len .Rows) 1}}s{{end}} · saved to monitors.json</p></div>
+    <a class="btn btn-primary" href="/admin/new"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add monitor</a>
+  </div>
+  <div class="card list">
+    <div class="dhead"><span>Name</span><span>Target</span><span>Every</span><span>Status</span><span></span></div>
+    {{range .Rows}}
+    <div class="drow">
+      <span class="c-name"><span class="nm">{{.Name}}</span><span class="kind">{{.Kind}}</span></span>
+      <span class="c-target">{{.Target}}</span>
+      <span class="c-int">{{.Every}}</span>
+      <span class="c-status"><span class="st st-{{.State}}"><i></i>{{.Word}}</span></span>
+      <span class="c-act"><a class="btn btn-ghost btn-sm" href="/admin/monitors/{{path .Name}}/edit" aria-label="Edit {{.Name}}">Edit</a></span>
+    </div>
+    {{end}}
+  </div>
+  <p class="foot">Changes apply right away. No restart needed.</p>
+  {{else}}
+  <section class="empty s-empty">
+    {{.Cat}}
+    <h1>Nothing to watch yet</h1>
+    <p class="sub">Add a website, port or domain. CrayonKat checks it on a timer and shows it on the status page.</p>
+    <a class="btn btn-primary btn-lg" href="/admin/new">Add your first monitor</a>
+  </section>
+  {{end}}
+</main>
+{{template "theme-script"}}
+</body>
+</html>{{end}}
+
+{{define "form"}}<!DOCTYPE html>
+<html lang="en">
+<head>{{template "head" (or .Editing "Add monitor")}}</head>
+<body>
+{{template "top" .Nav}}
+<main class="wrap narrow">
+  <a class="back" href="/admin"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 4L6 8l4 4"/></svg>Monitors</a>
+  <h1>{{if .Editing}}Edit {{.Editing}}{{else}}Add monitor{{end}}</h1>
+  <form class="card form" method="post" action="{{if .Editing}}/admin/monitors/{{path .Editing}}{{else}}/admin/monitors{{end}}">
+    {{with .Err}}<p class="err" role="alert">{{.}}</p>{{end}}
+    <div class="field{{if .NameErr}} bad{{end}}">
+      <label for="name">Name</label>
+      <input id="name" name="name" value="{{.Name}}" placeholder="My website" autocomplete="off" required{{if .NameErr}} aria-invalid="true" aria-describedby="name-err"{{end}}>
+      {{with .NameErr}}<p class="err" id="name-err">{{.}}</p>{{end}}
+      <p class="hint">Shown on the status page.</p>
+    </div>
+    <div class="field">
+      <label for="kind">Type</label>
+      <select id="kind" name="kind">{{range .Kinds}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+    </div>
+    <div class="field{{if .AddressErr}} bad{{end}}">
+      <label for="address">Address</label>
+      <input id="address" name="address" value="{{.Address}}" placeholder="example.com" spellcheck="false" autocomplete="off" required{{if .AddressErr}} aria-invalid="true" aria-describedby="address-err"{{end}}>
+      {{with .AddressErr}}<p class="err" id="address-err">{{.}}</p>{{end}}
+      <p class="hint">Website: <code>example.com</code> or a full <code>http://</code> address. Port: <code>host:port</code>. DNS: a domain. Certificate: a domain, on 443 unless you add a port.</p>
+    </div>
+    <div class="field{{if .IntervalErr}} bad{{end}}">
+      <label for="interval">Check every</label>
+      <select id="interval" name="interval">{{range .Intervals}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+      {{with .IntervalErr}}<p class="err">{{.}}</p>{{end}}
+    </div>
+    <div class="actions">
+      <a class="btn btn-ghost" href="/admin">Cancel</a>
+      <button type="submit" class="btn btn-primary">{{if .Editing}}Save changes{{else}}Add monitor{{end}}</button>
+    </div>
+  </form>
+  {{if .Editing}}
+  <section class="card danger">
+    <div><h2>Remove monitor</h2><p class="sub">Stops checking {{.Editing}} and deletes its history.</p></div>
+    <form method="post" action="/admin/monitors/{{path .Editing}}/delete"><button type="submit" class="btn btn-danger">Remove {{.Editing}}</button></form>
+  </section>
+  {{end}}
+</main>
+{{template "theme-script"}}
+</body>
+</html>{{end}}

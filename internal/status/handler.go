@@ -2,38 +2,71 @@ package status
 
 import (
 	"bytes"
-	_ "embed"
+	"embed"
 	"html/template"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"time"
 )
 
-//go:embed page.html
-var pageHTML string
+//go:embed *.html
+var templateFiles embed.FS
 
-// pageTmpl is parsed once at startup. html/template escapes every value, so a
-// monitor name can't inject HTML into the page.
-var pageTmpl = template.Must(template.New("page").Parse(pageHTML))
+// templates holds every page, parsed once at startup. html/template escapes
+// every value, so a monitor name can't inject HTML into a page. "path"
+// escapes a name for use inside a URL path, slashes included.
+var templates = template.Must(template.New("").
+	Funcs(template.FuncMap{"path": url.PathEscape}).
+	ParseFS(templateFiles, "*.html"))
 
-// Handler serves the status page. It answers GET / only: anything else is a
-// 404 (or 405 for other methods), so the page doesn't show up on random paths.
-// showLinks turns on "Visit site" links for http(s) monitors; it's off by
-// default because anyone who can see the page would see those addresses.
-func Handler(store *Store, showLinks bool) http.Handler {
+// Options changes what the pages offer.
+type Options struct {
+	// ShowLinks turns on "Visit site" links for http(s) monitors. It's off by
+	// default because anyone who can see the page would see those addresses.
+	ShowLinks bool
+	// Monitors turns the dashboard on. There's no login yet, so only set it
+	// when the server listens on loopback, where only this machine can reach it.
+	Monitors *Monitors
+}
+
+// nav is what the top bar needs: which tab is open, and whether the
+// dashboard exists at all.
+type nav struct {
+	Active string // "status" or "admin"
+	Admin  bool
+}
+
+// Handler serves the status page at GET /, and the dashboard under /admin
+// when it's on. Anything else is a 404 (or 405 for other methods), so the
+// pages don't show up on random paths.
+func Handler(store *Store, opts Options) http.Handler {
+	admin := opts.Monitors != nil
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		// Render into a buffer first. If the template fails halfway, the
-		// visitor gets a clean 500 instead of half a page marked 200 OK.
-		var buf bytes.Buffer
-		if err := pageTmpl.Execute(&buf, buildPage(store.Snapshot(), time.Now(), showLinks)); err != nil {
-			slog.Error("render status page", "err", err)
-			http.Error(w, "internal error", http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		// A failed write only means the visitor went away; nothing to do.
-		_, _ = buf.WriteTo(w)
+		p := buildPage(store.Snapshot(), time.Now(), opts.ShowLinks)
+		p.Nav = nav{Active: "status", Admin: admin}
+		render(w, "status", p, http.StatusOK)
 	})
+	if admin {
+		h := adminHandler(store, opts.Monitors)
+		mux.Handle("/admin", h)
+		mux.Handle("/admin/", h)
+	}
 	return mux
+}
+
+// render runs a template into a buffer first. If it fails halfway, the
+// visitor gets a clean 500 instead of half a page marked 200 OK.
+func render(w http.ResponseWriter, name string, data any, code int) {
+	var buf bytes.Buffer
+	if err := templates.ExecuteTemplate(&buf, name, data); err != nil {
+		slog.Error("render page", "page", name, "err", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(code)
+	// A failed write only means the visitor went away; nothing to do.
+	_, _ = buf.WriteTo(w)
 }

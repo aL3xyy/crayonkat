@@ -1,7 +1,6 @@
 package status
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -23,7 +22,7 @@ func newTestMonitors(t *testing.T, start ...scheduler.Monitor) (*Monitors, strin
 	}
 	var mu sync.Mutex
 	var applied [][]scheduler.Monitor
-	apply := func(ctx context.Context, list []scheduler.Monitor) error {
+	apply := func(list []scheduler.Monitor) error {
 		mu.Lock()
 		defer mu.Unlock()
 		applied = append(applied, list)
@@ -49,18 +48,18 @@ func TestMonitorsChanges(t *testing.T) {
 	renamed := mon("shop2")
 	tests := []struct {
 		name   string
-		change func(ctx context.Context, m *Monitors) error
+		change func(m *Monitors) error
 		want   []string
 	}{
-		{"add goes last", func(ctx context.Context, m *Monitors) error { return m.Add(ctx, mon("api")) }, []string{"blog", "shop", "api"}},
+		{"add goes last", func(m *Monitors) error { return m.Add(mon("api")) }, []string{"blog", "shop", "api"}},
 		// A rename keeps the monitor's place in the list.
-		{"edit in place", func(ctx context.Context, m *Monitors) error { return m.Edit(ctx, "blog", renamed) }, []string{"shop2", "shop"}},
-		{"delete", func(ctx context.Context, m *Monitors) error { return m.Delete(ctx, "blog") }, []string{"shop"}},
+		{"edit in place", func(m *Monitors) error { return m.Edit("blog", renamed) }, []string{"shop2", "shop"}},
+		{"delete", func(m *Monitors) error { return m.Delete("blog") }, []string{"shop"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m, path, applied := newTestMonitors(t, mon("blog"), mon("shop"))
-			if err := tt.change(t.Context(), m); err != nil {
+			if err := tt.change(m); err != nil {
 				t.Fatal(err)
 			}
 			if got := names(m.List()); !slices.Equal(got, tt.want) {
@@ -86,20 +85,20 @@ func TestMonitorsRefused(t *testing.T) {
 	bad.Target = "example.com"
 	tests := []struct {
 		name      string
-		change    func(ctx context.Context, m *Monitors) error
+		change    func(m *Monitors) error
 		wantField string
 		notFound  bool
 	}{
-		{"invalid target", func(ctx context.Context, m *Monitors) error { return m.Add(ctx, bad) }, "target", false},
-		{"name taken", func(ctx context.Context, m *Monitors) error { return m.Add(ctx, mon("blog")) }, "name", false},
-		{"rename onto another", func(ctx context.Context, m *Monitors) error { return m.Edit(ctx, "blog", mon("shop")) }, "name", false},
-		{"edit missing", func(ctx context.Context, m *Monitors) error { return m.Edit(ctx, "nope", mon("nope")) }, "", true},
-		{"delete missing", func(ctx context.Context, m *Monitors) error { return m.Delete(ctx, "nope") }, "", true},
+		{"invalid target", func(m *Monitors) error { return m.Add(bad) }, "target", false},
+		{"name taken", func(m *Monitors) error { return m.Add(mon("blog")) }, "name", false},
+		{"rename onto another", func(m *Monitors) error { return m.Edit("blog", mon("shop")) }, "name", false},
+		{"edit missing", func(m *Monitors) error { return m.Edit("nope", mon("nope")) }, "", true},
+		{"delete missing", func(m *Monitors) error { return m.Delete("nope") }, "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m, path, applied := newTestMonitors(t, mon("blog"), mon("shop"))
-			err := tt.change(t.Context(), m)
+			err := tt.change(m)
 			if tt.notFound {
 				if !errors.Is(err, ErrNoMonitor) {
 					t.Errorf("error = %v, want ErrNoMonitor", err)
@@ -126,9 +125,9 @@ func TestMonitorsSaveFails(t *testing.T) {
 	// A folder that doesn't exist: the save fails, so the running monitors
 	// must stay as they were and still match the file.
 	var applied int
-	apply := func(context.Context, []scheduler.Monitor) error { applied++; return nil }
+	apply := func([]scheduler.Monitor) error { applied++; return nil }
 	m := NewMonitors(filepath.Join(t.TempDir(), "missing", "monitors.json"), []scheduler.Monitor{mon("blog")}, apply)
-	if err := m.Add(t.Context(), mon("api")); err == nil {
+	if err := m.Add(mon("api")); err == nil {
 		t.Fatal("Add() worked, want the save error")
 	}
 	if got := names(m.List()); !slices.Equal(got, []string{"blog"}) || applied != 0 {
@@ -143,7 +142,7 @@ func TestMonitorsConcurrentAdds(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range 20 {
 		wg.Go(func() {
-			if err := m.Add(t.Context(), mon(fmt.Sprint("m", i))); err != nil {
+			if err := m.Add(mon(fmt.Sprint("m", i))); err != nil {
 				t.Error(err)
 			}
 		})

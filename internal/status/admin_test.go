@@ -1,0 +1,232 @@
+package status
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/aL3xyy/crayonkat/internal/scheduler"
+)
+
+func TestTargetFrom(t *testing.T) {
+	tests := []struct {
+		kind, address, want string
+	}{
+		// People type addresses the way a browser shows them.
+		{"website", "example.com", "https://example.com"},
+		{"website", " example.com/health ", "https://example.com/health"},
+		{"website", "http://192.168.1.20:8096", "http://192.168.1.20:8096"},
+		{"port", "db.internal:5432", "tcp://db.internal:5432"},
+		// A scheme typed out of habit isn't doubled.
+		{"port", "tcp://db.internal:5432", "tcp://db.internal:5432"},
+		{"dns", "example.com", "dns://example.com"},
+		// Certificates live on 443 unless said otherwise.
+		{"cert", "example.com", "tls://example.com:443"},
+		{"cert", "example.com:8443", "tls://example.com:8443"},
+		{"cert", "https://example.com", "tls://example.com:443"},
+		// Empty stays empty, so validation says "no target" instead of "no host".
+		{"website", "  ", ""},
+	}
+	for _, tt := range tests {
+		if got := targetFrom(tt.kind, tt.address); got != tt.want {
+			t.Errorf("targetFrom(%q, %q) = %q, want %q", tt.kind, tt.address, got, tt.want)
+		}
+	}
+}
+
+func TestSplitTarget(t *testing.T) {
+	tests := []struct {
+		target, kind, address string
+	}{
+		{"https://example.com", "website", "https://example.com"},
+		{"http://192.168.1.20:8096", "website", "http://192.168.1.20:8096"},
+		{"tcp://db:5432", "port", "db:5432"},
+		{"dns://example.com", "dns", "example.com"},
+		{"tls://example.com:443", "cert", "example.com:443"},
+	}
+	for _, tt := range tests {
+		kind, address := splitTarget(tt.target)
+		if kind != tt.kind || address != tt.address {
+			t.Errorf("splitTarget(%q) = %q, %q; want %q, %q", tt.target, kind, address, tt.kind, tt.address)
+		}
+		// Editing and saving without changes gives back the same target.
+		if back := targetFrom(kind, address); back != tt.target {
+			t.Errorf("round trip of %q = %q", tt.target, back)
+		}
+	}
+}
+
+// adminServer is the whole handler with the dashboard on, over a temporary
+// monitors file.
+func adminServer(t *testing.T, start ...scheduler.Monitor) (http.Handler, *Monitors) {
+	t.Helper()
+	m, _, _ := newTestMonitors(t, start...)
+	store := NewStore(start)
+	m.apply = func(list []scheduler.Monitor) error { store.SetMonitors(list); return nil }
+	return Handler(store, Options{Monitors: m}), m
+}
+
+// do sends one request from this machine, the way a browser on it would.
+func do(h http.Handler, method, path string, form url.Values) *httptest.ResponseRecorder {
+	var body *strings.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	} else {
+		body = strings.NewReader("")
+	}
+	r := httptest.NewRequest(method, path, body)
+	r.Host = "127.0.0.1:8080"
+	if form != nil {
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	return rec
+}
+
+func TestAdminPages(t *testing.T) {
+	h, _ := adminServer(t, mon("blog"), scheduler.Monitor{Name: "a/b c", Target: "tcp://db.internal:5432", Interval: 45 * time.Second})
+	tests := []struct {
+		path     string
+		wantCode int
+		want     []string
+	}{
+		// The dashboard is local-only, so it may show targets.
+		{"/admin", http.StatusOK, []string{"blog", "https://blog.example", "db.internal:5432", "Add monitor"}},
+		{"/admin/new", http.StatusOK, []string{"Add monitor", `name="address"`}},
+		// Names can hold anything, so they're escaped in URLs.
+		{"/admin/monitors/a%2Fb%20c/edit", http.StatusOK, []string{`value="a/b c"`, `value="db.internal:5432"`,
+			// An interval not in the list is kept as an option, so saving
+			// doesn't quietly change it.
+			`<option value="45s" selected>`}},
+		{"/admin/monitors/nope/edit", http.StatusNotFound, nil},
+		// The status page links to the dashboard when it's on.
+		{"/", http.StatusOK, []string{`href="/admin"`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			rec := do(h, "GET", tt.path, nil)
+			if rec.Code != tt.wantCode {
+				t.Fatalf("status = %d, want %d", rec.Code, tt.wantCode)
+			}
+			for _, w := range tt.want {
+				if !strings.Contains(rec.Body.String(), w) {
+					t.Errorf("page is missing %q", w)
+				}
+			}
+		})
+	}
+}
+
+func TestAdminForms(t *testing.T) {
+	form := func(name, kind, address, interval string) url.Values {
+		return url.Values{"name": {name}, "kind": {kind}, "address": {address}, "interval": {interval}}
+	}
+	tests := []struct {
+		name       string
+		method     string
+		path       string
+		form       url.Values
+		wantCode   int
+		wantList   []string
+		wantInBody []string
+	}{
+		{"add", "POST", "/admin/monitors", form("api", "dns", "api.example", "1m"),
+			http.StatusSeeOther, []string{"blog", "shop", "api"}, nil},
+		{"edit", "POST", "/admin/monitors/blog", form("blog2", "website", "blog.example", "30s"),
+			http.StatusSeeOther, []string{"blog2", "shop"}, nil},
+		{"delete", "POST", "/admin/monitors/shop/delete", nil,
+			http.StatusSeeOther, []string{"blog"}, nil},
+		// Bad input: the form comes back with the error next to the field
+		// and what was typed still in it.
+		{"bad address", "POST", "/admin/monitors", form("api", "port", "no-port-here", "1m"),
+			http.StatusUnprocessableEntity, []string{"blog", "shop"}, []string{`value="no-port-here"`, `class="err"`}},
+		{"name taken", "POST", "/admin/monitors", form("shop", "dns", "x.example", "1m"),
+			http.StatusUnprocessableEntity, []string{"blog", "shop"}, []string{"already used"}},
+		{"bad interval", "POST", "/admin/monitors", form("api", "dns", "x.example", "soon"),
+			http.StatusUnprocessableEntity, []string{"blog", "shop"}, []string{`class="err"`}},
+		{"edit missing", "POST", "/admin/monitors/nope", form("nope", "dns", "x.example", "1m"),
+			http.StatusNotFound, []string{"blog", "shop"}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h, m := adminServer(t, mon("blog"), mon("shop"))
+			rec := do(h, tt.method, tt.path, tt.form)
+			if rec.Code != tt.wantCode {
+				t.Fatalf("status = %d, want %d\n%s", rec.Code, tt.wantCode, rec.Body)
+			}
+			// After a save the browser goes back to the list, so a refresh
+			// doesn't send the form again.
+			if rec.Code == http.StatusSeeOther && rec.Header().Get("Location") != "/admin" {
+				t.Errorf("redirect to %q, want /admin", rec.Header().Get("Location"))
+			}
+			if got := names(m.List()); !slices.Equal(got, tt.wantList) {
+				t.Errorf("monitors = %v, want %v", got, tt.wantList)
+			}
+			for _, w := range tt.wantInBody {
+				if !strings.Contains(rec.Body.String(), w) {
+					t.Errorf("form is missing %q", w)
+				}
+			}
+		})
+	}
+}
+
+func TestAdminSecurity(t *testing.T) {
+	tests := []struct {
+		name     string
+		host     string
+		header   map[string]string
+		method   string
+		wantCode int
+	}{
+		{"local GET", "127.0.0.1:8080", nil, "GET", http.StatusOK},
+		{"localhost name", "localhost:8080", nil, "GET", http.StatusOK},
+		{"ipv6 loopback", "[::1]:8080", nil, "GET", http.StatusOK},
+		// DNS rebinding: a site's own domain pointed at 127.0.0.1. The Host
+		// header still carries that domain.
+		{"foreign host", "evil.example:8080", nil, "GET", http.StatusForbidden},
+		// A form on another site posting to this one.
+		{"cross-site POST", "127.0.0.1:8080", map[string]string{"Sec-Fetch-Site": "cross-site"}, "POST", http.StatusForbidden},
+		{"cross-origin POST", "127.0.0.1:8080", map[string]string{"Origin": "https://evil.example"}, "POST", http.StatusForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h, m := adminServer(t, mon("blog"))
+			path := "/admin"
+			if tt.method == "POST" {
+				path = "/admin/monitors/blog/delete"
+			}
+			r := httptest.NewRequest(tt.method, path, nil)
+			r.Host = tt.host
+			for k, v := range tt.header {
+				r.Header.Set(k, v)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, r)
+			if rec.Code != tt.wantCode {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantCode)
+			}
+			if tt.wantCode == http.StatusForbidden && len(m.List()) != 1 {
+				t.Error("a refused request still changed the monitors")
+			}
+		})
+	}
+}
+
+func TestAdminOff(t *testing.T) {
+	// Without a Monitors (not on loopback, no login yet) there's no dashboard.
+	h := Handler(NewStore(nil), Options{})
+	for _, path := range []string{"/admin", "/admin/new"} {
+		if rec := do(h, "GET", path, nil); rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", path, rec.Code)
+		}
+	}
+	if rec := do(h, "GET", "/", nil); strings.Contains(rec.Body.String(), `href="/admin"`) {
+		t.Error("status page links to a dashboard that's off")
+	}
+}

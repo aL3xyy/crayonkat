@@ -1,11 +1,8 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
+{{/* Parts every page shares: the head with its CSS, the top bar and the
+theme switch script. */}}
+{{define "head"}}<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Headline.Text}} · CrayonKat</title>
-{{/* Without JavaScript the page can't skip reloads while a row is open, so it falls back to a plain reload. */}}
-<noscript><meta http-equiv="refresh" content="30"></noscript>
+<title>{{.}} · CrayonKat</title>
 <script>
 // Runs before the page paints, so a saved dark theme never flashes white.
 // localStorage throws when storage is blocked; the page then just follows the system.
@@ -172,14 +169,79 @@ html:not(.js) .theme{display:none}
   .sum{gap:14px}.sum .cat{width:72px;height:72px}
   h1{font-size:21px}
 }
+
+/* top bar tabs, shown when the dashboard is on */
+.tabs{display:flex;gap:2px}
+.tab{padding:6px 12px;border-radius:6px;color:var(--text-2);text-decoration:none;transition:background .15s,color .15s}
+.tab:hover{color:var(--text);background:var(--muted)}
+.tab.on{color:var(--text);background:var(--muted);font-weight:500}
+
+/* buttons */
+.btn{height:36px;padding:0 14px;border-radius:8px;font:inherit;font-weight:500;display:inline-flex;align-items:center;gap:8px;
+  border:1px solid transparent;text-decoration:none;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.btn-sm{height:30px;padding:0 10px;font-size:13px}
+.btn-lg{height:42px;padding:0 18px;font-size:15px}
+.btn-primary{background:var(--text);color:var(--bg)}
+.btn-primary:hover{background:color-mix(in srgb,var(--text) 85%,var(--bg))}
+.btn-ghost{background:var(--surface);border-color:var(--line);color:var(--text)}
+.btn-ghost:hover{background:var(--muted)}
+.btn-danger{background:var(--down);color:#fff}
+.btn-danger:hover{background:var(--down-t)}
+
+/* dashboard */
+.page-h{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}
+.dhead,.drow{display:grid;grid-template-columns:minmax(150px,1fr) minmax(200px,1.6fr) 64px 120px 64px;gap:20px;align-items:center;padding:0 20px}
+.dhead{height:42px;color:var(--text-3);font-size:12.5px;border-bottom:1px solid var(--line)}
+.drow{min-height:58px;border-bottom:1px solid var(--line-soft)}
+.drow:last-child{border-bottom:0}
+.c-target{font:12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-int{color:var(--text-2)}
+.c-act{text-align:right}
+
+/* forms */
+.narrow{max-width:640px}
+.back{display:inline-flex;align-items:center;gap:4px;color:var(--text-2);text-decoration:none;margin-bottom:12px;font-size:13px}
+.back:hover{color:var(--text)}
+.back svg,.err svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
+.narrow h1{margin-bottom:20px}
+.form{padding:24px;display:grid;gap:20px}
+.field{display:grid;gap:6px}
+label{font-weight:500}
+input,select{height:38px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text);font:inherit;
+  transition:border-color .15s,box-shadow .15s}
+input::placeholder{color:var(--text-3)}
+input:focus,select:focus{outline:none;border-color:var(--text);box-shadow:0 0 0 3px color-mix(in srgb,var(--text) 12%,transparent)}
+.hint{margin:0;font-size:12.5px;color:var(--text-3)}
+code{font:12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--muted);padding:1px 5px;border-radius:4px}
+.bad input{border-color:var(--down);box-shadow:0 0 0 3px color-mix(in srgb,var(--down) 14%,transparent)}
+.err{margin:0;display:flex;gap:6px;align-items:center;color:var(--down-t);font-size:13px}
+.actions{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}
+.danger{margin-top:24px;padding:20px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;
+  border-color:color-mix(in srgb,var(--down) 35%,var(--line))}
+.danger h2{font-size:15px;font-weight:600;margin:0}
+.danger form{margin:0}
+
+/* empty states */
+.empty{max-width:440px;margin:72px auto 0;text-align:center;display:grid;justify-items:center;gap:10px}
+.empty .sub{margin-bottom:18px}
+@media (max-width:760px){
+  .top-in{gap:12px}
+  .drow,.dhead{grid-template-columns:1fr auto auto}
+  .dhead span:nth-child(2),.dhead span:nth-child(3),.c-target,.c-int{display:none}
+}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
-</style>
-</head>
-<body>
-<header class="top"><div class="wrap top-in">
+</style>{{end}}
+
+{{/* The top bar. Takes a nav. */}}
+{{define "top"}}<header class="top"><div class="wrap top-in">
   <span class="brand">CrayonKat</span>
+  {{if .Admin}}<nav class="tabs">
+    <a href="/" class="tab{{if eq .Active "status"}} on{{end}}"{{if eq .Active "status"}} aria-current="page"{{end}}>Status</a>
+    <a href="/admin" class="tab{{if eq .Active "admin"}} on{{end}}"{{if eq .Active "admin"}} aria-current="page"{{end}}>Dashboard</a>
+  </nav>{{end}}
   <div class="top-r">
     <div class="theme" role="radiogroup" aria-label="Theme">
       <span class="theme-thumb" aria-hidden="true"></span>
@@ -188,62 +250,9 @@ html:not(.js) .theme{display:none}
       <button type="button" role="radio" data-theme="dark" aria-label="Dark"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z"/></svg></button>
     </div>
   </div>
-</div></header>
-<main class="wrap">
-  <section class="sum s-{{.Headline.State}}">
-    {{.Cat}}
-    <div>
-      <h1>{{.Headline.Lead}}{{with .Headline.Word}}<span class="kw-{{$.Headline.State}}">{{.}}</span>{{end}}{{.Headline.Tail}}</h1>
-      <p class="sub">{{with .Headline.Note}}{{.}} · updated{{else}}Updated{{end}} {{.Updated}}</p>
-    </div>
-  </section>
-  {{if .Rows}}
-  <div class="card list">
-    <div class="thead"><span>Monitor</span><span>Status</span><span>Last 60 checks</span><span class="r">Uptime</span><span class="r">Latency</span><span></span></div>
-    {{range .Rows}}
-    <details class="row"><summary>
-      <span class="c-name"><span class="nm">{{.Name}}</span><span class="kind">{{.Kind}}</span></span>
-      <span class="c-status"><span class="st st-{{.State}}"><i></i>{{.Word}}</span></span>
-      <span class="c-bars"><span class="bars">{{range .Bars}}<i class="b-{{.State}}" title="{{.Title}}"></i>{{end}}</span></span>
-      <span class="c-num c-up" data-l="Uptime">{{.Uptime}}</span>
-      <span class="c-num c-lat" data-l="Latency">{{.Latency}}</span>
-      <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-    </summary>
-    {{if eq .State "waiting"}}
-    <div class="detail"><p class="dim">No checks yet. The first result shows up within {{.Every}}.</p></div>
-    {{else}}
-    <div class="detail">
-      {{with .Link}}<div class="d-head"><a class="visit" href="{{.}}" target="_blank" rel="noopener noreferrer">Visit site<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3h7v7M13 3L5 11"/></svg></a></div>{{end}}
-      <dl class="facts">
-        {{if .What}}<div class="wide"><dt>What happened</dt><dd>{{.What}}{{if .Since}} <span class="dim">{{.Word}} {{.Since}}</span>{{end}}</dd></div>{{end}}
-        <div><dt>Response</dt><dd>{{.Response}}</dd></div>
-        <div><dt>Response time</dt><dd>{{if .ResponseTime}}{{.ResponseTime}} avg <span class="dim">· {{.ResponseP95}} p95</span>{{else}}–{{end}}</dd></div>
-        {{if .HasCert}}<div><dt>Certificate</dt><dd{{if .Cert.Warn}} class="cert-warn"{{end}}>{{if .Cert.Expired}}Expired {{.Cert.Date}}{{else}}Expires {{.Cert.Date}} <span class="dim">({{.Cert.Left}})</span>{{end}}</dd></div>{{end}}
-        <div><dt>Last outage</dt><dd>{{.LastOutage}}</dd></div>
-        <div><dt>Checks</dt><dd>{{.Kind}} every {{.Every}} <span class="dim">· last {{.Checked}}</span></dd></div>
-      </dl>
-      {{if .HasChart}}
-      <figure class="spark sp-{{.Chart.State}}">
-        <figcaption>Response time{{if .Chart.Gaps}}<span class="gap-l">No response</span>{{end}}</figcaption>
-        <div class="spark-body">
-          <div class="spark-y"><span>{{.Chart.Max}}</span><span>0</span></div>
-          <svg viewBox="0 0 590 80" preserveAspectRatio="none" role="img" aria-label="Response time chart">
-            <line x1="0" y1="80" x2="590" y2="80" class="axis"/>
-            {{range .Chart.Gaps}}<rect class="gap" x="{{.X}}" y="0" width="{{.W}}" height="80"/>{{end}}
-            {{range .Chart.Runs}}<polygon class="area" points="{{.Area}}"/><polyline points="{{.Line}}"/>{{end}}
-          </svg>
-        </div>
-      </figure>
-      {{end}}
-    </div>
-    {{end}}
-    </details>
-    {{end}}
-  </div>
-  {{end}}
-  <p class="foot">This page refreshes on its own</p>
-</main>
-<script>
+</div></header>{{end}}
+
+{{define "theme-script"}}<script>
 // Theme switch: system, light or dark, saved in localStorage.
 (function(){
   var d=document.documentElement,reduce=matchMedia("(prefers-reduced-motion: reduce)");
@@ -266,16 +275,4 @@ html:not(.js) .theme{display:none}
   });
   mark();
 })();
-// Refresh every 30 seconds, but never while a row is open (it would snap
-// shut) or while the tab is hidden. A skipped reload happens as soon as
-// the row closes or the tab comes back.
-(function(){
-  var due=false;
-  function reload(){if(due&&!document.hidden&&!document.querySelector("details[open]"))location.reload();}
-  setInterval(function(){due=true;reload();},30000);
-  document.addEventListener("toggle",reload,true);
-  document.addEventListener("visibilitychange",reload);
-})();
-</script>
-</body>
-</html>
+</script>{{end}}

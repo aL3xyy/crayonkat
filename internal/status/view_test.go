@@ -61,7 +61,7 @@ func TestHeadline(t *testing.T) {
 		snap []MonitorStatus
 		want headline
 	}{
-		{"no monitors", nil, headline{Lead: "Nothing to watch yet", State: "empty", Note: "Add a monitor to monitors.json to start"}},
+		{"no monitors", nil, headline{Lead: "Nothing to watch yet", State: "empty", Note: "Add a website, port or domain to start"}},
 		{"nothing checked yet", []MonitorStatus{mon("a"), mon("b")},
 			headline{Word: "Waiting", Tail: " for the first checks", State: "waiting", Note: "Results show up after the first round of checks"}},
 		// Only the latest check counts: a past failure is history, not now.

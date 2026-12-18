@@ -47,10 +47,14 @@ func humanSpan(d time.Duration) string {
 // every shows a check interval exactly, since it's a setting, not a
 // measurement: 90s stays "90 s" instead of rounding to "1 min".
 func every(d time.Duration) string {
-	if d%time.Minute != 0 {
+	switch {
+	case d%time.Minute != 0:
 		return fmt.Sprintf("%d s", d/time.Second)
+	case d%time.Hour != 0:
+		return fmt.Sprintf("%d min", d/time.Minute)
+	default:
+		return fmt.Sprintf("%d h", d/time.Hour)
 	}
-	return fmt.Sprintf("%d min", d/time.Minute)
 }
 
 // kindOf is the kind of check, from the target's scheme.

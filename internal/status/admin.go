@@ -1,0 +1,314 @@
+package status
+
+import (
+	"errors"
+	"html/template"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/aL3xyy/crayonkat/internal/scheduler"
+)
+
+// This file is the dashboard: add, edit and delete monitors in the browser.
+// Plain HTML forms, no JavaScript. After every successful POST the browser
+// is sent back to the list, so a refresh never submits the same change twice.
+
+type admin struct {
+	store    *Store
+	monitors *Monitors
+}
+
+func adminHandler(store *Store, monitors *Monitors) http.Handler {
+	a := &admin{store: store, monitors: monitors}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /admin", a.list)
+	mux.HandleFunc("GET /admin/new", a.newForm)
+	mux.HandleFunc("POST /admin/monitors", a.create)
+	mux.HandleFunc("GET /admin/monitors/{name}/edit", a.editForm)
+	mux.HandleFunc("POST /admin/monitors/{name}", a.update)
+	mux.HandleFunc("POST /admin/monitors/{name}/delete", a.remove)
+	// Even on localhost, any website open in the browser could post a form
+	// to 127.0.0.1 (cross-site request forgery). CrossOriginProtection
+	// refuses POSTs that come from another site.
+	return localOnly(http.NewCrossOriginProtection().Handler(mux))
+}
+
+// localOnly refuses requests whose Host isn't this machine. Listening on
+// loopback keeps other devices out, but a malicious domain can point its
+// name at 127.0.0.1 (DNS rebinding) and then count as "same site". The
+// browser still sends that domain as Host, so it's caught here.
+func localOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !loopbackHost(r.Host) {
+			http.Error(w, "the dashboard only opens on the machine CrayonKat runs on", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func loopbackHost(hostport string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	switch host {
+	case "localhost", "127.0.0.1", "::1":
+		return true
+	}
+	return false
+}
+
+// adminRow is one monitor in the dashboard list.
+type adminRow struct {
+	Name, Kind, Target, Every string
+	State, Word               string
+}
+
+type adminPage struct {
+	Nav  nav
+	Rows []adminRow
+	Cat  template.HTML // shown when there are no monitors yet
+}
+
+func (a *admin) list(w http.ResponseWriter, r *http.Request) {
+	latest := make(map[string]Check)
+	for _, m := range a.store.Snapshot() {
+		if len(m.Checks) > 0 {
+			latest[m.Name] = m.Checks[len(m.Checks)-1]
+		}
+	}
+	p := adminPage{Nav: nav{Active: "admin", Admin: true}, Cat: cats["invite"]}
+	for _, m := range a.monitors.List() {
+		row := adminRow{Name: m.Name, Kind: kindOf(m.Target), Target: m.Target, Every: every(m.Interval), State: "waiting", Word: "Waiting"}
+		if c, ok := latest[m.Name]; ok {
+			row.State, row.Word = stateOf[c.Status], wordOf(c.Status, c.Reason)
+		}
+		p.Rows = append(p.Rows, row)
+	}
+	render(w, "admin", p, http.StatusOK)
+}
+
+func (a *admin) newForm(w http.ResponseWriter, r *http.Request) {
+	f := monitorForm{Kind: "website", Interval: defaultFormInterval.String()}
+	a.renderForm(w, f, http.StatusOK)
+}
+
+func (a *admin) editForm(w http.ResponseWriter, r *http.Request) {
+	m, ok := a.monitors.Get(r.PathValue("name"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	f := monitorForm{Editing: m.Name, Name: m.Name, Interval: m.Interval.String()}
+	f.Kind, f.Address = splitTarget(m.Target)
+	a.renderForm(w, f, http.StatusOK)
+}
+
+func (a *admin) create(w http.ResponseWriter, r *http.Request) {
+	f := formFrom(r)
+	a.save(w, r, f, a.monitors.Add)
+}
+
+func (a *admin) update(w http.ResponseWriter, r *http.Request) {
+	f := formFrom(r)
+	f.Editing = r.PathValue("name")
+	a.save(w, r, f, func(m scheduler.Monitor) error { return a.monitors.Edit(f.Editing, m) })
+}
+
+func (a *admin) remove(w http.ResponseWriter, r *http.Request) {
+	err := a.monitors.Delete(r.PathValue("name"))
+	switch {
+	case errors.Is(err, ErrNoMonitor):
+		http.NotFound(w, r)
+	case err != nil:
+		slog.Error("delete monitor", "err", err)
+		http.Error(w, "couldn't save the change: "+err.Error(), http.StatusInternalServerError)
+	default:
+		http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	}
+}
+
+// save applies a submitted form. On a problem the form comes back with the
+// error next to its field and everything typed still in it.
+func (a *admin) save(w http.ResponseWriter, r *http.Request, f monitorForm, apply func(scheduler.Monitor) error) {
+	m, err := f.monitor()
+	if err == nil {
+		err = apply(m)
+	}
+	if errors.Is(err, ErrNoMonitor) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		code := f.setError(err)
+		a.renderForm(w, f, code)
+		return
+	}
+	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+}
+
+func (a *admin) renderForm(w http.ResponseWriter, f monitorForm, code int) {
+	f.Nav = nav{Active: "admin", Admin: true}
+	f.Kinds = kindOptions(f.Kind)
+	f.Intervals = intervalOptions(f.Interval)
+	render(w, "form", f, code)
+}
+
+// monitorForm is the add and edit form, as typed.
+type monitorForm struct {
+	Nav     nav
+	Editing string // the name being edited, empty when adding
+
+	Name, Kind, Address, Interval string
+	Kinds, Intervals              []option
+
+	// Errors, shown next to their field. Err is for the form as a whole.
+	NameErr, AddressErr, IntervalErr, Err string
+}
+
+type option struct {
+	Value, Label string
+	Selected     bool
+}
+
+func formFrom(r *http.Request) monitorForm {
+	return monitorForm{
+		Name:     r.FormValue("name"),
+		Kind:     r.FormValue("kind"),
+		Address:  r.FormValue("address"),
+		Interval: r.FormValue("interval"),
+	}
+}
+
+// monitor turns the form into a monitor. Only the interval is checked here;
+// the rest is up to scheduler.Validate, so the file and the form follow the
+// same rules.
+func (f monitorForm) monitor() (scheduler.Monitor, error) {
+	d, err := time.ParseDuration(f.Interval)
+	if err != nil {
+		return scheduler.Monitor{}, &scheduler.InvalidError{Field: "interval", Err: errors.New("pick an interval from the list")}
+	}
+	return scheduler.Monitor{Name: strings.TrimSpace(f.Name), Target: targetFrom(f.Kind, f.Address), Interval: d}, nil
+}
+
+// setError puts err next to the field it's about, and returns the status
+// code to answer with: 422 for bad input, 500 when saving failed.
+func (f *monitorForm) setError(err error) int {
+	var ie *scheduler.InvalidError
+	if !errors.As(err, &ie) {
+		slog.Error("save monitor", "err", err)
+		f.Err = "Couldn't save the change: " + err.Error()
+		return http.StatusInternalServerError
+	}
+	msg := ie.Err.Error()
+	switch ie.Field {
+	case "name":
+		f.NameErr = msg
+	case "target":
+		f.AddressErr = msg
+	case "interval":
+		f.IntervalErr = msg
+	default:
+		f.Err = msg
+	}
+	return http.StatusUnprocessableEntity
+}
+
+// kinds are the check types the form offers, in order. The type picks the
+// scheme, so nobody has to type tcp:// themselves.
+var kinds = []struct{ value, label string }{
+	{"website", "Website"},
+	{"port", "Port"},
+	{"dns", "DNS"},
+	{"cert", "Certificate"},
+}
+
+func kindOptions(selected string) []option {
+	out := make([]option, len(kinds))
+	for i, k := range kinds {
+		out[i] = option{k.value, k.label, k.value == selected}
+	}
+	return out
+}
+
+// formIntervals are the choices in the interval dropdown.
+var formIntervals = []time.Duration{30 * time.Second, time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour}
+
+const defaultFormInterval = time.Minute
+
+// intervalOptions lists formIntervals. An interval that isn't one of them,
+// like 45s from a hand-edited file, is added and selected, so saving the
+// form never changes it quietly.
+func intervalOptions(selected string) []option {
+	cur, err := time.ParseDuration(selected)
+	if err != nil {
+		cur = defaultFormInterval
+	}
+	var out []option
+	found := false
+	for _, d := range formIntervals {
+		out = append(out, option{d.String(), every(d), d == cur})
+		found = found || d == cur
+	}
+	if !found {
+		out = append(out, option{cur.String(), every(cur), true})
+	}
+	return out
+}
+
+// targetFrom builds a target from the form's type and address, so nobody
+// has to type tcp:// themselves.
+func targetFrom(kind, address string) string {
+	address = strings.TrimSpace(address)
+	if address == "" {
+		return ""
+	}
+	switch kind {
+	case "website":
+		// http:// or https:// matters here, so a typed one is kept.
+		if strings.Contains(address, "://") {
+			return address
+		}
+		return "https://" + address
+	case "port":
+		return "tcp://" + stripScheme(address)
+	case "dns":
+		return "dns://" + stripScheme(address)
+	case "cert":
+		// A pasted https://site/path is fine: only the host matters, and
+		// it's on 443 unless a port was given.
+		host, _, _ := strings.Cut(stripScheme(address), "/")
+		if _, _, err := net.SplitHostPort(host); err != nil {
+			host += ":443"
+		}
+		return "tls://" + host
+	}
+	// Not one of the form's types: leave it for validation to judge.
+	return address
+}
+
+// stripScheme drops a scheme typed out of habit, like https:// on a port.
+func stripScheme(address string) string {
+	if _, rest, ok := strings.Cut(address, "://"); ok {
+		return rest
+	}
+	return address
+}
+
+// splitTarget is the reverse of targetFrom, for the edit form.
+func splitTarget(target string) (kind, address string) {
+	scheme, rest, _ := strings.Cut(target, "://")
+	switch scheme {
+	case "tcp":
+		return "port", rest
+	case "dns":
+		return "dns", rest
+	case "tls":
+		return "cert", rest
+	}
+	return "website", target
+}

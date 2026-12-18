@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -43,7 +45,13 @@ func run() error {
 		return errors.New("-workers must be at least 1")
 	}
 
-	monitors, err := scheduler.LoadFile(*path)
+	// The full path goes in the log, so a typo in -monitors is easy to spot
+	// when the dashboard saves somewhere unexpected.
+	file, err := filepath.Abs(*path)
+	if err != nil {
+		return err
+	}
+	monitors, err := scheduler.LoadFile(file)
 	if err != nil {
 		return err
 	}
@@ -70,6 +78,9 @@ func run() error {
 	// The store keeps recent results for the status page. Record only takes a
 	// mutex for a moment, so it's safe to call from the scheduler's loop.
 	store := status.NewStore(monitors)
+	// Dashboard saves reach the scheduler through this channel. A small
+	// buffer so a save rarely waits for the loop at all.
+	changes := make(chan []scheduler.Monitor, 8)
 	onResult := func(m scheduler.Monitor, res probe.Result, finishedAt time.Time) {
 		store.Record(m.Name, res, finishedAt)
 	}
@@ -82,8 +93,24 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("serve status page: %w", err)
 	}
+	// No login yet, so the dashboard is only on when nothing but this
+	// machine can reach the server.
+	opts := status.Options{ShowLinks: *showLinks}
+	local := ln.Addr().(*net.TCPAddr).IP.IsLoopback()
+	if local {
+		opts.Monitors = status.NewMonitors(file, monitors, func(list []scheduler.Monitor) error {
+			// The page first, so a new monitor shows as waiting right away.
+			store.SetMonitors(list)
+			select {
+			case changes <- list:
+				return nil
+			case <-ctx.Done():
+				return errors.New("CrayonKat is stopping")
+			}
+		})
+	}
 	srv := &http.Server{
-		Handler: status.Handler(store, *showLinks),
+		Handler: status.Handler(store, opts),
 		// Timeouts so a slow or stuck client can't hold a connection forever.
 		ReadHeaderTimeout: 5 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -109,9 +136,42 @@ func run() error {
 		}
 	}()
 
-	slog.Info("started", "monitors", len(monitors), "workers", *workers, "page", "http://"+ln.Addr().String())
-	scheduler.Run(ctx, monitors, *workers, check, onResult, nil)
+	logStart(ln.Addr().(*net.TCPAddr), file, len(monitors), *workers, local)
+	scheduler.Run(ctx, monitors, *workers, check, onResult, changes)
 	<-serverStopped
 	slog.Info("stopped")
 	return nil
+}
+
+// logStart says where to open the pages. On a wildcard address like :8080 it
+// lists the machine's network addresses too, so opening the page from a phone
+// on the same WiFi needs no lookup.
+func logStart(addr *net.TCPAddr, file string, monitors, workers int, local bool) {
+	slog.Info("started", "monitors", monitors, "workers", workers, "file", file)
+	port := strconv.Itoa(addr.Port)
+	if !addr.IP.IsUnspecified() {
+		slog.Info("status page", "url", "http://"+net.JoinHostPort(addr.IP.String(), port))
+	} else {
+		ips, err := net.InterfaceAddrs()
+		if err != nil {
+			slog.Warn("list network addresses", "err", err)
+		}
+		for _, a := range ips {
+			ip, ok := a.(*net.IPNet)
+			// IPv4 only: those are the addresses people type into a phone.
+			if ok && ip.IP.To4() != nil {
+				slog.Info("status page", "url", "http://"+net.JoinHostPort(ip.IP.String(), port))
+			}
+		}
+	}
+	if !local {
+		slog.Info("dashboard off: the page is open to other devices and there's no login yet, so edit monitors in the file")
+		return
+	}
+	dashboard := "http://" + net.JoinHostPort(addr.IP.String(), port) + "/admin"
+	if monitors == 0 {
+		slog.Info("no monitors yet, add some in the dashboard", "url", dashboard)
+		return
+	}
+	slog.Info("dashboard", "url", dashboard)
 }

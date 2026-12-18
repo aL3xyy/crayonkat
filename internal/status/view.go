@@ -14,6 +14,7 @@ import (
 // page is everything the template needs, already worked out, so the template
 // only has to place it.
 type page struct {
+	Nav      nav
 	Headline headline
 	Cat      template.HTML // the cat SVG for the overall state
 	Updated  string        // clock time of this render
@@ -282,7 +283,7 @@ func summary(snap []MonitorStatus) headline {
 	fine := fmt.Sprintf("%d of %d monitors fine", up, total)
 	switch {
 	case total == 0:
-		return headline{Lead: "Nothing to watch yet", State: "empty", Note: "Add a monitor to monitors.json to start"}
+		return headline{Lead: "Nothing to watch yet", State: "empty", Note: "Add a website, port or domain to start"}
 	case checked == 0:
 		return headline{Word: "Waiting", Tail: " for the first checks", State: "waiting", Note: "Results show up after the first round of checks"}
 	case up+down+degraded == 0:

@@ -58,6 +58,8 @@ func TestEvery(t *testing.T) {
 		{90 * time.Second, "90 s"},
 		{time.Minute, "1 min"},
 		{15 * time.Minute, "15 min"},
+		{time.Hour, "1 h"},
+		{90 * time.Minute, "90 min"},
 	}
 	for _, tt := range tests {
 		if got := every(tt.d); got != tt.want {
