@@ -1,0 +1,60 @@
+# Development
+
+Building, testing and load-testing CrayonKat. Needs Go 1.26+.
+
+## Performance
+
+The number that matters for a scheduler is **lateness**: how long after its planned time a check actually starts. A check that starts late means an alert that arrives late. It's measured from the planned time, so time spent waiting for a free worker counts too.
+
+Load test on 2026-12-16, every monitor an HTTP check at a 30s interval, 10 minutes per run:
+
+| Monitors | Workers | Checks per minute (planned) | Skipped per minute | p50 | p99 | Max |
+|---|---|---|---|---|---|---|
+| 100 | 100 | 200 (200) | — | 0.6ms | 1.1ms | ~1.5ms |
+| 1,000 | 100 | 2,000 (2,000) | — | 0.6ms | 1.1ms | ~2ms |
+| 5,000 | 100 | 10,000 (10,000) | — | 0.56ms | 45ms | 94ms |
+| 10,000 | 100 | ~11,900 (20,000) | ~8,000 (6,700–9,800) | 30–37s | 48s | 49s |
+| 10,000 | 200 | 20,000 (20,000) | — | 0.49ms | 1.07ms | 32ms |
+
+— means the run happened before skip counting existed; checks per minute matched the plan, so nothing was being skipped. The 10,000 / 100 skip count is from a rerun on 2026-12-17. It's the total only: that run's split into late and overrun came from a version that miscounted some late starts as overruns (fixed since).
+
+Every one of the ~442,000 checks came back `UP`.
+
+What the numbers show:
+
+- **The worker pool sets the ceiling.** Each check took 500ms, so 100 workers can finish at most 100 / 0.5s = 200 checks a second, or 12,000 a minute (Little's Law). At 10,000 monitors, which need 20,000 a minute, it topped out at ~11,900.
+- **Overload degrades gracefully.** When it fell behind, lateness leveled off at ~48s instead of growing forever, because a monitor that misses its slot skips to the next one instead of piling up a backlog. Monitors were checked about every 50s instead of every 30s, and nothing crashed. The skipped runs are the real cost: about 8,000 a minute, which matches 20,000 planned minus ~11,900 run. The lateness numbers only cover checks that ran, which is why the summary line also reports skipped runs, split in two: `skipped_late` means the pool started a check a whole interval late, so it needs more workers; `skipped_overrun` means a check itself ran past its next slot, which is a slow or dead target, not a scheduler problem.
+- **Doubling the pool fixed it.** With 200 workers, 10,000 monitors ran on schedule with a p99 of ~1ms.
+
+The test setup and its limits:
+
+- One laptop (Ryzen 5 5600H, Ubuntu), with the scheduler and the test server on the same machine over loopback, so they shared the CPU and there was no real network in between.
+- The test server answered every request with `200` after exactly 500ms. Real sites vary, and slower ones need more workers for the same load.
+
+To run it yourself, start the test server in one terminal and the scheduler in another:
+
+```bash
+go build -o bin/ ./cmd/...
+bin/fakeserver                          # answers every request after 500ms
+bin/genmonitors -n 5000 -o load5000.json
+bin/crayonkat -monitors load5000.json > run.log
+grep 'msg=lateness' run.log             # one summary per minute
+```
+
+## Tests
+
+```bash
+go test -race ./...
+```
+
+The tests don't need internet. They start real servers on `127.0.0.1` and cause each failure on purpose: a closed port for `REFUSED`, a reserved `.invalid` name for `DNS`, an untrusted self-signed cert for `TLS`, a connection closed with RST for `RESET`, and so on. They're table-driven and run with the race detector.
+
+## Design notes
+
+- [Requirements](design/000-requirements.md): what CrayonKat must do and why
+- [Probe design](design/001-probe.md): how `probe check` works, the decisions behind it, and its known limits
+- [Scheduler design](design/002-scheduler.md): how checks are timed and spread across workers, and how lateness is measured
+- [Status page and alerts design](design/003-status-and-alerts.md): the results store, the status page, and how alerts will work
+- [Dashboard design](design/004-dashboard.md): adding and editing monitors in the browser, live changes to the scheduler, and the localhost-only security rules
+- [UI design](design/005-ui.md): the status page, its details, the theme switch and the cat
+- [ADR 0001: worker pool size](adr/0001-worker-pool-size.md): why the pool is fixed at 100 workers by default, with the measured limits

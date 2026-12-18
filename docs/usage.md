@@ -1,0 +1,99 @@
+# Using CrayonKat
+
+The full guide: running it, the dashboard, flags, reaching it from other devices, and the `probe check` command.
+
+## Running CrayonKat
+
+`crayonkat` is the long-running program. It reads a list of monitors and checks each one on its own interval with a fixed pool of workers. Start it:
+
+```bash
+go run ./cmd/crayonkat
+```
+
+Then open the **dashboard** at <http://127.0.0.1:8080/admin> and add your sites: a website, a port, a domain or a certificate. Every change is saved to `monitors.json` and applied right away, no restart needed. The file is written safely (a temporary file, flushed to disk, then renamed over the old one), so a crash or a pulled plug never leaves half a file. Without a `monitors.json` it starts with an empty list; the startup log prints the full path it saves to.
+
+You can also write the file by hand, or start from the example with `cp monitors.example.json monitors.json`. Don't do both while it runs: the next dashboard save overwrites hand edits.
+
+```json
+[
+  {"name": "example site", "target": "https://example.com", "interval": "30s"},
+  {"name": "example dns", "target": "dns://example.com"}
+]
+```
+
+The interval defaults to 1 minute and can't be under 10 seconds. Targets use the same formats as `probe check`. Up to 10,000 monitors. The file is checked at startup: an unknown scheme (only lowercase `http`, `https`, `tcp`, `dns` and `tls`), a missing host or port, or two monitors with the same name stops it with an error instead of turning into a false DOWN later. It logs one line per check, and once a minute a summary of how late checks started:
+
+```
+level=INFO msg=check name="example site" status=UP reason="" latency=608ms lateness=6.6ms
+level=INFO msg=lateness count=6 skipped_late=0 skipped_overrun=0 p50=7.4ms p99=8.9ms max=8.9ms
+```
+
+It also serves a **status page** at <http://127.0.0.1:8080>. The headline says what matters first ("shop is down", "All 5 monitors up"), and each monitor gets a row with its status, a bar of its last 60 checks, the uptime % over them and its latency. Click a row to open its details: what went wrong and since when, the response (like `200 OK` or `Port open`), average and p95 response time, certificate expiry, the last outage and a response-time chart. There's a light, dark and system theme. The page refreshes itself every 30 seconds, but waits while a row is open. "Show all details" opens a page per monitor with its recent checks, min/max/avg/p95 response time and a larger chart. History lives in memory (the last 60 checks per monitor), so it starts empty after a restart.
+
+Targets are never shown by default, only names, so the page is safe to share. `-show-links` adds a "Visit site" link for `http(s)` monitors (without any password or query string in the address); `tcp://`, `dns://` and `tls://` targets stay hidden even then.
+
+Flags: `-monitors` (default `monitors.json`), `-workers` (default `100`), `-show-links` (default off) and `-addr` (default `127.0.0.1:8080`, so only this machine can open the page). Use `-addr :8080` to make the page reachable from other machines, which is also what a Docker container needs, since a port mapping can't reach `127.0.0.1` inside it. The startup log then lists the machine's network addresses, like `http://192.168.1.20:8080`, to open from a phone on the same WiFi.
+
+**The dashboard only works on the machine CrayonKat runs on**, because there's no login yet. It's turned off with `-addr :8080`, and then monitors are edited in the file. Even on localhost, requests that name another host (DNS rebinding), requests marked by a proxy or tunnel, and forms posted from other websites (cross-site request forgery) are refused. Don't point a reverse proxy or tunnel at the default `127.0.0.1:8080`: use `-addr :8080` for that, which turns the dashboard off.
+
+**Seeing it from anywhere:** [Tailscale](https://tailscale.com) puts your phone and the machine on one private network, so `http://<machine>:8080` works from anywhere without opening a port. [Cloudflare Tunnel](https://www.cloudflare.com/products/tunnel/) gives the status page a public link. Either way, run with `-addr :8080` so the page is reachable, and think before adding `-show-links` to a public page. Ctrl+C or `SIGTERM` stops it: no new checks start, running ones get 5 seconds to finish before they're cancelled, and the page stops at the same time.
+
+## Checking one target from the terminal
+
+The `probe check` command checks one target and reports the result. A web URL gets an HTTP check, `tcp://host:port` checks that a port accepts connections, `dns://host` checks that a name still resolves, and `tls://host:port` checks the site's certificate:
+
+```bash
+go run ./cmd/probe check https://example.com
+# UP - 200 https://example.com 422ms
+
+go run ./cmd/probe check http://does-not-exist.invalid
+# DOWN DNS 0 http://does-not-exist.invalid 1ms
+
+go run ./cmd/probe check tcp://example.com:443
+# UP - 0 tcp://example.com:443 120ms
+
+go run ./cmd/probe check dns://example.com
+# UP - 0 dns://example.com 126ms
+
+go run ./cmd/probe check tls://example.com:443
+# UP - 0 tls://example.com:443 183ms expires=2027-02-22
+```
+
+Each line is: status, reason (`-` when UP), HTTP status code (`0` when there isn't one), target, latency. TLS checks add the certificate's expiry date at the end.
+
+| Situation | Result | Exit code |
+|---|---|---|
+| Redirected to another site | `DOWN` with reason `UNEXPECTED_REDIRECT` | `2` |
+| Status 200 to 399 in under 10s | `UP` | `0` |
+| Status 200 to 399, but 10s or slower | `DEGRADED` with reason `SLOW` | `1` |
+| Status 429 (rate limited) | `UNKNOWN` with reason `RATE_LIMITED` | `3` |
+| Any other status (4xx, 5xx) | `DOWN` with reason `HTTP_STATUS` | `2` |
+| No response | `DOWN` with a reason: `TIMEOUT` (15s), `REFUSED`, `RESET`, `DNS`, `TLS` or `OTHER` | `2` |
+| Invalid target (no or unknown scheme, no host, bad port) | `UNKNOWN` | `3` |
+| Check stopped (Ctrl+C) | `UNKNOWN` with reason `CANCELED` | `3` |
+| Wrong arguments | usage message | `3` |
+
+For `tcp://` targets it's simpler: a completed TCP handshake is `UP`, a failure is `DOWN` with the same reasons as an HTTP check that got no response (`TIMEOUT`, `REFUSED`, `RESET`, `DNS` or `OTHER`), and a missing port is `UNKNOWN`.
+
+For `dns://` targets, a name that resolves to at least one address is `UP`, a lookup that fails is `DOWN` with `DNS` or `TIMEOUT`, and an empty name or an IP is `UNKNOWN`. It uses the machine's own resolver, so a cached answer can hide a fresh DNS outage for a while.
+
+For `tls://` targets, a certificate that fails the handshake (expired, untrusted or for the wrong name) is `DOWN` with `TLS`. A valid one that expires within 14 days is `DEGRADED` with `CERT_EXPIRING` (exit code `1`), so there's time to renew it. Anything else is `UP`. Certificates are trusted the same way a browser trusts them, through the system's certificate authorities. A missing port is `UNKNOWN`.
+
+`https://` checks read the same certificate from the answer they already got, so an otherwise `UP` site with a certificate expiring within 14 days is also `DEGRADED` with `CERT_EXPIRING`, and the line ends with `expires=`.
+
+`REFUSED` means nothing is listening on the port. `RESET` means the server, or a firewall or proxy in between, cut the connection off mid-way.
+
+Exit codes follow the Nagios convention (`0` OK, `1` warning, `2` critical, `3` unknown), so other monitoring tools can read them.
+
+The result goes to stdout and error details to stderr, so you can script it:
+
+```bash
+go run ./cmd/probe check https://example.com || echo "site is not up"
+```
+
+To build a binary instead of using `go run`:
+
+```bash
+go build -o bin/probe ./cmd/probe
+./bin/probe check tls://example.com:443
+```
