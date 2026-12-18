@@ -109,8 +109,6 @@ level=INFO msg=lateness count=6 skipped_late=0 skipped_overrun=0 p50=7.4ms p99=8
 
 It also serves a **status page** at <http://127.0.0.1:8080>. The headline says what matters first ("shop is down", "All 5 monitors up"), and each monitor gets a row with its status, a bar of its last 60 checks, the uptime % over them and its latency. Click a row to open its details: what went wrong and since when, the response (like `200 OK` or `Port open`), average and p95 response time, certificate expiry, the last outage and a response-time chart. There's a light, dark and system theme. The page refreshes itself every 30 seconds, but waits while a row is open. "Show all details" opens a page per monitor with its recent checks, min/max/avg/p95 response time and a larger chart. History lives in memory (the last 60 checks per monitor), so it starts empty after a restart.
 
-![CrayonKat status page: six monitors, five up and one TCP port down, each with a bar of its recent checks, uptime and latency](docs/assets/status-page.png)
-
 Targets are never shown by default, only names, so the page is safe to share. `-show-links` adds a "Visit site" link for `http(s)` monitors (without any password or query string in the address); `tcp://`, `dns://` and `tls://` targets stay hidden even then.
 
 Flags: `-monitors` (default `monitors.json`), `-workers` (default `100`), `-show-links` (default off) and `-addr` (default `127.0.0.1:8080`, so only this machine can open the page). Use `-addr :8080` to make the page reachable from other machines, which is also what a Docker container needs, since a port mapping can't reach `127.0.0.1` inside it. The startup log then lists the machine's network addresses, like `http://192.168.1.20:8080`, to open from a phone on the same WiFi.
@@ -118,6 +116,43 @@ Flags: `-monitors` (default `monitors.json`), `-workers` (default `100`), `-show
 **The dashboard only works on the machine CrayonKat runs on**, because there's no login yet. It's turned off with `-addr :8080`, and then monitors are edited in the file. Even on localhost, requests that name another host (DNS rebinding), requests marked by a proxy or tunnel, and forms posted from other websites (cross-site request forgery) are refused. Don't point a reverse proxy or tunnel at the default `127.0.0.1:8080`: use `-addr :8080` for that, which turns the dashboard off.
 
 **Seeing it from anywhere:** [Tailscale](https://tailscale.com) puts your phone and the machine on one private network, so `http://<machine>:8080` works from anywhere without opening a port. [Cloudflare Tunnel](https://www.cloudflare.com/products/tunnel/) gives the status page a public link. Either way, run with `-addr :8080` so the page is reachable, and think before adding `-show-links` to a public page. Ctrl+C or `SIGTERM` stops it: no new checks start, running ones get 5 seconds to finish before they're cancelled, and the page stops at the same time.
+
+## Screenshots
+
+All in dark mode, taken from a real run: five public targets, plus a local test server that was stopped halfway through so one monitor goes down.
+
+**Status page.** The headline names what's broken, and each row shows its last 60 checks, uptime and latency.
+
+![Status page: six monitors, five up and "local api" down, each with a bar of its last 60 checks, uptime and latency](docs/assets/screens/status.png)
+
+**A row opened.** What went wrong and since when, the response, average and p95 response time, certificate expiry and a small response-time chart.
+
+![The "local api" row opened: connection refused, down since 22:27, and a chart where the line stops and a red "no response" band starts](docs/assets/screens/status-details-down.png)
+![The "github" row opened: 200 OK, 774 ms average, certificate expiring 27 Jan 2027, and a green response-time chart](docs/assets/screens/status-details-up.png)
+
+**Full details** ("Show all details"). Summary numbers, the last 60 checks, a larger response-time chart with avg, min, max and p95, every recent check, the certificate and the check settings.
+
+<table>
+<tr>
+<td><img src="docs/assets/screens/detail-down.png" alt="Details page for a monitor that is down: uptime 59.3%, the outage in the chart, and recent checks turning from Up to Down"></td>
+<td><img src="docs/assets/screens/detail-up.png" alt="Details page for github: 100% uptime, 888 ms average, the certificate expiry and recent checks"></td>
+</tr>
+</table>
+
+**Dashboard.** Add, edit and remove monitors from the browser. Changes are saved to `monitors.json` and apply right away.
+
+![Dashboard listing the six monitors with their target, interval, status and an Edit button](docs/assets/screens/admin.png)
+
+<table>
+<tr>
+<td><img src="docs/assets/screens/admin-edit.png" alt="Edit form for local api with name, type, address and interval, and a Remove monitor section"></td>
+<td><img src="docs/assets/screens/admin-new-error.png" alt="Add monitor form showing the error 'already used by another monitor' under the name field"></td>
+</tr>
+</table>
+
+**First start.** With no monitors yet, the dashboard points you to adding one.
+
+![Empty dashboard: the pixel cat, "Nothing to watch yet" and an "Add your first monitor" button](docs/assets/screens/admin-empty.png)
 
 ## Performance
 
