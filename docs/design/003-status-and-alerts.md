@@ -34,7 +34,7 @@ The scheduler loop already receives every finished check. `Run` gets one new par
 onResult func(m Monitor, res probe.Result, finishedAt time.Time)
 ```
 
-It's called for every result, including ones drained during the shutdown grace period. The finish time is passed in, so the store doesn't read the clock itself and tests can check it.
+It's called for every result, including ones drained during the shutdown grace period. `finishedAt` is when the worker finished the check: the worker records it next to `started`. The time the scheduler happens to receive the result would be wrong during the shutdown drain, where every result arrives at once.
 
 **The callback must not block.** It runs on the scheduler's only goroutine, the one that hands out every job. Anything slow in it, like a Telegram call that hangs for 10s, would freeze all scheduling and show up as false lateness and skipped runs. So the callback only does two quick things:
 
@@ -101,19 +101,35 @@ If they aren't set, alerts are off, and the startup log says so.
 
 - **DOWN** is sent after **2 failed checks in a row**. One failed check is often a blip, and alerting on it would make the alerts noise.
 - **RECOVERED** is sent on the first UP or DEGRADED after a DOWN alert.
-- **UNKNOWN** changes nothing. Rate limits and shutdown cancellations happen often and say nothing about the site.
+- **UP or DEGRADED resets the failure count,** so DOWN, UP, DOWN sends nothing.
+- **UNKNOWN changes nothing,** not even the count, so DOWN, UNKNOWN, DOWN still alerts. Rate limits and shutdown cancellations happen often and say nothing about the site.
+
+**A message** has the monitor's name, the status and reason, and for RECOVERED how long it was down. Never the target, for the same reason the page hides it.
 
 The alerter keeps its own small state per monitor: the failure count and whether a DOWN alert went out. The store stays a plain record of results, and the alert rules can be tested on their own.
 
-**Sending:** a separate goroutine sends the messages. Each send gets a 10s timeout and up to 3 tries with growing waits between them (backoff with jitter). If Telegram answers 429 with a wait time, that wait is used. If all tries fail, the alert is logged and dropped. A slow Telegram never reaches the scheduler.
+**Sending:** a separate sender goroutine sends the messages, so a slow Telegram never reaches the scheduler or the alerter.
+
+- **The alerter hands alerts to the sender without blocking,** the same way the scheduler hands results to the alerter. If the sender's queue is full, the alert is logged and dropped. Otherwise a stuck sender would fill the alerter's queue, and dropped results would break the "2 in a row" counts.
+- **Alerts are batched.** Telegram allows about one message a second per chat. When the server's own network has a blip, every monitor goes DOWN at once, and one message per monitor would hit rate limits and leave RECOVERED messages stuck behind a backlog. So the sender collects alerts for a few seconds and sends one message: "3 down: shop, api, blog".
+- **Retries:** each send gets a 5s timeout and up to 3 tries, with growing waits in between (backoff with jitter). A 429's wait time is used, up to 30s. If every try fails, the alert is logged and dropped.
+- **The bot token is never logged.** It sits in the URL path (`/bot<token>/sendMessage`), and Go's URL errors print the whole URL. So send errors are logged without the URL, and a test checks the log never contains the token.
+
+**Shutdown order**, so nothing panics and the process still stops before Docker's 10s kill:
+
+1. `Run` returns, after the grace period has drained every result through `onResult`.
+2. The alerter's channel is closed. It's closed only now, because closing it earlier would make the drain send on a closed channel and panic.
+3. The alerter handles what's left, then closes the sender's channel.
+4. The sender flushes what's queued with a hard 3s deadline on its own context (`context.WithoutCancel`), since the signal context is already cancelled. Whatever can't go out in time is logged.
 
 ## Testing
 
-- **Pure functions with table tests:** uptime %, the summary, "checked Xs ago", and the alert rules (UP→DOWN after two failures, recovery, UNKNOWN ignored, one failure only).
+- **Pure functions with table tests:** uptime %, the summary, "checked Xs ago", and the alert rules (two failures → DOWN, one failure only → nothing, recovery, DOWN-UP-DOWN → nothing, DOWN-UNKNOWN-DOWN → DOWN).
 - **The store:** the ring buffer wraps at 60 and returns results oldest to newest after wrapping (65 records), a snapshot is a copy, monitors keep file order, a result for an unknown name is dropped, and Record and Snapshot run at the same time under `-race`.
 - **The scheduler:** `onResult` gets every result, including one that finishes during the grace period.
 - **The handler:** `httptest`: 200 with names and statuses on the page, no targets anywhere in it, 404 for other paths.
-- **Telegram:** a fake Telegram server built with `httptest`: a normal send, a 429 with a wait time, and a server that never answers.
+- **Telegram:** a fake Telegram server built with `httptest`: a normal send, a batch, a 429 with a wait time, a server that never answers, and a check that the token never shows up in the log.
+- **Shutdown:** an alert queued at the stop still goes out within the 3s deadline, and nothing panics.
 
 ## Risks
 
