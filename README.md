@@ -4,7 +4,7 @@
 
 ![CrayonKat: a cat drawing with a green crayon, next to the tagline "Probe. Verify. Stay up."](docs/assets/banner.png)
 
-Uptime monitoring written in Go. Planned: probes in several regions that vote before calling a site DOWN, and a highly available control plane.
+Uptime monitoring written in Go. Open source, self-hosted and easy to run: one binary on a laptop, an old PC or a Raspberry Pi, with sites added from the browser.
 
 > 🚧 **Early development.** Phase 1 is done: the probe that checks whether a site is up. Phase 2 is done: a scheduler that runs thousands of those checks on time. On top of that there's a status page, a details page per monitor and a browser dashboard to add and edit monitors. Alerts are next. In a load test with 200 workers it ran 10,000 checks every 30 seconds with a p99 start delay of about 1ms; at the default 100 workers the same load fell behind ([results](#performance)).
 
@@ -17,11 +17,11 @@ Uptime monitoring written in Go. Planned: probes in several regions that vote be
 | 2. Concurrency | Scheduler and worker pool that run thousands of checks on time, load-tested ([doc](docs/design/002-scheduler.md)) | ✅ Done |
 | UI | Status page, details page per monitor and a dashboard to add and edit monitors ([doc](docs/design/004-dashboard.md), [doc](docs/design/005-ui.md)) | ✅ Done |
 | Alerts | Telegram, email and webhook alerts ([doc](docs/design/003-status-and-alerts.md)) | ⏳ Next |
-| 3+ | Storage, multi-region probes, high availability | ⏳ Planned |
+| 3+ | Storage for longer history, then a demo deployment | ⏳ Planned |
 
 ## Why
 
-A monitoring script on one machine isn't reliable. If the machine sleeps, crashes or loses internet, monitoring stops, and a brief network blip can look like an outage. The plan is for CrayonKat to run probes from several regions and declare a site **DOWN** only when most of them agree, so one probe's bad network can't trigger a false alert.
+Most uptime monitors are either a paid service or a self-hosted app that takes a while to set up. CrayonKat aims to be the easy one: download one file, run it, open the dashboard and add your sites. It sorts failures into clear reasons (timeout, refused, DNS, TLS, HTTP status) so you see what broke, not just that something did.
 
 ## What works today
 
@@ -209,7 +209,6 @@ The tests don't need internet. They start real servers on `127.0.0.1` and cause 
 - A database for longer history (24 h, 7 d and 30 d uptime) and incidents
 - A live demo deployment
 - Scheduler metrics with OpenTelemetry
-- Probes in 3 regions with a majority vote
 
 ## Requirements
 
