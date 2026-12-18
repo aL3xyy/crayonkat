@@ -1,6 +1,6 @@
 # 002 — Scheduler and worker pool
 
-Status: Draft · Phase 2 · written before the code
+Status: Done · Phase 2 · written before the code (results: README "Performance", ADR 0001)
 
 ## Problem
 

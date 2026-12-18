@@ -167,6 +167,7 @@ The tests don't need internet. They start real servers on `127.0.0.1` and cause 
 - [Requirements](docs/design/000-requirements.md): what CrayonKat must do and why
 - [Probe design](docs/design/001-probe.md): how `probe check` works, the decisions behind it, and its known limits
 - [Scheduler design](docs/design/002-scheduler.md): how checks are timed and spread across workers, and how lateness is measured
+- [ADR 0001: worker pool size](docs/adr/0001-worker-pool-size.md): why the pool is fixed at 100 workers by default, with the measured limits
 
 ## License
 
