@@ -61,6 +61,28 @@ func NewStore(monitors []scheduler.Monitor) *Store {
 	return s
 }
 
+// SetMonitors replaces the monitors, in the new order. A monitor that keeps
+// its name and target keeps its history: a new interval doesn't change the
+// site. A new target starts over, or the old site's results would show under
+// it. Removed monitors are dropped.
+func (s *Store) SetMonitors(monitors []scheduler.Monitor) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old := make(map[string]string, len(s.config))
+	for _, m := range s.config {
+		old[m.Name] = m.Target
+	}
+	histories := make(map[string]*history, len(monitors))
+	for _, m := range monitors {
+		h, ok := s.monitors[m.Name]
+		if !ok || old[m.Name] != m.Target {
+			h = &history{}
+		}
+		histories[m.Name] = h
+	}
+	s.config, s.monitors = slices.Clone(monitors), histories
+}
+
 // Record saves one finished check. A name the store doesn't know is dropped:
 // names come from the monitors file, so an unknown one would only add a ghost
 // row to the page.

@@ -1,0 +1,109 @@
+package status
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"sync"
+
+	"github.com/aL3xyy/crayonkat/internal/scheduler"
+)
+
+// ErrNoMonitor means the monitor to edit or delete doesn't exist, for
+// example because it was deleted in another tab.
+var ErrNoMonitor = errors.New("no monitor with that name")
+
+// Monitors owns the monitor list while the program runs. Every change goes
+// through it, under one lock: validate, save to the file, then apply to the
+// running program. Two saves at the same moment can't both start from the
+// old list and lose one change, and a change that fails to validate or save
+// changes nothing, so the running monitors always match the file.
+type Monitors struct {
+	mu    sync.Mutex
+	path  string
+	list  []scheduler.Monitor
+	apply func(context.Context, []scheduler.Monitor) error
+}
+
+// NewMonitors starts with list, as loaded from path. apply hands each saved
+// list to the scheduler and the page.
+func NewMonitors(path string, list []scheduler.Monitor, apply func(context.Context, []scheduler.Monitor) error) *Monitors {
+	return &Monitors{path: path, list: slices.Clone(list), apply: apply}
+}
+
+// List returns a copy of the current monitors, in file order.
+func (m *Monitors) List() []scheduler.Monitor {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.list)
+}
+
+// Get returns the monitor with that name.
+func (m *Monitors) Get(name string) (scheduler.Monitor, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := indexOf(m.list, name)
+	if i < 0 {
+		return scheduler.Monitor{}, false
+	}
+	return m.list[i], true
+}
+
+// Add puts a new monitor at the end of the list.
+func (m *Monitors) Add(ctx context.Context, mon scheduler.Monitor) error {
+	return m.change(ctx, func(list []scheduler.Monitor) ([]scheduler.Monitor, error) {
+		return append(list, mon), nil
+	})
+}
+
+// Edit replaces the monitor called name, keeping its place in the list. The
+// new version may have a different name.
+func (m *Monitors) Edit(ctx context.Context, name string, mon scheduler.Monitor) error {
+	return m.change(ctx, func(list []scheduler.Monitor) ([]scheduler.Monitor, error) {
+		i := indexOf(list, name)
+		if i < 0 {
+			return nil, ErrNoMonitor
+		}
+		list[i] = mon
+		return list, nil
+	})
+}
+
+// Delete removes the monitor called name.
+func (m *Monitors) Delete(ctx context.Context, name string) error {
+	return m.change(ctx, func(list []scheduler.Monitor) ([]scheduler.Monitor, error) {
+		i := indexOf(list, name)
+		if i < 0 {
+			return nil, ErrNoMonitor
+		}
+		return slices.Delete(list, i, i+1), nil
+	})
+}
+
+// change runs edit on a copy of the list, then validates, saves and applies
+// the result, all under the lock. The list is only replaced once all three
+// worked.
+func (m *Monitors) change(ctx context.Context, edit func([]scheduler.Monitor) ([]scheduler.Monitor, error)) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	next, err := edit(slices.Clone(m.list))
+	if err != nil {
+		return err
+	}
+	if err := scheduler.Validate(next); err != nil {
+		return err
+	}
+	if err := scheduler.Save(m.path, next); err != nil {
+		return err
+	}
+	if err := m.apply(ctx, next); err != nil {
+		return err
+	}
+	m.list = next
+	return nil
+}
+
+// indexOf finds a monitor by name, or -1.
+func indexOf(list []scheduler.Monitor, name string) int {
+	return slices.IndexFunc(list, func(mon scheduler.Monitor) bool { return mon.Name == name })
+}

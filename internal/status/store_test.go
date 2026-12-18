@@ -1,6 +1,7 @@
 package status
 
 import (
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -149,5 +150,42 @@ func TestStoreKeepsMonitorConfig(t *testing.T) {
 	got := s.Snapshot()[0]
 	if got.Name != m.Name || got.Target != m.Target || got.Interval != m.Interval {
 		t.Errorf("snapshot = %q %q %s, want %q %q %s", got.Name, got.Target, got.Interval, m.Name, m.Target, m.Interval)
+	}
+}
+
+func TestStoreSetMonitors(t *testing.T) {
+	blog := scheduler.Monitor{Name: "blog", Target: "https://blog.example", Interval: 30 * time.Second}
+	shop := scheduler.Monitor{Name: "shop", Target: "https://shop.example", Interval: 30 * time.Second}
+	s := NewStore([]scheduler.Monitor{blog, shop})
+	record(s, "blog", 3)
+	record(s, "shop", 3)
+
+	// Changed interval on shop, new target on blog, one added in front.
+	slower := shop
+	slower.Interval = time.Minute
+	moved := blog
+	moved.Target = "https://new.example"
+	added := scheduler.Monitor{Name: "api", Target: "dns://api.example", Interval: time.Minute}
+	s.SetMonitors([]scheduler.Monitor{added, slower, moved})
+
+	snap := s.Snapshot()
+	var got []string
+	for _, m := range snap {
+		got = append(got, fmt.Sprintf("%s:%d", m.Name, len(m.Checks)))
+	}
+	// In the new order. A new interval keeps the history (it's the same
+	// site); a new target starts over, or old results would show under it.
+	if want := []string{"api:0", "shop:3", "blog:0"}; !slices.Equal(got, want) {
+		t.Errorf("rows = %v, want %v", got, want)
+	}
+	if snap[1].Interval != time.Minute {
+		t.Errorf("shop interval = %s, want 1m", snap[1].Interval)
+	}
+
+	// Removed monitors are gone, and recording for them is ignored.
+	s.SetMonitors([]scheduler.Monitor{slower})
+	record(s, "blog", 1)
+	if snap := s.Snapshot(); len(snap) != 1 || snap[0].Name != "shop" {
+		t.Errorf("after removing = %+v, want only shop", snap)
 	}
 }
