@@ -195,3 +195,91 @@ func TestSince(t *testing.T) {
 		})
 	}
 }
+
+// lat is one check with a status and a latency in milliseconds.
+func lat(s probe.Status, ms int) Check {
+	return Check{Status: s, Latency: time.Duration(ms) * time.Millisecond}
+}
+
+func TestResponseTime(t *testing.T) {
+	ms := time.Millisecond
+	tests := []struct {
+		name     string
+		checks   []Check
+		wantAvg  time.Duration
+		wantP95  time.Duration
+		wantSome bool
+	}{
+		{"no checks yet", nil, 0, 0, false},
+		{"only down", []Check{lat(down, 15000), lat(down, 15000)}, 0, 0, false},
+		{"up only", []Check{lat(up, 100), lat(up, 200), lat(up, 300)}, 200 * ms, 300 * ms, true},
+		// A timeout's latency is how long it took to give up, not a response time.
+		{"down and unknown are left out", []Check{lat(up, 100), lat(down, 15000), lat(unknown, 9000), lat(up, 300)}, 200 * ms, 300 * ms, true},
+		// Slow is still an answer, so it counts.
+		{"degraded counts", []Check{lat(up, 100), lat(degraded, 10500)}, 5300 * ms, 10500 * ms, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			avg, p95, ok := responseTime(tt.checks)
+			if avg != tt.wantAvg || p95 != tt.wantP95 || ok != tt.wantSome {
+				t.Errorf("responseTime() = %v, %v, %v; want %v, %v, %v", avg, p95, ok, tt.wantAvg, tt.wantP95, tt.wantSome)
+			}
+		})
+	}
+}
+
+func TestLastOutage(t *testing.T) {
+	at := func(i int) time.Time { return sinceBase.Add(time.Duration(i) * 30 * time.Second) }
+	withReason := func(cs []Check, i int, r probe.Reason) []Check { cs[i].Reason = r; return cs }
+	tests := []struct {
+		name   string
+		checks []Check
+		want   outage
+		wantOK bool
+	}{
+		{"no checks yet", nil, outage{}, false},
+		{"never down", timed(up, degraded, unknown, up), outage{}, false},
+		{"over", withReason(timed(up, down, down, up, up), 1, probe.ReasonTimeout),
+			outage{Start: at(1), End: at(3), Reason: probe.ReasonTimeout}, true},
+		{"still down", withReason(timed(up, up, down, down), 2, probe.ReasonRefused),
+			outage{Start: at(2), Reason: probe.ReasonRefused}, true},
+		// The newest of two outages is the one shown.
+		{"newest wins", withReason(timed(down, up, down, up), 2, probe.ReasonDNS),
+			outage{Start: at(2), End: at(3), Reason: probe.ReasonDNS}, true},
+		// UNKNOWN neither ends an outage nor counts as recovery.
+		{"unknown inside", timed(up, down, unknown, down, up), outage{Start: at(1), End: at(4)}, true},
+		{"unknown after", timed(down, unknown, up), outage{Start: at(0), End: at(2)}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := lastOutage(tt.checks)
+			if ok != tt.wantOK || !got.Start.Equal(tt.want.Start) || !got.End.Equal(tt.want.End) || got.Reason != tt.want.Reason {
+				t.Errorf("lastOutage() = %+v, %v; want %+v, %v", got, ok, tt.want, tt.wantOK)
+			}
+		})
+	}
+}
+
+func TestDaysLeft(t *testing.T) {
+	now := sinceBase
+	day := 24 * time.Hour
+	tests := []struct {
+		name   string
+		expiry time.Time
+		want   int
+	}{
+		{"30 days", now.Add(30 * day), 30},
+		// Rounded down: 29.9 days is 29 full days left.
+		{"just under 30", now.Add(30*day - time.Hour), 29},
+		{"expires today", now.Add(time.Hour), 0},
+		{"expired an hour ago", now.Add(-time.Hour), -1},
+		{"expired", now.Add(-2 * day), -2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := daysLeft(tt.expiry, now); got != tt.want {
+				t.Errorf("daysLeft() = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}

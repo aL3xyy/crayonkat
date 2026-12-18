@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/probe"
+	"github.com/aL3xyy/crayonkat/internal/stats"
 )
 
 // page is everything the template needs, already worked out, so the template
@@ -117,6 +118,65 @@ func since(checks []Check) (start time.Time, all bool) {
 		start = c.At
 	}
 	return start, found
+}
+
+// responseTime returns the average and p95 latency of the checks where the
+// site answered (UP or DEGRADED). A DOWN or UNKNOWN check's latency is only
+// how long it took to give up, so it would skew both. ok is false when no
+// check answered.
+func responseTime(checks []Check) (avg, p95 time.Duration, ok bool) {
+	var answered []time.Duration
+	var sum time.Duration
+	for _, c := range checks {
+		if c.Status == probe.StatusUp || c.Status == probe.StatusDegraded {
+			answered = append(answered, c.Latency)
+			sum += c.Latency
+		}
+	}
+	if len(answered) == 0 {
+		return 0, 0, false
+	}
+	return sum / time.Duration(len(answered)), stats.Percentile(answered, 95), true
+}
+
+// outage is one run of DOWN checks. The times are check finish times, so
+// they're accurate to one interval.
+type outage struct {
+	Start  time.Time    // the first failing check
+	End    time.Time    // the first check that answered again; zero while still down
+	Reason probe.Reason // why the first failing check failed
+}
+
+// lastOutage finds the newest run of DOWN checks. UNKNOWN checks neither end
+// an outage nor count as recovery, since they say nothing about the site.
+func lastOutage(checks []Check) (outage, bool) {
+	var o outage
+	found := false
+	for i := len(checks) - 1; i >= 0; i-- {
+		c := checks[i]
+		switch {
+		case c.Status == probe.StatusUnknown:
+			continue
+		case c.Status == probe.StatusDown:
+			o.Start, o.Reason, found = c.At, c.Reason, true
+		case found:
+			// An answer before the run: the outage started after it.
+			return o, true
+		default:
+			// Walking back, so this ends up as the first answer after the outage.
+			o.End = c.At
+		}
+	}
+	if !found {
+		return outage{}, false
+	}
+	return o, true
+}
+
+// daysLeft is how many whole days remain until expiry, negative once it has
+// passed. Rounded down, so a certificate that ran out an hour ago is -1, not 0.
+func daysLeft(expiry, now time.Time) int {
+	return int(math.Floor(expiry.Sub(now).Hours() / 24))
 }
 
 // summary describes the whole page from each monitor's latest check. DOWN
