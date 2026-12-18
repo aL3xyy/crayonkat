@@ -12,9 +12,11 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
+	"github.com/aL3xyy/crayonkat/internal/status"
 )
 
 func main() {
@@ -62,8 +64,19 @@ func run() error {
 		return probe.CheckTarget(ctx, client, target)
 	}
 
+	// The store keeps recent results for the status page. Record only takes a
+	// mutex for a moment, so it's safe to call from the scheduler's loop.
+	names := make([]string, len(monitors))
+	for i, m := range monitors {
+		names[i] = m.Name
+	}
+	store := status.NewStore(names)
+	onResult := func(m scheduler.Monitor, res probe.Result, finishedAt time.Time) {
+		store.Record(m.Name, res, finishedAt)
+	}
+
 	slog.Info("started", "monitors", len(monitors), "workers", *workers)
-	scheduler.Run(ctx, monitors, *workers, check)
+	scheduler.Run(ctx, monitors, *workers, check, onResult)
 	slog.Info("stopped")
 	return nil
 }

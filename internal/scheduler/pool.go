@@ -16,8 +16,9 @@ type CheckFunc func(ctx context.Context, target string) probe.Result
 // needs that entry to book the next run.
 type result struct {
 	entry
-	started time.Time // when a worker actually began the check
-	res     probe.Result
+	started  time.Time // when a worker actually began the check
+	finished time.Time // when the check ended, not when the scheduler read it
+	res      probe.Result
 }
 
 // lateness is how long the check started after it was planned. It counts from
@@ -38,7 +39,8 @@ func runPool(ctx context.Context, workers int, jobs <-chan entry, done chan<- re
 			for e := range jobs {
 				// Read the clock before the check runs, or this would be the finish time.
 				started := time.Now()
-				done <- result{entry: e, started: started, res: runCheck(ctx, e, check)}
+				res := runCheck(ctx, e, check)
+				done <- result{entry: e, started: started, finished: time.Now(), res: res}
 			}
 		})
 	}

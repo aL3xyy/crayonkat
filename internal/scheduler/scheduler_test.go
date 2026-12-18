@@ -44,12 +44,22 @@ func TestRun(t *testing.T) {
 					return probe.Result{}
 				}
 
+				// Every check that ran must reach onResult, including ones that
+				// finish after the deadline and get drained during the grace period.
+				delivered := map[string]int{}
+				onResult := func(m Monitor, res probe.Result, finishedAt time.Time) {
+					delivered[m.Target]++
+				}
+
 				ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 				defer cancel()
-				Run(ctx, monitors, 2, check)
+				Run(ctx, monitors, 2, check, onResult)
 
 				if !maps.Equal(runs, tt.want) {
 					t.Errorf("runs = %v, want %v", runs, tt.want)
+				}
+				if !maps.Equal(delivered, tt.want) {
+					t.Errorf("results delivered = %v, want %v", delivered, tt.want)
 				}
 			})
 		})
@@ -76,7 +86,7 @@ func TestRunSpreadsFirstRuns(t *testing.T) {
 		// One interval long, so only the first runs are recorded.
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		defer cancel()
-		Run(ctx, monitors, 100, check)
+		Run(ctx, monitors, 100, check, ignoreResult)
 
 		if len(starts) < 90 {
 			t.Errorf("100 monitors started at only %d different times, want them spread out", len(starts))
@@ -113,11 +123,68 @@ func TestRunGracePeriod(t *testing.T) {
 					return probe.Result{}
 				}
 
-				Run(ctx, []Monitor{{Target: "a", Interval: time.Minute}}, 1, check)
+				// The result comes in after the stop, during the drain. It must
+				// still reach onResult, or the page and alerts would miss it.
+				delivered := 0
+				onResult := func(m Monitor, res probe.Result, finishedAt time.Time) { delivered++ }
+
+				Run(ctx, []Monitor{{Target: "a", Interval: time.Minute}}, 1, check, onResult)
 				if got := time.Since(stoppedAt); got != tt.want {
 					t.Errorf("Run returned %s after the stop, want %s", got, tt.want)
+				}
+				if delivered != 1 {
+					t.Errorf("results delivered = %d, want 1", delivered)
 				}
 			})
 		})
 	}
+}
+
+// ignoreResult is an onResult for tests that don't look at results.
+func ignoreResult(Monitor, probe.Result, time.Time) {}
+
+func TestRunFinishedAt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// Two checks are running when the stop arrives: one ends 1s later, the
+		// other 4s later. Both results are read in the drain, after the slow
+		// one is done. finishedAt must still say 1s for the fast one, not the
+		// 4s at which it happened to be read.
+		ctx, stop := context.WithCancel(t.Context())
+		defer stop()
+
+		var mu sync.Mutex
+		started := 0
+		var stoppedAt time.Time
+		stopped := make(chan struct{})
+		checkTime := map[string]time.Duration{"fast": time.Second, "slow": 4 * time.Second}
+		check := func(ctx context.Context, target string) probe.Result {
+			// The second check to start sends the stop, so both are sure to
+			// be running at that moment.
+			mu.Lock()
+			started++
+			if started == 2 {
+				stoppedAt = time.Now()
+				stop()
+				close(stopped)
+			}
+			mu.Unlock()
+			<-stopped
+			time.Sleep(checkTime[target])
+			return probe.Result{}
+		}
+		finishedAt := map[string]time.Time{}
+		onResult := func(m Monitor, res probe.Result, at time.Time) { finishedAt[m.Target] = at }
+
+		monitors := []Monitor{
+			{Target: "fast", Interval: 10 * time.Second},
+			{Target: "slow", Interval: 10 * time.Second},
+		}
+		Run(ctx, monitors, 2, check, onResult)
+
+		for target, want := range checkTime {
+			if got := finishedAt[target].Sub(stoppedAt); got != want {
+				t.Errorf("%s: finishedAt is %s after the stop, want %s", target, got, want)
+			}
+		}
+	})
 }

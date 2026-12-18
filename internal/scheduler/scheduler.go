@@ -7,11 +7,22 @@ import (
 	"math/rand/v2"
 	"sync"
 	"time"
+
+	"github.com/aL3xyy/crayonkat/internal/probe"
 )
 
-// Run checks every monitor on its own interval until ctx is cancelled.
-// It returns once the scheduler has stopped and every worker has finished.
-func Run(ctx context.Context, monitors []Monitor, workers int, check CheckFunc) {
+// ResultFunc receives every finished check, with the time it finished.
+//
+// It must not block. It's called from the scheduler's only goroutine, the one
+// that hands out every job, so anything slow in it (a network call, a full
+// channel) freezes all scheduling and shows up as false lateness. Slow work
+// belongs on its own goroutine, fed through a non-blocking send.
+type ResultFunc func(m Monitor, res probe.Result, finishedAt time.Time)
+
+// Run checks every monitor on its own interval until ctx is cancelled, and
+// hands every result to onResult. It returns once the scheduler has stopped,
+// every worker has finished, and every result has been handed over.
+func Run(ctx context.Context, monitors []Monitor, workers int, check CheckFunc, onResult ResultFunc) {
 	jobs := make(chan entry)
 	// A monitor goes back into the queue only after its result comes in, so at
 	// most one check per monitor is ever in flight. That means done never holds
@@ -34,7 +45,7 @@ func Run(ctx context.Context, monitors []Monitor, workers int, check CheckFunc) 
 		// round. nextRun counts from the planned time, so they stay spread out.
 		heap.Push(&q, entry{mon: m, next: now.Add(rand.N(m.Interval))})
 	}
-	schedule(ctx, &q, jobs, done)
+	schedule(ctx, &q, jobs, done, onResult)
 
 	// Stopped: no new checks start, and monitors still waiting in the queue are
 	// dropped (they never started, so nothing is lost). Running checks get
@@ -45,10 +56,12 @@ func Run(ctx context.Context, monitors []Monitor, workers int, check CheckFunc) 
 	defer grace.Stop()
 	wg.Wait()
 
-	// Log what finished during the grace period, so no result is lost.
+	// Log and hand over what finished during the grace period, so no result
+	// is lost.
 	close(done)
 	for r := range done {
 		logResult(r)
+		onResult(r.mon, r.res, r.finished)
 	}
 }
 
@@ -63,7 +76,7 @@ func logResult(r result) {
 
 // schedule is the main loop. It hands each monitor to a worker when it's due,
 // and puts it back in the queue with its next run time once the result is in.
-func schedule(ctx context.Context, q *queue, jobs chan<- entry, done <-chan result) {
+func schedule(ctx context.Context, q *queue, jobs chan<- entry, done <-chan result, onResult ResultFunc) {
 	// Lateness of every check that finished this minute, and how many runs were
 	// skipped (see skips). All of it is cleared after each summary, so memory
 	// stays bounded however long it runs.
@@ -99,6 +112,7 @@ func schedule(ctx context.Context, q *queue, jobs chan<- entry, done <-chan resu
 			skippedLate, skippedOverrun = 0, 0
 		case r := <-done:
 			logResult(r)
+			onResult(r.mon, r.res, r.finished)
 			lateness = append(lateness, r.lateness())
 			now := time.Now()
 			late, overrun := skips(r.next, r.started, now, r.mon.Interval)
