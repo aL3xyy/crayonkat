@@ -38,31 +38,36 @@ func TestTargetFrom(t *testing.T) {
 	}
 }
 
-func TestParseFormInterval(t *testing.T) {
+func TestIntervalOptions(t *testing.T) {
+	values := func(opts []option) (all []string, selected string) {
+		for _, o := range opts {
+			all = append(all, o.Value)
+			if o.Selected {
+				selected = o.Value
+			}
+		}
+		return all, selected
+	}
 	tests := []struct {
-		in      string
-		want    time.Duration
-		wantErr bool
+		name         string
+		current      string
+		wantValues   []string
+		wantSelected string
 	}{
-		{"30s", 30 * time.Second, false},
-		{"2h", 2 * time.Hour, false},
-		{"1h30m", 90 * time.Minute, false},
-		// The way people write it, not just Go's format.
-		{" 5 min ", 5 * time.Minute, false},
-		{"45 sec", 45 * time.Second, false},
-		{"2 hours", 2 * time.Hour, false},
-		{"1 hr", time.Hour, false},
-		{"10 Seconds", 10 * time.Second, false},
-		{"soon", 0, true},
-		// A bare number has no unit; guessing seconds or minutes is a trap.
-		{"30", 0, true},
-		{"", 0, true},
+		{"a listed one", "1h",
+			[]string{"10s", "30s", "1m", "5m", "15m", "1h", "6h", "12h", "24h"}, "1h"},
+		// From a hand-edited file: added and selected, so saving the form
+		// never changes it quietly.
+		{"not listed", "45s",
+			[]string{"10s", "30s", "1m", "5m", "15m", "1h", "6h", "12h", "24h", "45s"}, "45s"},
 	}
 	for _, tt := range tests {
-		got, err := parseFormInterval(tt.in)
-		if (err != nil) != tt.wantErr || got != tt.want {
-			t.Errorf("parseFormInterval(%q) = %v, %v; want %v, error %v", tt.in, got, err, tt.want, tt.wantErr)
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			got, sel := values(intervalOptions(tt.current))
+			if !slices.Equal(got, tt.wantValues) || sel != tt.wantSelected {
+				t.Errorf("options = %v, selected %q; want %v, %q", got, sel, tt.wantValues, tt.wantSelected)
+			}
+		})
 	}
 }
 
@@ -127,12 +132,11 @@ func TestAdminPages(t *testing.T) {
 		// The dashboard is local-only, so it may show targets.
 		{"/admin", http.StatusOK, []string{"blog", "https://blog.example", "db.internal:5432", "Add monitor"}},
 		{"/admin/new", http.StatusOK, []string{"Add monitor", `name="address"`,
-			// Suggestions, from 10s up to a day.
-			`<option value="10s">`, `<option value="24h">`}},
+			// From 10s up to a day, a minute picked for a new one.
+			`<option value="10s">`, `<option value="1m" selected>`, `<option value="24h">`}},
 		// Names can hold anything, so they're escaped in URLs.
 		{"/admin/monitors/a%2Fb%20c/edit", http.StatusOK, []string{`value="a/b c"`, `value="db.internal:5432"`,
-			// The box shows the interval as it's written in the file.
-			`id="interval" name="interval" value="45s"`}},
+			`<option value="45s" selected>`}},
 		{"/admin/monitors/nope/edit", http.StatusNotFound, nil},
 		// The status page links to the dashboard when it's on.
 		{"/", http.StatusOK, []string{`href="/admin"`}},
