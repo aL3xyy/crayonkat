@@ -8,12 +8,13 @@ import (
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/probe"
+	"github.com/aL3xyy/crayonkat/internal/scheduler"
 )
 
 func TestHandler(t *testing.T) {
 	s := NewStore(monitors("blog", "shop"))
 	s.Record("shop", probe.Result{Target: "tcp://db.internal:5432", Status: probe.StatusDown, Reason: probe.ReasonRefused}, time.Now())
-	h := Handler(s)
+	h := Handler(s, false)
 
 	tests := []struct {
 		method, path string
@@ -41,7 +42,9 @@ func TestHandler(t *testing.T) {
 	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
 		t.Errorf("Content-Type = %q, want text/html", ct)
 	}
-	for _, want := range []string{"blog", "shop", "DOWN", "REFUSED", "1 down"} {
+	for _, want := range []string{"blog", "shop", "shop is", "Down", "Connection refused",
+		// Without JavaScript the page still refreshes, the old way.
+		`<noscript><meta http-equiv="refresh" content="30"></noscript>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page is missing %q", want)
 		}
@@ -49,5 +52,45 @@ func TestHandler(t *testing.T) {
 	// Targets can be internal hosts, and the page may be public.
 	if strings.Contains(body, "db.internal") {
 		t.Error("page shows a target")
+	}
+}
+
+func TestHandlerLinks(t *testing.T) {
+	ms := []scheduler.Monitor{
+		{Name: "shop", Target: "https://shop.example", Interval: 30 * time.Second},
+		{Name: "db", Target: "tcp://db.internal:5432", Interval: 30 * time.Second},
+	}
+	s := NewStore(ms)
+	for _, m := range ms {
+		s.Record(m.Name, probe.Result{Target: m.Target, Status: probe.StatusUp}, time.Now())
+	}
+
+	tests := []struct {
+		name      string
+		showLinks bool
+		want      []string
+		never     []string
+	}{
+		// The page may be public, so by default no address shows up at all.
+		{"links off", false, nil, []string{"shop.example", "db.internal"}},
+		// The owner opted in: web addresses are linked, internal ones still hidden.
+		{"links on", true, []string{`href="https://shop.example"`}, []string{"db.internal"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			Handler(s, tt.showLinks).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+			body := rec.Body.String()
+			for _, w := range tt.want {
+				if !strings.Contains(body, w) {
+					t.Errorf("page is missing %q", w)
+				}
+			}
+			for _, n := range tt.never {
+				if strings.Contains(body, n) {
+					t.Errorf("page shows %q", n)
+				}
+			}
+		})
 	}
 }

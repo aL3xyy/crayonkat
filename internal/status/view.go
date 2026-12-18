@@ -13,21 +13,65 @@ import (
 // page is everything the template needs, already worked out, so the template
 // only has to place it.
 type page struct {
-	Summary string
-	State   string // up, degraded, down or waiting: picks the summary's color
-	Rows    []row
+	Headline headline
+	Mood     string // which cat to show: draw, alarm, idle, sleep or invite
+	Updated  string // clock time of this render
+	Rows     []row
 }
 
-// row is one monitor on the page.
+// headline is the big line at the top, split so the status word can take
+// its colour: Lead + Word + Tail, like "shop is " + "down".
+type headline struct {
+	Lead, Word, Tail string
+	State            string // up, degraded, down, unknown, waiting or empty
+	Note             string // the smaller line under it, if any
+}
+
+// Text is the headline as plain text, for the browser tab.
+func (h headline) Text() string { return h.Lead + h.Word + h.Tail }
+
+// moodOf picks the cat for the overall state. Only an all-good page gets
+// the playful routine; anything off keeps the cat still.
+var moodOf = map[string]string{
+	"up":       "draw",
+	"down":     "alarm",
+	"degraded": "idle",
+	"unknown":  "idle",
+	"waiting":  "sleep",
+	"empty":    "invite",
+}
+
+// row is one monitor: the line that's always visible, and the details
+// that open under it.
 type row struct {
 	Name    string
+	Kind    string // HTTPS, HTTP, TCP, DNS or TLS
 	State   string // CSS class: up, degraded, down, unknown or waiting
-	Status  string
-	Reason  string
-	Latency string // empty unless the site answered
-	Checked string
+	Word    string // the status as a word for people
+	Bars    []bar  // historySize of them, oldest first, padded with "empty"
 	Uptime  string
-	Bar     []string // one CSS class per slot, oldest first, padded with "empty"
+	Latency string // "–" unless the latest check got an answer
+
+	// Details. Empty strings are left out by the template.
+	What         string // what went wrong, when the latest check wasn't UP
+	Since        string // how long the current DOWN or DEGRADED state has lasted
+	Response     string
+	ResponseTime string // average
+	ResponseP95  string
+	Cert         cert
+	HasCert      bool
+	LastOutage   string
+	Every        string // check interval, like "30 s"
+	Checked      string // how long ago the latest check finished
+	Link         string // only with -show-links, and only for http(s)
+	Chart        chart
+	HasChart     bool
+}
+
+// bar is one slot of the history bar, with its tooltip.
+type bar struct {
+	State string
+	Title string
 }
 
 // stateOf maps a status to the CSS class the page colors it with.
@@ -40,39 +84,70 @@ var stateOf = map[probe.Status]string{
 
 // buildPage turns a snapshot into the page. now is passed in so tests don't
 // depend on the clock.
-func buildPage(snap []MonitorStatus, now time.Time) page {
-	p := page{Rows: make([]row, 0, len(snap))}
-	p.Summary, p.State = summary(snap)
+func buildPage(snap []MonitorStatus, now time.Time, showLinks bool) page {
+	h := summary(snap)
+	p := page{Headline: h, Mood: moodOf[h.State], Updated: now.Format("15:04:05"), Rows: make([]row, 0, len(snap))}
 	for _, m := range snap {
-		p.Rows = append(p.Rows, buildRow(m, now))
+		p.Rows = append(p.Rows, buildRow(m, now, showLinks))
 	}
 	return p
 }
 
-func buildRow(m MonitorStatus, now time.Time) row {
-	r := row{Name: m.Name, Uptime: uptime(m.Checks), Bar: make([]string, historySize)}
-	// Pad on the left, so the newest check is always at the right end.
-	pad := historySize - len(m.Checks)
-	for i := range pad {
-		r.Bar[i] = "empty"
+func buildRow(m MonitorStatus, now time.Time, showLinks bool) row {
+	r := row{
+		Name:    m.Name,
+		Kind:    kindOf(m.Target),
+		Bars:    bars(m.Checks),
+		Uptime:  uptime(m.Checks),
+		Latency: "–",
+		Every:   every(m.Interval),
+		Link:    linkOf(m.Target, showLinks),
 	}
-	for i, c := range m.Checks {
-		r.Bar[pad+i] = stateOf[c.Status]
-	}
-
 	if len(m.Checks) == 0 {
-		r.State, r.Status = "waiting", "Waiting for first check"
+		r.State, r.Word = "waiting", "Waiting"
 		return r
 	}
+
 	last := m.Checks[len(m.Checks)-1]
-	r.State, r.Status, r.Reason = stateOf[last.Status], string(last.Status), string(last.Reason)
+	r.State, r.Word = stateOf[last.Status], wordOf(last.Status, last.Reason)
+	r.Response = responseText(r.Kind, last)
 	r.Checked = ago(now, last.At)
-	// For DOWN or UNKNOWN the latency is only how long it took to give up,
-	// which would read as the site's speed.
-	if last.Status == probe.StatusUp || last.Status == probe.StatusDegraded {
-		r.Latency = last.Latency.Round(time.Millisecond).String()
+	r.LastOutage = outageText(m.Checks, now)
+	r.Cert, r.HasCert = certLine(m.Checks, now)
+	r.Chart, r.HasChart = buildChart(m.Checks)
+	if avg, p95, ok := responseTime(m.Checks); ok {
+		r.ResponseTime, r.ResponseP95 = fmtLatency(avg), fmtLatency(p95)
+	}
+
+	switch last.Status {
+	case probe.StatusUp:
+		r.Latency = fmtLatency(last.Latency)
+	case probe.StatusDegraded:
+		r.Latency = fmtLatency(last.Latency)
+		r.What, r.Since = reasonText(last), sinceText(m.Checks, now)
+	case probe.StatusDown:
+		// The latency of a DOWN check is only how long it took to give up,
+		// so the column stays "–" instead of showing it as the site's speed.
+		r.What, r.Since = reasonText(last), sinceText(m.Checks, now)
+	default:
+		// UNKNOWN isn't a state of the site, so there's no "since".
+		r.What = reasonText(last)
 	}
 	return r
+}
+
+// bars lays the checks out in historySize slots, padded on the left so the
+// newest check is always at the right end.
+func bars(checks []Check) []bar {
+	out := make([]bar, historySize)
+	pad := historySize - len(checks)
+	for i := range pad {
+		out[i] = bar{"empty", "No data"}
+	}
+	for i, c := range checks {
+		out[pad+i] = bar{stateOf[c.Status], c.At.Format("15:04:05") + " · " + wordOf(c.Status, c.Reason)}
+	}
+	return out
 }
 
 // uptime is the share of checks where the site answered (UP or DEGRADED),
@@ -125,18 +200,18 @@ func since(checks []Check) (start time.Time, all bool) {
 // how long it took to give up, so it would skew both. ok is false when no
 // check answered.
 func responseTime(checks []Check) (avg, p95 time.Duration, ok bool) {
-	var answered []time.Duration
+	var latencies []time.Duration
 	var sum time.Duration
 	for _, c := range checks {
-		if c.Status == probe.StatusUp || c.Status == probe.StatusDegraded {
-			answered = append(answered, c.Latency)
+		if answered(c) {
+			latencies = append(latencies, c.Latency)
 			sum += c.Latency
 		}
 	}
-	if len(answered) == 0 {
+	if len(latencies) == 0 {
 		return 0, 0, false
 	}
-	return sum / time.Duration(len(answered)), stats.Percentile(answered, 95), true
+	return sum / time.Duration(len(latencies)), stats.Percentile(latencies, 95), true
 }
 
 // outage is one run of DOWN checks. The times are check finish times, so
@@ -179,12 +254,13 @@ func daysLeft(expiry, now time.Time) int {
 	return int(math.Floor(expiry.Sub(now).Hours() / 24))
 }
 
-// summary describes the whole page from each monitor's latest check. DOWN
-// wins over DEGRADED. Monitors still waiting, or whose latest check is
-// UNKNOWN, don't count either way. If no monitor has a known result, the page
-// says so instead of claiming everything is up.
-func summary(snap []MonitorStatus) (text, state string) {
-	var checked, known, down, degraded int
+// summary writes the headline from each monitor's latest check. DOWN wins
+// over DEGRADED. Monitors still waiting, or whose latest check is UNKNOWN,
+// don't count either way, but they stop the page from saying "All up". If no
+// monitor has a known result, the page says so instead of guessing.
+func summary(snap []MonitorStatus) headline {
+	var checked, up, down, degraded int
+	var downName, degradedName string
 	for _, m := range snap {
 		if len(m.Checks) == 0 {
 			continue
@@ -192,27 +268,44 @@ func summary(snap []MonitorStatus) (text, state string) {
 		checked++
 		switch m.Checks[len(m.Checks)-1].Status {
 		case probe.StatusUp:
-			known++
+			up++
 		case probe.StatusDown:
-			known++
 			down++
+			downName = m.Name
 		case probe.StatusDegraded:
-			known++
 			degraded++
+			degradedName = m.Name
 		}
 	}
+	total := len(snap)
+	fine := fmt.Sprintf("%d of %d monitors fine", up, total)
 	switch {
+	case total == 0:
+		return headline{Lead: "Nothing to watch yet", State: "empty", Note: "Add a monitor to monitors.json to start"}
 	case checked == 0:
-		return "Waiting for the first checks", "waiting"
-	case known == 0:
-		return "Status unknown", "waiting"
+		return headline{Word: "Waiting", Tail: " for the first checks", State: "waiting", Note: "Results show up after the first round of checks"}
+	case up+down+degraded == 0:
+		return headline{Lead: "Status ", Word: "unknown", State: "unknown", Note: "The latest checks couldn't tell either way"}
 	case down > 0:
-		return fmt.Sprintf("%d down", down), "down"
+		return headline{Lead: count(down, downName), Word: "down", State: "down", Note: fine}
 	case degraded > 0:
-		return fmt.Sprintf("%d degraded", degraded), "degraded"
+		return headline{Lead: count(degraded, degradedName), Word: "degraded", State: "degraded", Note: fine}
+	case up < total:
+		return headline{Lead: fmt.Sprintf("%d of %d monitors ", up, total), Word: "up", State: "up", Note: "The rest have no result yet"}
+	case total == 1:
+		return headline{Lead: snap[0].Name + " is ", Word: "up", State: "up"}
 	default:
-		return "All systems up", "up"
+		return headline{Lead: fmt.Sprintf("All %d monitors ", total), Word: "up", State: "up"}
 	}
+}
+
+// count names the monitor when there's only one, so the headline answers
+// "what's broken?" without opening anything.
+func count(n int, name string) string {
+	if n == 1 {
+		return name + " is "
+	}
+	return fmt.Sprintf("%d monitors ", n)
 }
 
 // ago says how long before now a check finished, in the largest whole unit.

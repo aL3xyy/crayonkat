@@ -35,6 +35,9 @@ func run() error {
 	// Localhost by default, so the page is only public when someone chooses
 	// that, e.g. -addr :8080.
 	addr := flag.String("addr", "127.0.0.1:8080", "where to serve the status page")
+	// Off by default for the same reason: a shared page shouldn't leak
+	// addresses unless the owner says so.
+	showLinks := flag.Bool("show-links", false, "link http(s) monitors to their site on the status page")
 	flag.Parse()
 	if *workers < 1 {
 		return errors.New("-workers must be at least 1")
@@ -85,7 +88,7 @@ func run() error {
 		return fmt.Errorf("serve status page: %w", err)
 	}
 	srv := &http.Server{
-		Handler: status.Handler(store),
+		Handler: status.Handler(store, *showLinks),
 		// Timeouts so a slow or stuck client can't hold a connection forever.
 		ReadHeaderTimeout: 5 * time.Second,
 		WriteTimeout:      10 * time.Second,

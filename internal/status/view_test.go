@@ -1,7 +1,6 @@
 package status
 
 import (
-	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -53,33 +52,40 @@ func TestUptime(t *testing.T) {
 	}
 }
 
-func TestSummary(t *testing.T) {
-	mon := func(statuses ...probe.Status) MonitorStatus { return MonitorStatus{Checks: checks(statuses...)} }
+func TestHeadline(t *testing.T) {
+	mon := func(name string, statuses ...probe.Status) MonitorStatus {
+		return MonitorStatus{Name: name, Checks: checks(statuses...)}
+	}
 	tests := []struct {
-		name      string
-		snap      []MonitorStatus
-		wantText  string
-		wantState string
+		name string
+		snap []MonitorStatus
+		want headline
 	}{
-		{"nothing checked yet", []MonitorStatus{mon(), mon()}, "Waiting for the first checks", "waiting"},
-		{"all up", []MonitorStatus{mon(up), mon(down, up)}, "All systems up", "up"},
+		{"no monitors", nil, headline{Lead: "Nothing to watch yet", State: "empty", Note: "Add a monitor to monitors.json to start"}},
+		{"nothing checked yet", []MonitorStatus{mon("a"), mon("b")},
+			headline{Word: "Waiting", Tail: " for the first checks", State: "waiting", Note: "Results show up after the first round of checks"}},
 		// Only the latest check counts: a past failure is history, not now.
-		{"one down", []MonitorStatus{mon(up), mon(up, down)}, "1 down", "down"},
-		{"two down beats degraded", []MonitorStatus{mon(down), mon(down), mon(degraded)}, "2 down", "down"},
-		{"degraded", []MonitorStatus{mon(up), mon(degraded)}, "1 degraded", "degraded"},
-		// A monitor still waiting doesn't make the page look broken.
-		{"waiting is ignored", []MonitorStatus{mon(up), mon()}, "All systems up", "up"},
-		// UNKNOWN says nothing about the site, so it doesn't count as down.
-		{"unknown is ignored", []MonitorStatus{mon(up), mon(unknown)}, "All systems up", "up"},
-		// Every latest result UNKNOWN: there's no evidence either way, so
-		// "All systems up" would be a lie.
-		{"only unknown", []MonitorStatus{mon(up, unknown), mon()}, "Status unknown", "waiting"},
+		{"all up", []MonitorStatus{mon("a", up), mon("b", down, up)}, headline{Lead: "All 2 monitors ", Word: "up", State: "up"}},
+		{"the only one up", []MonitorStatus{mon("blog", up)}, headline{Lead: "blog is ", Word: "up", State: "up"}},
+		// One down gets named, so the headline answers "what's broken?".
+		{"one down", []MonitorStatus{mon("blog", up), mon("shop", up, down)},
+			headline{Lead: "shop is ", Word: "down", State: "down", Note: "1 of 2 monitors fine"}},
+		{"two down beats degraded", []MonitorStatus{mon("a", down), mon("b", down), mon("c", degraded), mon("d", up)},
+			headline{Lead: "2 monitors ", Word: "down", State: "down", Note: "1 of 4 monitors fine"}},
+		{"one degraded", []MonitorStatus{mon("blog", up), mon("jellyfin", degraded)},
+			headline{Lead: "jellyfin is ", Word: "degraded", State: "degraded", Note: "1 of 2 monitors fine"}},
+		// Waiting and UNKNOWN don't make the page look broken, but "All up"
+		// would claim more than is known.
+		{"some not known yet", []MonitorStatus{mon("a", up), mon("b"), mon("c", unknown)},
+			headline{Lead: "1 of 3 monitors ", Word: "up", State: "up", Note: "The rest have no result yet"}},
+		// Every latest result UNKNOWN: no evidence either way.
+		{"only unknown", []MonitorStatus{mon("a", up, unknown), mon("b")},
+			headline{Lead: "Status ", Word: "unknown", State: "unknown", Note: "The latest checks couldn't tell either way"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			text, state := summary(tt.snap)
-			if text != tt.wantText || state != tt.wantState {
-				t.Errorf("summary() = %q, %q, want %q, %q", text, state, tt.wantText, tt.wantState)
+			if got := summary(tt.snap); got != tt.want {
+				t.Errorf("summary() = %+v\nwant %+v", got, tt.want)
 			}
 		})
 	}
@@ -109,48 +115,52 @@ func TestAgo(t *testing.T) {
 }
 
 func TestBuildRow(t *testing.T) {
-	now := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
-	last := func(st probe.Status, reason probe.Reason) MonitorStatus {
-		return MonitorStatus{Name: "api", Checks: []Check{
-			{Status: st, Reason: reason, Latency: 212400 * time.Microsecond, At: now.Add(-5 * time.Second)},
-		}}
+	now := sinceBase.Add(2 * time.Minute)
+	mon := func(c Check) MonitorStatus {
+		c.At = sinceBase
+		return MonitorStatus{Name: "api", Target: "https://api.example", Interval: 30 * time.Second, Checks: []Check{c}}
 	}
 	tests := []struct {
-		name string
-		mon  MonitorStatus
-		want row
+		name                    string
+		mon                     MonitorStatus
+		wantState, wantWord     string
+		wantLatency, wantWhat   string
+		wantSince, wantResponse string
 	}{
-		{"waiting", MonitorStatus{Name: "api"},
-			row{Name: "api", State: "waiting", Status: "Waiting for first check", Uptime: "–"}},
-		{"up shows latency", last(up, ""),
-			row{Name: "api", State: "up", Status: "UP", Latency: "212ms", Checked: "5s ago", Uptime: "100%"}},
-		{"degraded shows latency", last(degraded, probe.ReasonSlow),
-			row{Name: "api", State: "degraded", Status: "DEGRADED", Reason: "SLOW", Latency: "212ms", Checked: "5s ago", Uptime: "100%"}},
+		{"waiting", MonitorStatus{Name: "api", Target: "https://api.example"}, "waiting", "Waiting", "–", "", "", ""},
+		{"up", mon(Check{Status: up, StatusCode: 200, Latency: 212 * time.Millisecond}), "up", "Up", "212 ms", "", "", "200 OK"},
+		{"slow", mon(Check{Status: degraded, Reason: probe.ReasonSlow, StatusCode: 200, Latency: 10400 * time.Millisecond}),
+			"degraded", "Slow", "10.4 s", "Answered, but took 10.4 s.", "for over 2 min", "200 OK"},
 		// For DOWN and UNKNOWN the latency is only how long it took to give
 		// up, so it's not shown as if it were the site's speed.
-		{"down hides latency", last(down, probe.ReasonTimeout),
-			row{Name: "api", State: "down", Status: "DOWN", Reason: "TIMEOUT", Checked: "5s ago", Uptime: "0%"}},
-		{"unknown hides latency", last(unknown, probe.ReasonRateLimited),
-			row{Name: "api", State: "unknown", Status: "UNKNOWN", Reason: "RATE_LIMITED", Checked: "5s ago", Uptime: "–"}},
+		{"down", mon(Check{Status: down, Reason: probe.ReasonTimeout, Latency: 15 * time.Second}),
+			"down", "Down", "–", "Timed out. No answer in time.", "for over 2 min", "No response"},
+		// UNKNOWN has no "since": it isn't a state of the site.
+		{"unknown", mon(Check{Status: unknown, Reason: probe.ReasonRateLimited, StatusCode: 429}),
+			"unknown", "Unknown", "–", "Rate limited (429), so this check says nothing about the site.", "", "429 Too Many Requests"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := buildRow(tt.mon, now)
-			got.Bar = nil // checked on its own below
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("buildRow() = %+v\nwant %+v", got, tt.want)
+			r := buildRow(tt.mon, now, false)
+			got := []string{r.State, r.Word, r.Latency, r.What, r.Since, r.Response}
+			want := []string{tt.wantState, tt.wantWord, tt.wantLatency, tt.wantWhat, tt.wantSince, tt.wantResponse}
+			if !slices.Equal(got, want) {
+				t.Errorf("state, word, latency, what, since, response =\n%q\nwant\n%q", got, want)
 			}
 		})
 	}
 }
 
-func TestBuildRowBar(t *testing.T) {
-	m := MonitorStatus{Checks: checks(up, down)}
-	bar := buildRow(m, time.Now()).Bar
-	// Always historySize wide, padded on the left, newest on the right.
-	want := append(slices.Repeat([]string{"empty"}, historySize-2), "up", "down")
-	if !slices.Equal(bar, want) {
-		t.Errorf("bar = %v, want %v", bar, want)
+func TestBuildRowBars(t *testing.T) {
+	m := MonitorStatus{Checks: timed(up, down)}
+	bars := buildRow(m, sinceBase, false).Bars
+	if len(bars) != historySize {
+		t.Fatalf("bars = %d, want %d", len(bars), historySize)
+	}
+	// Padded on the left, newest on the right, each with a tooltip.
+	want := []bar{{"empty", "No data"}, {"up", "14:00:00 · Up"}, {"down", "14:00:30 · Down"}}
+	if got := []bar{bars[0], bars[historySize-2], bars[historySize-1]}; !slices.Equal(got, want) {
+		t.Errorf("bars = %v, want %v", got, want)
 	}
 }
 

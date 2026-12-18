@@ -104,9 +104,11 @@ level=INFO msg=check name="example site" status=UP reason="" latency=608ms laten
 level=INFO msg=lateness count=6 skipped_late=0 skipped_overrun=0 p50=7.4ms p99=8.9ms max=8.9ms
 ```
 
-It also serves a **status page** at <http://127.0.0.1:8080>: every monitor with a colored dot, its status and reason, latency, when it was last checked, and a bar of its last 60 checks with the uptime % over them. Targets are never shown, only names. The page refreshes itself every 30 seconds. History lives in memory, so it starts empty after a restart.
+It also serves a **status page** at <http://127.0.0.1:8080>. The headline says what matters first ("shop is down", "All 5 monitors up"), and each monitor gets a row with its status, a bar of its last 60 checks, the uptime % over them and its latency. Click a row to open its details: what went wrong and since when, the response (like `200 OK` or `Port open`), average and p95 response time, certificate expiry, the last outage and a response-time chart. There's a light, dark and system theme. The page refreshes itself every 30 seconds, but waits while a row is open. History lives in memory, so it starts empty after a restart.
 
-Flags: `-monitors` (default `monitors.json`), `-workers` (default `100`) and `-addr` (default `127.0.0.1:8080`, so only this machine can open the page). Use `-addr :8080` to make the page reachable from other machines, which is also what a Docker container needs, since a port mapping can't reach `127.0.0.1` inside it. Ctrl+C or `SIGTERM` stops it: no new checks start, running ones get 5 seconds to finish before they're cancelled, and the page stops at the same time.
+Targets are never shown by default, only names, so the page is safe to share. `-show-links` adds a "Visit site" link for `http(s)` monitors; `tcp://`, `dns://` and `tls://` targets stay hidden even then.
+
+Flags: `-monitors` (default `monitors.json`), `-workers` (default `100`), `-show-links` (default off) and `-addr` (default `127.0.0.1:8080`, so only this machine can open the page). Use `-addr :8080` to make the page reachable from other machines, which is also what a Docker container needs, since a port mapping can't reach `127.0.0.1` inside it. Ctrl+C or `SIGTERM` stops it: no new checks start, running ones get 5 seconds to finish before they're cancelled, and the page stops at the same time.
 
 ## Performance
 

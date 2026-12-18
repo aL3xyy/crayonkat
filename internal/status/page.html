@@ -3,72 +3,258 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="30">
-<title>{{.Summary}} · CrayonKat</title>
+<title>{{.Headline.Text}} · CrayonKat</title>
+{{/* Without JavaScript the page can't skip reloads while a row is open, so it falls back to a plain reload. */}}
+<noscript><meta http-equiv="refresh" content="30"></noscript>
+<script>
+// Runs before the page paints, so a saved dark theme never flashes white.
+(function(){var d=document.documentElement,p=localStorage.getItem("ck-theme")||"system";d.classList.add("js");d.dataset.pref=p;if(p!=="system")d.dataset.theme=p;})();
+</script>
 <style>
-  :root {
-    --bg: #f6f7f9; --card: #ffffff; --text: #1d2430; --muted: #6b7280; --line: #e5e7eb;
-    --up: #22a06b; --degraded: #e2a400; --down: #e5484d; --unknown: #a0a7b4; --empty: #e8eaee;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0f1216; --card: #171b21; --text: #e6e9ee; --muted: #8b93a1; --line: #262c35;
-      --unknown: #5b6370; --empty: #242a33;
-    }
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--bg); color: var(--text);
-    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  }
-  main { max-width: 760px; margin: 0 auto; padding: 40px 20px; }
-  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
-  h1 { font-size: 20px; margin: 0; }
-  .summary {
-    display: flex; align-items: center; gap: 8px; font-weight: 600;
-    padding: 6px 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--line);
-  }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
-  .row { padding: 16px 20px; border-top: 1px solid var(--line); }
-  .row:first-child { border-top: none; }
-  .top { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-  .name { font-weight: 600; margin-right: auto; }
-  .meta { color: var(--muted); font-size: 13px; }
-  .status { font-weight: 600; font-size: 13px; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
-  .bar { display: flex; gap: 2px; margin-top: 10px; height: 26px; }
-  .bar span { flex: 1; border-radius: 2px; }
-  .foot { display: flex; justify-content: space-between; margin-top: 4px; }
-  .up { background: var(--up); } .degraded { background: var(--degraded); }
-  .down { background: var(--down); } .unknown, .waiting { background: var(--unknown); }
-  .empty { background: var(--empty); }
-  .text-up { color: var(--up); } .text-degraded { color: var(--degraded); }
-  .text-down { color: var(--down); } .text-unknown, .text-waiting { color: var(--muted); }
-  footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 20px; }
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#fafafa,#0a0a0a);
+  --surface:light-dark(#ffffff,#111111);
+  --muted:light-dark(#f4f4f5,#1a1a1a);
+  --line:light-dark(#e5e5e5,#262626);
+  --line-soft:light-dark(#f0f0f0,#1c1c1c);
+  --text:light-dark(#0a0a0a,#fafafa);
+  --text-2:light-dark(#525252,#a3a3a3);
+  --text-3:light-dark(#737373,#8a8a8a);
+  --bar:light-dark(#d4d4d4,#3a3a3a);
+  --bar-empty:light-dark(#ededed,#1f1f1f);
+  --up:light-dark(#16a34a,#22c55e);   --up-t:light-dark(#15803d,#4ade80);
+  --slow:light-dark(#ca8a04,#eab308); --slow-t:light-dark(#a16207,#facc15);
+  --down:light-dark(#dc2626,#ef4444); --down-t:light-dark(#b91c1c,#f87171);
+  --unknown:light-dark(#a3a3a3,#5c5c5c);
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+html{scrollbar-color:var(--bar) transparent}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+::selection{background:var(--text);color:var(--bg)}
+a{color:inherit}
+h1{font-size:24px;line-height:1.25;font-weight:600;letter-spacing:-.02em;margin:0;text-wrap:balance}
+.sub{color:var(--text-2);margin:4px 0 0}
+.dim{color:var(--text-3)}
+:focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:6px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 32px}
+main.wrap{padding-top:40px;padding-bottom:64px}
+
+/* top bar */
+.top{border-bottom:1px solid var(--line);background:var(--surface)}
+.top-in{height:56px;display:flex;align-items:center;gap:28px}
+.brand{font-weight:600;font-size:15px}
+.top-r{margin-left:auto;display:flex;align-items:center;gap:12px}
+
+/* theme switch: hidden without JavaScript, where it couldn't do anything */
+html:not(.js) .theme{display:none}
+.theme{position:relative;display:inline-flex;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--muted)}
+.theme button{position:relative;z-index:1;width:28px;height:26px;display:grid;place-items:center;border:0;background:none;
+  color:var(--text-3);cursor:pointer;border-radius:6px;transition:color .2s}
+.theme button:hover,.theme button[aria-checked=true]{color:var(--text)}
+.theme svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.theme-thumb{position:absolute;top:2px;left:2px;width:28px;height:26px;border-radius:6px;background:var(--surface);
+  border:1px solid var(--line);transform:translateX(calc(var(--i,0) * 28px));transition:transform .28s var(--ease)}
+:root[data-pref=light] .theme-thumb{--i:1}
+:root[data-pref=dark] .theme-thumb{--i:2}
+.theme button[aria-checked=true] svg{animation:pop .3s var(--ease)}
+@keyframes pop{0%{transform:scale(.6) rotate(-40deg)}100%{transform:none}}
+/* the new theme spreads out in a circle from the switch */
+::view-transition-old(root){animation:none}
+::view-transition-new(root){animation:reveal .5s var(--ease)}
+@keyframes reveal{from{clip-path:circle(0 at var(--vx) var(--vy))}to{clip-path:circle(var(--vr) at var(--vx) var(--vy))}}
+
+/* summary */
+.sum{display:flex;align-items:center;gap:18px;margin-bottom:28px}
+.kw-up{color:var(--up-t)}.kw-down{color:var(--down-t)}
+.kw-degraded,.kw-waiting{color:var(--slow-t)}.kw-unknown{color:var(--text-3)}
+
+/* list */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.list{overflow:hidden}
+.thead,.row>summary{display:grid;grid-template-columns:minmax(160px,1.1fr) 120px minmax(240px,2.6fr) 72px 80px 16px;gap:20px;align-items:center;padding:0 20px}
+.thead{height:42px;color:var(--text-3);font-size:12.5px;border-bottom:1px solid var(--line)}
+.r,.c-num{text-align:right}
+.row{border-bottom:1px solid var(--line-soft)}
+.row:last-child{border-bottom:0}
+.row>summary{min-height:64px;cursor:pointer;list-style:none;transition:background .15s}
+.row>summary::-webkit-details-marker{display:none}
+.row>summary:hover{background:color-mix(in srgb,var(--muted) 60%,transparent)}
+.row[open]>summary{background:var(--muted)}
+.c-name{display:flex;flex-direction:column;min-width:0}
+.nm{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kind{font-size:12px;color:var(--text-3)}
+.chev{width:16px;height:16px;fill:none;stroke:var(--text-3);stroke-width:1.5;transition:transform .2s var(--ease)}
+.row[open] .chev{transform:rotate(90deg)}
+
+/* status pill */
+.st{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:999px;border:1px solid var(--line);font-size:12.5px;font-weight:500;color:var(--text-2);white-space:nowrap}
+.st i{width:7px;height:7px;border-radius:50%;background:var(--unknown)}
+.st-up i{background:var(--up)}
+.st-degraded{color:var(--slow-t);border-color:color-mix(in srgb,var(--slow) 40%,var(--line));background:color-mix(in srgb,var(--slow) 9%,transparent)}
+.st-degraded i{background:var(--slow)}
+/* down blinks hard with a glow, so it's seen from across the room */
+.st-down{color:var(--down-t);border-color:color-mix(in srgb,var(--down) 40%,var(--line));background:color-mix(in srgb,var(--down) 8%,transparent);animation:alert-pill 1s ease-in-out infinite}
+.st-down i{width:8px;height:8px;background:var(--down);animation:alert 1s ease-in-out infinite}
+@keyframes alert{0%,100%{opacity:1;box-shadow:0 0 0 0 color-mix(in srgb,var(--down) 70%,transparent),0 0 10px 2px color-mix(in srgb,var(--down) 80%,transparent)}
+  50%{opacity:.35;box-shadow:0 0 0 7px transparent,0 0 0 0 transparent}}
+@keyframes alert-pill{0%,100%{border-color:color-mix(in srgb,var(--down) 85%,transparent)}50%{border-color:color-mix(in srgb,var(--down) 30%,var(--line))}}
+
+/* history bars */
+.bars{display:flex;gap:2px;height:28px}
+.bars i{flex:1;min-width:2px;background:var(--bar);border-radius:1px;transition:transform .12s}
+.bars i:hover{transform:scaleY(1.18)}
+.bars .b-degraded{background:var(--slow)}.bars .b-down{background:var(--down)}
+.bars .b-unknown{background:var(--unknown)}.bars .b-empty{background:var(--bar-empty)}
+
+/* open row */
+.detail{padding:6px 20px 24px;background:var(--muted);display:grid;grid-template-columns:minmax(420px,1.15fr) 1fr;column-gap:40px;row-gap:16px;align-items:start}
+.detail>*{min-width:0}
+.d-head{grid-column:1/-1;display:flex}
+.visit{display:inline-flex;align-items:center;gap:6px;font-weight:500;color:var(--text);text-decoration:none;
+  border:1px solid var(--line);background:var(--surface);border-radius:8px;height:32px;padding:0 12px;transition:border-color .15s}
+.visit:hover{border-color:var(--text-3)}
+.visit svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.facts{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:14px 24px}
+.facts .wide{grid-column:1/-1}
+.facts dt{font-size:12px;color:var(--text-3)}
+.facts dd{margin:2px 0 0}
+.cert-warn{color:var(--slow-t)}
+.spark{margin:0;--line-c:var(--up)}
+.sp-degraded{--line-c:var(--slow)}.sp-down{--line-c:var(--down)}.sp-unknown{--line-c:var(--unknown)}
+.spark figcaption{display:flex;justify-content:space-between;font-size:12px;color:var(--text-3);margin-bottom:6px}
+.gap-l{display:inline-flex;align-items:center;gap:6px;color:var(--down-t)}
+.gap-l::before{content:"";width:10px;height:10px;border-radius:2px;background:color-mix(in srgb,var(--down) 18%,transparent)}
+.spark-body{display:flex;gap:8px;min-width:0}
+.spark-y{display:flex;flex-direction:column;justify-content:space-between;font-size:11px;color:var(--text-3);text-align:right;min-width:40px}
+.spark svg{flex:1;width:100%;min-width:0;height:96px;overflow:visible}
+.spark polyline{fill:none;stroke:var(--line-c);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.spark .area{fill:color-mix(in srgb,var(--line-c) 12%,transparent)}
+.spark .axis{stroke:var(--line);vector-effect:non-scaling-stroke}
+.spark .gap{fill:color-mix(in srgb,var(--down) 10%,transparent)}
+.foot{color:var(--text-3);font-size:12.5px;text-align:center;margin-top:20px}
+
+@media (max-width:760px){
+  .wrap{padding:0 16px}
+  main.wrap{padding-top:24px}
+  .thead{display:none}
+  .row>summary{grid-template-columns:1fr auto 16px;grid-template-areas:"n s c" "b b b" "u l l";row-gap:10px;padding:14px 16px}
+  .c-name{grid-area:n}.c-status{grid-area:s}.chev{grid-area:c}.c-bars{grid-area:b}
+  .c-up{grid-area:u;text-align:left;color:var(--text-2)}.c-lat{grid-area:l;color:var(--text-2)}
+  .c-num::before{content:attr(data-l) " ";color:var(--text-3)}
+  .bars{gap:1px;height:24px}
+  .detail{grid-template-columns:1fr;padding:4px 16px 20px;gap:20px}
+  .facts{grid-template-columns:1fr}
+  .sum{gap:14px}
+  h1{font-size:21px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <h1>CrayonKat</h1>
-    <div class="summary"><span class="dot {{.State}}"></span><span class="text-{{.State}}">{{.Summary}}</span></div>
-  </header>
-  <div class="card">
+<header class="top"><div class="wrap top-in">
+  <span class="brand">CrayonKat</span>
+  <div class="top-r">
+    <div class="theme" role="radiogroup" aria-label="Theme">
+      <span class="theme-thumb" aria-hidden="true"></span>
+      <button type="button" role="radio" data-theme="system" aria-label="Match system"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 14h4M8 11v3"/></svg></button>
+      <button type="button" role="radio" data-theme="light" aria-label="Light"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg></button>
+      <button type="button" role="radio" data-theme="dark" aria-label="Dark"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z"/></svg></button>
+    </div>
+  </div>
+</div></header>
+<main class="wrap">
+  <section class="sum">
+    <div>
+      <h1>{{.Headline.Lead}}{{with .Headline.Word}}<span class="kw-{{$.Headline.State}}">{{.}}</span>{{end}}{{.Headline.Tail}}</h1>
+      <p class="sub">{{with .Headline.Note}}{{.}} · updated{{else}}Updated{{end}} {{.Updated}}</p>
+    </div>
+  </section>
+  {{if .Rows}}
+  <div class="card list">
+    <div class="thead"><span>Monitor</span><span>Status</span><span>Last 60 checks</span><span class="r">Uptime</span><span class="r">Latency</span><span></span></div>
     {{range .Rows}}
-    <div class="row">
-      <div class="top">
-        <span class="dot {{.State}}"></span>
-        <span class="name">{{.Name}}</span>
-        <span class="status text-{{.State}}">{{.Status}}{{if .Reason}} · {{.Reason}}{{end}}</span>
-        {{if .Latency}}<span class="meta">{{.Latency}}</span>{{end}}
-        {{if .Checked}}<span class="meta">checked {{.Checked}}</span>{{end}}
-      </div>
-      <div class="bar">{{range .Bar}}<span class="{{.}}"></span>{{end}}</div>
-      <div class="foot meta"><span>last 60 checks</span><span>{{.Uptime}} uptime</span></div>
+    <details class="row"><summary>
+      <span class="c-name"><span class="nm">{{.Name}}</span><span class="kind">{{.Kind}}</span></span>
+      <span class="c-status"><span class="st st-{{.State}}"><i></i>{{.Word}}</span></span>
+      <span class="c-bars"><span class="bars">{{range .Bars}}<i class="b-{{.State}}" title="{{.Title}}"></i>{{end}}</span></span>
+      <span class="c-num c-up" data-l="Uptime">{{.Uptime}}</span>
+      <span class="c-num c-lat" data-l="Latency">{{.Latency}}</span>
+      <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+    </summary>
+    {{if eq .State "waiting"}}
+    <div class="detail"><p class="dim">No checks yet. The first result shows up within {{.Every}}.</p></div>
+    {{else}}
+    <div class="detail">
+      {{with .Link}}<div class="d-head"><a class="visit" href="{{.}}" target="_blank" rel="noopener noreferrer">Visit site<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3h7v7M13 3L5 11"/></svg></a></div>{{end}}
+      <dl class="facts">
+        {{if .What}}<div class="wide"><dt>What happened</dt><dd>{{.What}}{{if .Since}} <span class="dim">{{.Word}} {{.Since}}</span>{{end}}</dd></div>{{end}}
+        <div><dt>Response</dt><dd>{{.Response}}</dd></div>
+        <div><dt>Response time</dt><dd>{{if .ResponseTime}}{{.ResponseTime}} avg <span class="dim">· {{.ResponseP95}} p95</span>{{else}}–{{end}}</dd></div>
+        {{if .HasCert}}<div><dt>Certificate</dt><dd{{if .Cert.Warn}} class="cert-warn"{{end}}>{{if .Cert.Expired}}Expired {{.Cert.Date}}{{else}}Expires {{.Cert.Date}} <span class="dim">({{.Cert.Left}})</span>{{end}}</dd></div>{{end}}
+        <div><dt>Last outage</dt><dd>{{.LastOutage}}</dd></div>
+        <div><dt>Checks</dt><dd>{{.Kind}} every {{.Every}} <span class="dim">· last {{.Checked}}</span></dd></div>
+      </dl>
+      {{if .HasChart}}
+      <figure class="spark sp-{{.Chart.State}}">
+        <figcaption>Response time{{if .Chart.Gaps}}<span class="gap-l">No response</span>{{end}}</figcaption>
+        <div class="spark-body">
+          <div class="spark-y"><span>{{.Chart.Max}}</span><span>0</span></div>
+          <svg viewBox="0 0 590 80" preserveAspectRatio="none" role="img" aria-label="Response time chart">
+            <line x1="0" y1="80" x2="590" y2="80" class="axis"/>
+            {{range .Chart.Gaps}}<rect class="gap" x="{{.X}}" y="0" width="{{.W}}" height="80"/>{{end}}
+            {{range .Chart.Runs}}<polygon class="area" points="{{.Area}}"/><polyline points="{{.Line}}"/>{{end}}
+          </svg>
+        </div>
+      </figure>
+      {{end}}
     </div>
     {{end}}
+    </details>
+    {{end}}
   </div>
-  <footer>Refreshes every 30 seconds</footer>
+  {{end}}
+  <p class="foot">This page refreshes on its own</p>
 </main>
+<script>
+// Theme switch: system, light or dark, saved in localStorage.
+(function(){
+  var d=document.documentElement,reduce=matchMedia("(prefers-reduced-motion: reduce)");
+  function mark(){document.querySelectorAll(".theme button").forEach(function(b){b.setAttribute("aria-checked",String(b.dataset.theme===d.dataset.pref));});}
+  function apply(p){
+    d.dataset.pref=p;
+    if(p==="system")delete d.dataset.theme;else d.dataset.theme=p;
+    localStorage.setItem("ck-theme",p);mark();
+  }
+  document.addEventListener("click",function(e){
+    var b=e.target.closest(".theme button");if(!b||b.dataset.theme===d.dataset.pref)return;
+    var p=b.dataset.theme;
+    if(!document.startViewTransition||reduce.matches){apply(p);return;}
+    // The circle grows from the button until it covers the farthest corner.
+    var r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+    d.style.setProperty("--vx",x+"px");d.style.setProperty("--vy",y+"px");
+    d.style.setProperty("--vr",Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y))+"px");
+    document.startViewTransition(function(){apply(p);});
+  });
+  mark();
+})();
+// Refresh every 30 seconds, but never while a row is open (it would snap
+// shut) or while the tab is hidden. A skipped reload happens as soon as
+// the row closes or the tab comes back.
+(function(){
+  var due=false;
+  function reload(){if(due&&!document.hidden&&!document.querySelector("details[open]"))location.reload();}
+  setInterval(function(){due=true;reload();},30000);
+  document.addEventListener("toggle",reload,true);
+  document.addEventListener("visibilitychange",reload);
+})();
+</script>
 </body>
 </html>
