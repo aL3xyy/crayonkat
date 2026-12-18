@@ -37,8 +37,8 @@ type nav struct {
 	Admin  bool
 }
 
-// Handler serves the status page at GET /, and the dashboard under /admin
-// when it's on. Anything else is a 404 (or 405 for other methods), so the
+// Handler serves the status page at GET /, each monitor's details at
+// GET /m/{name}, and the dashboard under /admin when it's on. Anything else is a 404 (or 405 for other methods), so the
 // pages don't show up on random paths.
 func Handler(store *Store, opts Options) http.Handler {
 	admin := opts.Monitors != nil
@@ -48,6 +48,7 @@ func Handler(store *Store, opts Options) http.Handler {
 		p.Nav = nav{Active: "status", Admin: admin}
 		render(w, "status", p, http.StatusOK)
 	})
+	mux.HandleFunc("GET /m/{name}", detailHandler(store, opts))
 	if admin {
 		h := adminHandler(store, opts.Monitors)
 		mux.Handle("/admin", h)

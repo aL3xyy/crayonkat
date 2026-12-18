@@ -128,7 +128,8 @@ func TestBuildRow(t *testing.T) {
 		wantSince, wantResponse string
 	}{
 		{"waiting", MonitorStatus{Name: "api", Target: "https://api.example"}, "waiting", "Waiting", "–", "", "", ""},
-		{"up", mon(Check{Status: up, StatusCode: 200, Latency: 212 * time.Millisecond}), "up", "Up", "212 ms", "", "", "200 OK"},
+		// "Up for over 2 min" heads the details page.
+		{"up", mon(Check{Status: up, StatusCode: 200, Latency: 212 * time.Millisecond}), "up", "Up", "212 ms", "", "for over 2 min", "200 OK"},
 		{"slow", mon(Check{Status: degraded, Reason: probe.ReasonSlow, StatusCode: 200, Latency: 10400 * time.Millisecond}),
 			"degraded", "Slow", "10.4 s", "Answered, but took 10.4 s.", "for over 2 min", "200 OK"},
 		// For DOWN and UNKNOWN the latency is only how long it took to give

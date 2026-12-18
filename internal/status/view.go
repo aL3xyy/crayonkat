@@ -56,7 +56,7 @@ type row struct {
 
 	// Details. Empty strings are left out by the template.
 	What         string // what went wrong, when the latest check wasn't UP
-	Since        string // how long the current DOWN or DEGRADED state has lasted
+	Since        string // how long the current state has lasted; empty for UNKNOWN
 	Response     string
 	ResponseTime string // average
 	ResponseP95  string
@@ -124,6 +124,7 @@ func buildRow(m MonitorStatus, now time.Time, showLinks bool) row {
 	switch last.Status {
 	case probe.StatusUp:
 		r.Latency = fmtLatency(last.Latency)
+		r.Since = sinceText(m.Checks, now)
 	case probe.StatusDegraded:
 		r.Latency = fmtLatency(last.Latency)
 		r.What, r.Since = reasonText(last), sinceText(m.Checks, now)

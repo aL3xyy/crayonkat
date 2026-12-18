@@ -32,7 +32,10 @@
     <div class="detail"><p class="dim">No checks yet. The first result shows up within {{.Every}}.</p></div>
     {{else}}
     <div class="detail">
-      {{with .Link}}<div class="d-head"><a class="visit" href="{{.}}" target="_blank" rel="noopener noreferrer">Visit site<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3h7v7M13 3L5 11"/></svg></a></div>{{end}}
+      <div class="d-head">
+        {{with .Link}}<a class="visit" href="{{.}}" target="_blank" rel="noopener noreferrer">Visit site<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3h7v7M13 3L5 11"/></svg></a>{{else}}<span></span>{{end}}
+        <a class="btn btn-ghost btn-sm" href="/m/{{path .Name}}">Show all details<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg></a>
+      </div>
       <dl class="facts">
         {{if .What}}<div class="wide"><dt>What happened</dt><dd>{{.What}}{{if .Since}} <span class="dim">{{.Word}} {{.Since}}</span>{{end}}</dd></div>{{end}}
         <div><dt>Response</dt><dd>{{.Response}}</dd></div>

@@ -1,0 +1,97 @@
+{{/* The full details page of one monitor. Everything on it covers the checks
+kept in memory; longer history needs the database. */}}
+{{define "detail"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+{{template "head" .Row.Name}}
+<noscript><meta http-equiv="refresh" content="30"></noscript>
+</head>
+<body>
+{{template "top" .Nav}}
+{{with .Row}}
+<main class="wrap mpage">
+  <a class="back" href="/"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 4L6 8l4 4"/></svg>All monitors</a>
+  <header class="mp-head">
+    <div class="mp-title"><h1>{{.Name}}</h1><span class="st st-{{.State}}"><i></i>{{.Word}}</span><span class="kind">{{.Kind}}</span></div>
+    <div class="mp-actions">
+      {{with .Link}}<a class="visit" href="{{.}}" target="_blank" rel="noopener noreferrer">Visit site<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3h7v7M13 3L5 11"/></svg></a>{{end}}
+      {{if $.Local}}<a class="btn btn-ghost" href="/admin/monitors/{{path .Name}}/edit">Edit</a>{{end}}
+    </div>
+  </header>
+  {{if eq .State "waiting"}}
+  <p class="mp-state dim">No checks yet. The first result shows up within {{.Every}}.</p>
+  {{else}}
+  <p class="mp-state"><span class="kw-{{.State}}">{{.Word}}</span>{{with .Since}} {{.}}{{end}}{{with .What}}<span class="dim"> · {{.}}</span>{{end}}</p>
+
+  <section class="card band">
+    <div><span class="lab">Last check</span><b>{{.Checked}}</b><span class="dim">{{.Response}}</span></div>
+    <div><span class="lab">Uptime</span><b>{{.Uptime}}</b><span class="dim">{{$.Span}}</span></div>
+    <div><span class="lab">Response time</span><b>{{or .ResponseTime "–"}}</b>{{with .ResponseP95}}<span class="dim">avg · {{.}} p95</span>{{end}}</div>
+    <div><span class="lab">Last outage</span><b class="mp-outage">{{.LastOutage}}</b></div>
+  </section>
+
+  <section class="card block">
+    <div class="block-h"><h2>Last {{len .Bars}} checks</h2><span class="dim">{{.Kind}} every {{.Every}}</span></div>
+    <div class="bars">{{range .Bars}}<i class="b-{{.State}}" title="{{.Title}}"></i>{{end}}</div>
+    <div class="axis"><span>older</span><span>now</span></div>
+  </section>
+
+  {{if .HasChart}}
+  <section class="card block">
+    <div class="block-h"><h2>Response time</h2></div>
+    <div class="legend">
+      <span><b>{{.ResponseTime}}</b> avg</span><span><b>{{$.Min}}</b> min</span><span><b>{{$.Max}}</b> max</span><span><b>{{.ResponseP95}}</b> p95</span>
+      {{if .Chart.Gaps}}<span class="gap-l">No response</span>{{end}}
+    </div>
+    <figure class="spark big sp-{{.Chart.State}}">
+      <div class="spark-body">
+        <div class="spark-y"><span>{{.Chart.Max}}</span><span>0</span></div>
+        <svg viewBox="0 0 590 80" preserveAspectRatio="none" role="img" aria-label="Response time chart">
+          <line x1="0" y1="80" x2="590" y2="80" class="axis"/>
+          {{range .Chart.Gaps}}<rect class="gap" x="{{.X}}" y="0" width="{{.W}}" height="80"/>{{end}}
+          {{range .Chart.Runs}}<polygon class="area" points="{{.Area}}"/><polyline points="{{.Line}}"/>{{end}}
+        </svg>
+      </div>
+    </figure>
+  </section>
+  {{end}}
+  {{end}}
+
+  <div class="mp-cols">
+    <div class="mp-main">
+      {{if $.Recent}}
+      <section class="card tbl">
+        <div class="block-h"><h2>Recent checks</h2><span class="dim">Newest first</span></div>
+        <table>
+          <thead><tr><th>Time</th><th>Result</th><th>Response</th><th class="r">Took</th></tr></thead>
+          <tbody>
+          {{range $.Recent}}<tr>
+            <td>{{.Time}}</td>
+            <td><span class="st st-{{.State}}"><i></i>{{.Word}}</span>{{with .What}}<div class="what">{{.}}</div>{{end}}</td>
+            <td>{{.Response}}</td>
+            <td class="r">{{.Took}}</td>
+          </tr>{{end}}
+          </tbody>
+        </table>
+      </section>
+      {{end}}
+    </div>
+    <aside class="mp-side">
+      {{if .HasCert}}
+      <section class="card side"><h2>Certificate</h2><dl class="kv">
+        <div><dt>{{if .Cert.Expired}}Expired{{else}}Expires{{end}}</dt><dd{{if .Cert.Warn}} class="cert-warn"{{end}}>{{.Cert.Date}}</dd></div>
+        {{with .Cert.Left}}<div><dt>Days left</dt><dd{{if $.Row.Cert.Warn}} class="cert-warn"{{end}}>{{.}}</dd></div>{{end}}
+      </dl></section>
+      {{end}}
+      <section class="card side"><h2>Check settings</h2><dl class="kv">
+        <div><dt>Type</dt><dd>{{.Kind}}</dd></div>
+        {{with $.Address}}<div><dt>Address</dt><dd class="mono">{{.}}</dd></div>{{end}}
+        <div><dt>Every</dt><dd>{{.Every}}</dd></div>
+      </dl></section>
+    </aside>
+  </div>
+</main>
+{{end}}
+{{template "theme-script"}}
+</body>
+</html>{{end}}
