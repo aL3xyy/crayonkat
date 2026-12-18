@@ -79,8 +79,6 @@ CrayonKat is early, but it works today. History is kept in memory (the last 60 c
 - Longer history (24 h, 7 d and 30 d uptime) and incidents
 - Prebuilt downloads
 
-## Contributing
+## License
 
-Issues and pull requests are welcome, big or small. The [development guide](docs/development.md) covers building, tests and the design notes.
-
-CrayonKat is [MIT licensed](LICENSE).
+CrayonKat is [MIT licensed](LICENSE). It's a solo project, so pull requests aren't accepted. The [development guide](docs/development.md) covers building, tests and the design notes.
