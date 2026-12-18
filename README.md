@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/aL3xyy/crayonkat/actions/workflows/ci.yml/badge.svg)](https://github.com/aL3xyy/crayonkat/actions/workflows/ci.yml)
 
-![CrayonKat: a cat drawing with a green crayon, next to the tagline "Probe. Verify. Stay up."](docs/assets/banner.png)
+![CrayonKat: a cat holding a crayon, the tagline "Probe. Verify. Stay up." and a small status panel](docs/assets/banner.png)
 
 **A self-hosted uptime monitor that's easy to run.** Start one program, open your browser and add your sites. CrayonKat watches them and shows what's up, what's down and why.
 
