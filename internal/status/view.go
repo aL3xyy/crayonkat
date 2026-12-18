@@ -2,6 +2,7 @@ package status
 
 import (
 	"fmt"
+	"html/template"
 	"math"
 	"strconv"
 	"time"
@@ -14,8 +15,8 @@ import (
 // only has to place it.
 type page struct {
 	Headline headline
-	Mood     string // which cat to show: draw, alarm, idle, sleep or invite
-	Updated  string // clock time of this render
+	Cat      template.HTML // the cat SVG for the overall state
+	Updated  string        // clock time of this render
 	Rows     []row
 }
 
@@ -86,7 +87,7 @@ var stateOf = map[probe.Status]string{
 // depend on the clock.
 func buildPage(snap []MonitorStatus, now time.Time, showLinks bool) page {
 	h := summary(snap)
-	p := page{Headline: h, Mood: moodOf[h.State], Updated: now.Format("15:04:05"), Rows: make([]row, 0, len(snap))}
+	p := page{Headline: h, Cat: cats[moodOf[h.State]], Updated: now.Format("15:04:05"), Rows: make([]row, 0, len(snap))}
 	for _, m := range snap {
 		p.Rows = append(p.Rows, buildRow(m, now, showLinks))
 	}

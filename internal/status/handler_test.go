@@ -94,3 +94,31 @@ func TestHandlerLinks(t *testing.T) {
 		})
 	}
 }
+
+func TestHandlerCat(t *testing.T) {
+	tests := []struct {
+		name   string
+		status probe.Status
+		want   string
+	}{
+		{"all up", probe.StatusUp, "cat-draw"},
+		{"down", probe.StatusDown, "cat-alarm"},
+		{"degraded", probe.StatusDegraded, "cat-idle"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := NewStore(monitors("blog"))
+			s.Record("blog", probe.Result{Status: tt.status}, time.Now())
+			rec := httptest.NewRecorder()
+			Handler(s, false).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+			body := rec.Body.String()
+
+			// Only the current mood is sent; the others would be dead weight.
+			for _, mood := range moodOf {
+				if got := strings.Contains(body, "cat-"+mood+`"`); got != ("cat-"+mood == tt.want) {
+					t.Errorf("page has cat-%s: %v", mood, got)
+				}
+			}
+		})
+	}
+}

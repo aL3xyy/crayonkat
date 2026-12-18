@@ -71,6 +71,24 @@ html:not(.js) .theme{display:none}
 
 /* summary */
 .sum{display:flex;align-items:center;gap:18px;margin-bottom:28px}
+/* the cat: white in light mode, black with green eyes in dark mode, and its
+   crayon takes the status colour. The pixel shapes live in cat/*.svg. */
+:root{
+  --cat-h:light-dark(#ffffff,#46464d);--cat-b:light-dark(#f7f6f4,#2d2d33);--cat-s:light-dark(#dedad5,#1f1f24);--cat-d:light-dark(#bfb9b2,#141417);
+  --cat-o:light-dark(#2b2622,#000000);--cat-O:light-dark(#5c544d,#5a5a63);
+  --cat-p:light-dark(#f6a5bf,#b9577d);--cat-P:light-dark(#e57aa0,#8f3c5d);--cat-k:light-dark(#fbc8da,#6a3049);
+  --cat-e:light-dark(#1d2433,#14110a);--cat-i:light-dark(#5b9cf0,#b6e35a);--cat-n:#f28bb0;--cat-N:light-dark(#d9608c,#c0507a);
+}
+.s-up,.s-empty{--crayon:var(--up)}.s-down{--crayon:var(--down)}.s-degraded{--crayon:var(--slow)}.s-waiting,.s-unknown{--crayon:var(--unknown)}
+.cat{overflow:visible;flex:none}
+.kh{fill:var(--cat-h)}.kb{fill:var(--cat-b)}.ks{fill:var(--cat-s)}.kd{fill:var(--cat-d)}
+.ko{fill:var(--cat-o)}.koo{fill:var(--cat-O)}
+.kp{fill:var(--cat-p)}.kpp{fill:var(--cat-P)}.kk{fill:var(--cat-k)}
+.ke{fill:var(--cat-e)}.kw{fill:#fff}.ki{fill:var(--cat-i)}.kn{fill:var(--cat-n)}.knn{fill:var(--cat-N)}.km{fill:#be123c}
+.kc{fill:var(--crayon)}.kcc{fill:color-mix(in srgb,var(--crayon) 55%,#fff)}.kdd{fill:color-mix(in srgb,var(--crayon) 60%,#000)}
+.kt{fill:color-mix(in srgb,var(--crayon) 40%,#000)}.kl{fill:#f5f5f4}.kll{fill:#d6d3d1}
+.kr{fill:#ff3b3b}.krr{fill:#7f1d1d}.ka{fill:#52525b}.kz{fill:var(--text-3)}.ky{fill:#facc15}
+.kq{fill:#f472b6}.kqq{fill:#fbcfe8}
 .kw-up{color:var(--up-t)}.kw-down{color:var(--down-t)}
 .kw-degraded,.kw-waiting{color:var(--slow-t)}.kw-unknown{color:var(--text-3)}
 
@@ -150,7 +168,7 @@ html:not(.js) .theme{display:none}
   .bars{gap:1px;height:24px}
   .detail{grid-template-columns:1fr;padding:4px 16px 20px;gap:20px}
   .facts{grid-template-columns:1fr}
-  .sum{gap:14px}
+  .sum{gap:14px}.sum .cat{width:72px;height:72px}
   h1{font-size:21px}
 }
 @media (prefers-reduced-motion:reduce){
@@ -171,7 +189,8 @@ html:not(.js) .theme{display:none}
   </div>
 </div></header>
 <main class="wrap">
-  <section class="sum">
+  <section class="sum s-{{.Headline.State}}">
+    {{.Cat}}
     <div>
       <h1>{{.Headline.Lead}}{{with .Headline.Word}}<span class="kw-{{$.Headline.State}}">{{.}}</span>{{end}}{{.Headline.Tail}}</h1>
       <p class="sub">{{with .Headline.Note}}{{.}} · updated{{else}}Updated{{end}} {{.Updated}}</p>
