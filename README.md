@@ -6,7 +6,7 @@
 
 Uptime monitoring written in Go. Planned: probes in several regions that vote before calling a site DOWN, and a highly available control plane.
 
-> 🚧 **Early development.** Phase 1 is done: the probe that checks whether a site is up. Phase 2, a scheduler that runs thousands of those checks on time, works and is load-tested; metrics are next. In a load test with 200 workers it ran 10,000 checks every 30 seconds with a p99 start delay of about 1ms; at the default 100 workers the same load fell behind ([results](#performance)).
+> 🚧 **Early development.** Phase 1 is done: the probe that checks whether a site is up. Phase 2 is done: a scheduler that runs thousands of those checks on time. On top of that there's a status page, a details page per monitor and a browser dashboard to add and edit monitors. Alerts are next. In a load test with 200 workers it ran 10,000 checks every 30 seconds with a p99 start delay of about 1ms; at the default 100 workers the same load fell behind ([results](#performance)).
 
 ## Progress
 
@@ -14,8 +14,10 @@ Uptime monitoring written in Go. Planned: probes in several regions that vote be
 |---|---|---|
 | 0. Design | Requirements, check rules, alerting policy ([doc](docs/design/000-requirements.md)) | ✅ Done |
 | 1. Networking | `probe check` CLI: HTTP, TCP, DNS and TLS checks with classified failures ([doc](docs/design/001-probe.md)) | ✅ Done |
-| 2. Concurrency | Scheduler and worker pool that run thousands of checks on time, load-tested ([doc](docs/design/002-scheduler.md)) | 🚧 Nearly done (metrics next) |
-| 3+ | Storage and API, alerts, multi-region probes, high availability | ⏳ Planned |
+| 2. Concurrency | Scheduler and worker pool that run thousands of checks on time, load-tested ([doc](docs/design/002-scheduler.md)) | ✅ Done |
+| UI | Status page, details page per monitor and a dashboard to add and edit monitors ([doc](docs/design/004-dashboard.md), [doc](docs/design/005-ui.md)) | ✅ Done |
+| Alerts | Telegram, email and webhook alerts ([doc](docs/design/003-status-and-alerts.md)) | ⏳ Next |
+| 3+ | Storage, multi-region probes, high availability | ⏳ Planned |
 
 ## Why
 
@@ -203,10 +205,11 @@ The tests don't need internet. They start real servers on `127.0.0.1` and cause 
 
 ## Coming next
 
+- Alerts by Telegram, email and webhook
+- A database for longer history (24 h, 7 d and 30 d uptime) and incidents
+- A live demo deployment
 - Scheduler metrics with OpenTelemetry
-- A control plane that stores results in PostgreSQL and opens incidents
 - Probes in 3 regions with a majority vote
-- Alerts by Telegram and email
 
 ## Requirements
 
@@ -217,6 +220,7 @@ The tests don't need internet. They start real servers on `127.0.0.1` and cause 
 - [Requirements](docs/design/000-requirements.md): what CrayonKat must do and why
 - [Probe design](docs/design/001-probe.md): how `probe check` works, the decisions behind it, and its known limits
 - [Scheduler design](docs/design/002-scheduler.md): how checks are timed and spread across workers, and how lateness is measured
+- [Status page and alerts design](docs/design/003-status-and-alerts.md): the results store, the status page, and how alerts will work
 - [Dashboard design](docs/design/004-dashboard.md): adding and editing monitors in the browser, live changes to the scheduler, and the localhost-only security rules
 - [UI design](docs/design/005-ui.md): the status page, its details, the theme switch and the cat
 - [ADR 0001: worker pool size](docs/adr/0001-worker-pool-size.md): why the pool is fixed at 100 workers by default, with the measured limits
