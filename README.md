@@ -62,6 +62,8 @@ For `dns://` targets, a name that resolves to at least one address is `UP`, a lo
 
 For `tls://` targets, a certificate that fails the handshake (expired, untrusted or for the wrong name) is `DOWN` with `TLS`. A valid one that expires within 14 days is `DEGRADED` with `CERT_EXPIRING` (exit code `1`), so there's time to renew it. Anything else is `UP`. Certificates are trusted the same way a browser trusts them, through the system's certificate authorities. A missing port is `UNKNOWN`.
 
+`https://` checks read the same certificate from the answer they already got, so an otherwise `UP` site with a certificate expiring within 14 days is also `DEGRADED` with `CERT_EXPIRING`, and the line ends with `expires=`.
+
 `REFUSED` means nothing is listening on the port. `RESET` means the server, or a firewall or proxy in between, cut the connection off mid-way.
 
 Exit codes follow the Nagios convention (`0` OK, `1` warning, `2` critical, `3` unknown), so other monitoring tools can read them.

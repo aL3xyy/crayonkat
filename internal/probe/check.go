@@ -38,7 +38,24 @@ func Check(ctx context.Context, client *http.Client, url string) Result {
 	// resp.Request is the last request in the redirect chain, so its host is where things ended up.
 	leftSite := !sameSite(req.URL.Hostname(), resp.Request.URL.Hostname())
 	status, reason := fromResponse(resp.StatusCode, latency, leftSite)
-	return Result{Target: url, Status: status, Reason: reason, StatusCode: resp.StatusCode, Latency: latency}
+	// An HTTPS answer already carries the site's certificate, so its expiry
+	// comes for free, no second connection needed. Plain HTTP has none.
+	var expiry time.Time
+	if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
+		expiry = resp.TLS.PeerCertificates[0].NotAfter
+	}
+	status, reason = certStatus(status, reason, expiry, time.Now())
+	return Result{Target: url, Status: status, Reason: reason, StatusCode: resp.StatusCode, Latency: latency, CertExpiry: expiry}
+}
+
+// certStatus applies the TLS check's expiry rule to an HTTPS answer, so an
+// expiring certificate shows the same way whichever check found it. Only an
+// UP result is changed: slow or down already says more than the certificate.
+func certStatus(status Status, reason Reason, expiry, now time.Time) (Status, Reason) {
+	if status != StatusUp || expiry.IsZero() {
+		return status, reason
+	}
+	return fromCert(expiry, now)
 }
 
 // slowAfter is how long a good response can take before it counts as DEGRADED.

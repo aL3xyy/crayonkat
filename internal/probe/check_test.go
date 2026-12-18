@@ -252,3 +252,43 @@ func TestCheckUserAgent(t *testing.T) {
 		t.Errorf("User-Agent = %q, want %q", got, userAgent)
 	}
 }
+
+func TestCertStatus(t *testing.T) {
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	soon := now.Add(3 * 24 * time.Hour)
+	later := now.Add(60 * 24 * time.Hour)
+	tests := []struct {
+		name       string
+		status     Status
+		reason     Reason
+		expiry     time.Time
+		wantStatus Status
+		wantReason Reason
+	}{
+		{"plain http has no cert", StatusUp, "", time.Time{}, StatusUp, ""},
+		{"cert far off", StatusUp, "", later, StatusUp, ""},
+		{"cert expiring", StatusUp, "", soon, StatusDegraded, ReasonCertExpiring},
+		// A worse result already says more than the certificate does.
+		{"slow wins", StatusDegraded, ReasonSlow, soon, StatusDegraded, ReasonSlow},
+		{"down wins", StatusDown, ReasonHTTPStatus, soon, StatusDown, ReasonHTTPStatus},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, r := certStatus(tt.status, tt.reason, tt.expiry, now)
+			if s != tt.wantStatus || r != tt.wantReason {
+				t.Errorf("certStatus() = %s, %q; want %s, %q", s, r, tt.wantStatus, tt.wantReason)
+			}
+		})
+	}
+}
+
+func TestCheckRecordsCertExpiry(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+
+	got := Check(t.Context(), srv.Client(), srv.URL)
+
+	if want := srv.Certificate().NotAfter; !got.CertExpiry.Equal(want) {
+		t.Errorf("CertExpiry = %v, want %v", got.CertExpiry, want)
+	}
+}
