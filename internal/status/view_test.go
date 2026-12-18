@@ -153,3 +153,45 @@ func TestBuildRowBar(t *testing.T) {
 		t.Errorf("bar = %v, want %v", bar, want)
 	}
 }
+
+// timed builds a history like checks, with check i finishing at base + i*30s.
+func timed(statuses ...probe.Status) []Check {
+	cs := checks(statuses...)
+	for i := range cs {
+		cs[i].At = sinceBase.Add(time.Duration(i) * 30 * time.Second)
+	}
+	return cs
+}
+
+var sinceBase = time.Date(2026, 12, 18, 14, 0, 0, 0, time.UTC)
+
+func TestSince(t *testing.T) {
+	at := func(i int) time.Time { return sinceBase.Add(time.Duration(i) * 30 * time.Second) }
+	tests := []struct {
+		name      string
+		checks    []Check
+		wantStart time.Time
+		wantAll   bool
+	}{
+		{"no checks yet", nil, time.Time{}, false},
+		{"only unknown", timed(unknown, unknown), time.Time{}, false},
+		// Nothing different in the buffer, so the real start may be earlier.
+		{"same the whole time", timed(up, up, up), at(0), true},
+		{"went down", timed(up, up, down, down), at(2), false},
+		{"recovered", timed(down, down, up), at(2), false},
+		// Slow is its own state: "slow since".
+		{"up then degraded", timed(up, degraded, degraded), at(1), false},
+		// A rate-limited check says nothing about the site, wherever it is.
+		{"unknown newest is skipped", timed(up, down, down, unknown), at(1), false},
+		{"unknown inside the run", timed(up, down, unknown, down), at(1), false},
+		{"unknown before the run", timed(unknown, down, down), at(1), true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			start, all := since(tt.checks)
+			if !start.Equal(tt.wantStart) || all != tt.wantAll {
+				t.Errorf("since() = %v, %v; want %v, %v", start, all, tt.wantStart, tt.wantAll)
+			}
+		})
+	}
+}

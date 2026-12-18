@@ -96,6 +96,29 @@ func uptime(checks []Check) string {
 	return strconv.FormatFloat(math.Floor(pct*10)/10, 'f', -1, 64) + "%"
 }
 
+// since returns when the current state started: the finish time of the
+// oldest check in the newest run of one status. UNKNOWN checks are skipped,
+// since they say nothing about the site. all is true when nothing different
+// came before the run, so the real start may be older than the history kept.
+// With no known check, start is the zero time.
+func since(checks []Check) (start time.Time, all bool) {
+	var current probe.Status
+	found := false
+	for i := len(checks) - 1; i >= 0; i-- {
+		c := checks[i]
+		if c.Status == probe.StatusUnknown {
+			continue
+		}
+		if !found {
+			current, found = c.Status, true
+		} else if c.Status != current {
+			return start, false
+		}
+		start = c.At
+	}
+	return start, found
+}
+
 // summary describes the whole page from each monitor's latest check. DOWN
 // wins over DEGRADED. Monitors still waiting, or whose latest check is
 // UNKNOWN, don't count either way. If no monitor has a known result, the page
