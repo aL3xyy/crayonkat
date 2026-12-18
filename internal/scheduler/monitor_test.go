@@ -1,6 +1,11 @@
 package scheduler
 
 import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -37,7 +42,8 @@ func TestLoad(t *testing.T) {
 		{name: "same name twice", input: `[{"name": "a", "target": "https://example.com"}, {"name": "a", "target": "dns://example.com"}]`, wantErr: true},
 		{name: "no name", input: `[{"target": "https://example.com"}]`, wantErr: true},
 		{name: "unknown field", input: `[{"name": "a", "target": "https://example.com", "intervall": "30s"}]`, wantErr: true},
-		{name: "empty list", input: `[]`, wantErr: true},
+		// A fresh install starts with nothing and adds monitors in the dashboard.
+		{name: "empty list", input: `[]`, want: []Monitor{}},
 		{name: "not JSON", input: `hello`, wantErr: true},
 	}
 	for _, tt := range tests {
@@ -56,5 +62,113 @@ func TestLoad(t *testing.T) {
 				t.Errorf("Load() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestValidate(t *testing.T) {
+	ok := Monitor{Name: "blog", Target: "https://example.com", Interval: time.Minute}
+	with := func(f func(*Monitor)) Monitor { m := ok; f(&m); return m }
+	tooMany := make([]Monitor, MaxMonitors+1)
+	for i := range tooMany {
+		tooMany[i] = Monitor{Name: fmt.Sprint(i), Target: "https://example.com", Interval: time.Minute}
+	}
+	tests := []struct {
+		name      string
+		monitors  []Monitor
+		wantField string // "" with wantErr means an error about the whole list
+		wantErr   bool
+	}{
+		{"valid", []Monitor{ok}, "", false},
+		{"empty", nil, "", false},
+		// The dashboard puts each error next to its field, so the field matters.
+		{"no name", []Monitor{with(func(m *Monitor) { m.Name = "" })}, "name", true},
+		{"same name", []Monitor{ok, ok}, "name", true},
+		{"bad target", []Monitor{with(func(m *Monitor) { m.Target = "example.com" })}, "target", true},
+		{"short interval", []Monitor{with(func(m *Monitor) { m.Interval = time.Second })}, "interval", true},
+		// done is sized to the maximum, so going past it could block workers.
+		{"too many", tooMany, "", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := Validate(tt.monitors)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("Validate() error = %v, want error %v", err, tt.wantErr)
+			}
+			if err == nil {
+				return
+			}
+			var ie *InvalidError
+			if !errors.As(err, &ie) {
+				t.Fatalf("Validate() error = %v, want an *InvalidError", err)
+			}
+			if ie.Field != tt.wantField {
+				t.Errorf("field = %q, want %q", ie.Field, tt.wantField)
+			}
+		})
+	}
+}
+
+func TestSaveLoadRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "monitors.json")
+	want := []Monitor{
+		{Name: "blog", Target: "https://example.com", Interval: time.Minute},
+		{Name: "db", Target: "tcp://example.com:5432", Interval: 30 * time.Second},
+		{Name: "cert", Target: "tls://example.com:443", Interval: time.Hour},
+		{Name: "odd", Target: "dns://example.com", Interval: 90 * time.Second},
+	}
+	if err := Save(path, want); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("after save and load = %v, want %v", got, want)
+	}
+
+	// People still edit the file by hand, so intervals are written the way
+	// they'd type them, not as "1m0s".
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{`"1m"`, `"30s"`, `"1h"`, `"90s"`} {
+		if !strings.Contains(string(b), s) {
+			t.Errorf("file is missing interval %s:\n%s", s, b)
+		}
+	}
+}
+
+func TestLoadFileMissing(t *testing.T) {
+	// First run: no file yet is an empty list, not an error.
+	got, err := LoadFile(filepath.Join(t.TempDir(), "monitors.json"))
+	if err != nil || len(got) != 0 {
+		t.Errorf("LoadFile() = %v, %v; want an empty list", got, err)
+	}
+}
+
+func TestSaveFailureKeepsOldFile(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a folder that can't be written to")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "monitors.json")
+	old := []Monitor{{Name: "blog", Target: "https://example.com", Interval: time.Minute}}
+	if err := Save(path, old); err != nil {
+		t.Fatal(err)
+	}
+	// A folder the program can't write to, like a full or read-only disk.
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0o700) })
+
+	if err := Save(path, nil); err == nil {
+		t.Fatal("Save() into a read-only folder worked, want an error")
+	}
+	got, err := LoadFile(path)
+	if err != nil || !slices.Equal(got, old) {
+		t.Errorf("file after a failed save = %v, %v; want the old list", got, err)
 	}
 }

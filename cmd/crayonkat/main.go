@@ -43,14 +43,9 @@ func run() error {
 		return errors.New("-workers must be at least 1")
 	}
 
-	f, err := os.Open(*path)
+	monitors, err := scheduler.LoadFile(*path)
 	if err != nil {
 		return err
-	}
-	monitors, err := scheduler.Load(f)
-	f.Close()
-	if err != nil {
-		return fmt.Errorf("load %s: %w", *path, err)
 	}
 
 	// One result per line on stdout, as key=value pairs that are easy to read and grep.
