@@ -21,14 +21,16 @@ import (
 type ResultFunc func(m Monitor, res probe.Result, finishedAt time.Time)
 
 // Run checks every monitor on its own interval until ctx is cancelled, and
-// hands every result to onResult. It returns once the scheduler has stopped,
-// every worker has finished, and every result has been handed over.
-func Run(ctx context.Context, monitors []Monitor, workers int, check CheckFunc, onResult ResultFunc) {
+// hands every result to onResult. Each list received on changes replaces the
+// monitors from then on (the dashboard sends one after every save); a nil
+// channel means the list never changes. It returns once the scheduler has
+// stopped, every worker has finished, and every result has been handed over.
+func Run(ctx context.Context, monitors []Monitor, workers int, check CheckFunc, onResult ResultFunc, changes <-chan []Monitor) {
 	jobs := make(chan entry)
-	// A monitor goes back into the queue only after its result comes in, so at
-	// most one check per monitor is ever in flight. That means done never holds
-	// more than len(monitors) results, and workers never get stuck sending to it.
-	done := make(chan result, len(monitors))
+	// Every worker holds at most one result, so with room for one each,
+	// workers never get stuck handing results back, even during the drain
+	// after a stop when nothing else reads them.
+	done := make(chan result, workers)
 
 	// Checks run on their own context, so a stop doesn't kill them mid-check.
 	// They only get cancelled if they're still running after gracePeriod.
@@ -38,15 +40,17 @@ func Run(ctx context.Context, monitors []Monitor, workers int, check CheckFunc, 
 	var wg sync.WaitGroup
 	wg.Go(func() { runPool(checkCtx, workers, jobs, done, check) })
 
-	var q queue
+	l := &loop{jobs: jobs, done: done, changes: changes, onResult: onResult}
 	now := time.Now()
-	for _, m := range monitors {
-		// Start each monitor at a random point within its interval. Otherwise
-		// every monitor fires in the same second, then nothing until the next
-		// round. nextRun counts from the planned time, so they stay spread out.
-		heap.Push(&q, entry{mon: m, next: now.Add(rand.N(m.Interval))})
+	for _, e := range l.roster.update(monitors) {
+		// Start each monitor at a random point within its interval, capped at
+		// startSpread. Otherwise every monitor fires in the same second, then
+		// nothing until the next round. nextRun counts from the planned time,
+		// so they stay spread out.
+		e.next = now.Add(rand.N(min(e.mon.Interval, startSpread)))
+		heap.Push(&l.q, e)
 	}
-	schedule(ctx, &q, jobs, done, onResult)
+	l.run(ctx)
 
 	// Stopped: no new checks start, and monitors still waiting in the queue are
 	// dropped (they never started, so nothing is lost). Running checks get
@@ -58,13 +62,19 @@ func Run(ctx context.Context, monitors []Monitor, workers int, check CheckFunc, 
 	wg.Wait()
 
 	// Log and hand over what finished during the grace period, so no result
-	// is lost.
+	// is lost. Results of deleted or edited monitors are still dropped.
 	close(done)
 	for r := range done {
-		logResult(r)
-		onResult(r.mon, r.res, r.finished)
+		if l.roster.current(r.entry) {
+			logResult(r)
+			onResult(r.mon, r.res, r.finished)
+		}
 	}
 }
+
+// startSpread caps how far the first runs are spread at startup. A 1h
+// monitor would otherwise wait up to an hour for its first result.
+const startSpread = time.Minute
 
 // gracePeriod is how long running checks get to finish after a stop. It has to
 // be shorter than Docker's 10s, after which Docker kills the process outright.
@@ -75,14 +85,26 @@ func logResult(r result) {
 	slog.Info("check", "name", r.mon.Name, "status", r.res.Status, "reason", r.res.Reason, "latency", r.res.Latency, "lateness", r.lateness())
 }
 
-// schedule is the main loop. It hands each monitor to a worker when it's due,
+// loop is the scheduler's state. Only its own goroutine touches it, so it
+// needs no locks: results and changes reach it through channels.
+type loop struct {
+	q        queue
+	roster   roster
+	jobs     chan<- entry
+	done     <-chan result
+	changes  <-chan []Monitor
+	onResult ResultFunc
+
+	// Lateness of every check that finished this minute, and how many runs
+	// were skipped (see skips). All of it is cleared after each summary, so
+	// memory stays bounded however long it runs.
+	lateness                    []time.Duration
+	skippedLate, skippedOverrun int
+}
+
+// run is the main loop. It hands each monitor to a worker when it's due,
 // and puts it back in the queue with its next run time once the result is in.
-func schedule(ctx context.Context, q *queue, jobs chan<- entry, done <-chan result, onResult ResultFunc) {
-	// Lateness of every check that finished this minute, and how many runs were
-	// skipped (see skips). All of it is cleared after each summary, so memory
-	// stays bounded however long it runs.
-	var lateness []time.Duration
-	var skippedLate, skippedOverrun int
+func (l *loop) run(ctx context.Context) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 
@@ -90,38 +112,79 @@ func schedule(ctx context.Context, q *queue, jobs chan<- entry, done <-chan resu
 		// A nil channel never fires, so with an empty queue (every monitor is
 		// out being checked) the loop just waits for results.
 		var due <-chan time.Time
-		if q.Len() > 0 {
-			due = time.After(time.Until((*q)[0].next))
+		if l.q.Len() > 0 {
+			due = time.After(time.Until(l.q[0].next))
 		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-due:
-			e := heap.Pop(q).(entry)
-			// Blocks while every worker is busy. That wait is the backpressure:
-			// it shows up as lateness, and once a monitor falls a whole
-			// interval behind, as skipped runs.
-			select {
-			case jobs <- e:
-			case <-ctx.Done():
+			if !l.send(ctx, heap.Pop(&l.q).(entry)) {
 				return
 			}
 		case <-tick.C:
-			logLateness(lateness, skippedLate, skippedOverrun)
+			logLateness(l.lateness, l.skippedLate, l.skippedOverrun)
 			// [:0] empties the slice but keeps its memory for the next minute.
-			lateness = lateness[:0]
-			skippedLate, skippedOverrun = 0, 0
-		case r := <-done:
-			logResult(r)
-			onResult(r.mon, r.res, r.finished)
-			lateness = append(lateness, r.lateness())
-			now := time.Now()
-			late, overrun := skips(r.next, r.started, now, r.mon.Interval)
-			skippedLate += late
-			skippedOverrun += overrun
-			r.next = nextRun(r.next, now, r.mon.Interval)
-			heap.Push(q, r.entry)
+			l.lateness = l.lateness[:0]
+			l.skippedLate, l.skippedOverrun = 0, 0
+		case r := <-l.done:
+			l.finish(r)
+		case list := <-l.changes:
+			l.change(list)
 		}
+	}
+}
+
+// send hands e to a worker. It blocks while every worker is busy: that wait
+// is the backpressure, which shows up as lateness and, once a monitor falls a
+// whole interval behind, as skipped runs. Meanwhile it keeps taking results
+// and changes, so a dashboard save never waits behind a 15s check. An entry
+// deleted or edited during the wait is dropped. It returns false once ctx is
+// cancelled.
+func (l *loop) send(ctx context.Context, e entry) bool {
+	for l.roster.current(e) {
+		select {
+		case l.jobs <- e:
+			return true
+		case r := <-l.done:
+			l.finish(r)
+		case list := <-l.changes:
+			l.change(list)
+		case <-ctx.Done():
+			return false
+		}
+	}
+	return true
+}
+
+// finish handles one finished check: hand it over and book the next run. A
+// result of a monitor that was deleted or edited while it ran is dropped, so
+// an old target's result never shows up under the new settings and the old
+// version isn't queued again next to the new one.
+func (l *loop) finish(r result) {
+	if !l.roster.current(r.entry) {
+		return
+	}
+	logResult(r)
+	l.onResult(r.mon, r.res, r.finished)
+	l.lateness = append(l.lateness, r.lateness())
+	now := time.Now()
+	late, overrun := skips(r.next, r.started, now, r.mon.Interval)
+	l.skippedLate += late
+	l.skippedOverrun += overrun
+	r.next = nextRun(r.next, now, r.mon.Interval)
+	heap.Push(&l.q, r.entry)
+}
+
+// change applies a new monitor list. New and edited monitors are checked
+// right away, so the user sees a result just after saving. Their old queue
+// entries, and those of deleted monitors, stay in the heap and are skipped
+// when they come up: nothing has to be dug out of it.
+func (l *loop) change(list []Monitor) {
+	now := time.Now()
+	for _, e := range l.roster.update(list) {
+		e.next = now
+		heap.Push(&l.q, e)
 	}
 }
 

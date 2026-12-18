@@ -110,7 +110,7 @@ func run() error {
 	}()
 
 	slog.Info("started", "monitors", len(monitors), "workers", *workers, "page", "http://"+ln.Addr().String())
-	scheduler.Run(ctx, monitors, *workers, check, onResult)
+	scheduler.Run(ctx, monitors, *workers, check, onResult, nil)
 	<-serverStopped
 	slog.Info("stopped")
 	return nil

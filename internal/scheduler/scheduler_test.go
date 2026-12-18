@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -31,8 +32,8 @@ func TestRun(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				monitors := []Monitor{
-					{Target: "10s", Interval: 10 * time.Second},
-					{Target: "30s", Interval: 30 * time.Second},
+					{Name: "10s", Target: "10s", Interval: 10 * time.Second},
+					{Name: "30s", Target: "30s", Interval: 30 * time.Second},
 				}
 				var mu sync.Mutex
 				runs := map[string]int{}
@@ -53,7 +54,7 @@ func TestRun(t *testing.T) {
 
 				ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 				defer cancel()
-				Run(ctx, monitors, 2, check, onResult)
+				Run(ctx, monitors, 2, check, onResult, nil)
 
 				if !maps.Equal(runs, tt.want) {
 					t.Errorf("runs = %v, want %v", runs, tt.want)
@@ -70,7 +71,7 @@ func TestRunSpreadsFirstRuns(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		monitors := make([]Monitor, 100)
 		for i := range monitors {
-			monitors[i] = Monitor{Target: fmt.Sprint(i), Interval: 10 * time.Second}
+			monitors[i] = Monitor{Name: fmt.Sprint(i), Target: fmt.Sprint(i), Interval: 10 * time.Second}
 		}
 		// Record when each check starts. Without jitter, all 100 start at 0s.
 		start := time.Now()
@@ -86,7 +87,7 @@ func TestRunSpreadsFirstRuns(t *testing.T) {
 		// One interval long, so only the first runs are recorded.
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		defer cancel()
-		Run(ctx, monitors, 100, check, ignoreResult)
+		Run(ctx, monitors, 100, check, ignoreResult, nil)
 
 		if len(starts) < 90 {
 			t.Errorf("100 monitors started at only %d different times, want them spread out", len(starts))
@@ -128,7 +129,7 @@ func TestRunGracePeriod(t *testing.T) {
 				delivered := 0
 				onResult := func(m Monitor, res probe.Result, finishedAt time.Time) { delivered++ }
 
-				Run(ctx, []Monitor{{Target: "a", Interval: time.Minute}}, 1, check, onResult)
+				Run(ctx, []Monitor{{Name: "a", Target: "a", Interval: time.Minute}}, 1, check, onResult, nil)
 				if got := time.Since(stoppedAt); got != tt.want {
 					t.Errorf("Run returned %s after the stop, want %s", got, tt.want)
 				}
@@ -176,15 +177,165 @@ func TestRunFinishedAt(t *testing.T) {
 		onResult := func(m Monitor, res probe.Result, at time.Time) { finishedAt[m.Target] = at }
 
 		monitors := []Monitor{
-			{Target: "fast", Interval: 10 * time.Second},
-			{Target: "slow", Interval: 10 * time.Second},
+			{Name: "fast", Target: "fast", Interval: 10 * time.Second},
+			{Name: "slow", Target: "slow", Interval: 10 * time.Second},
 		}
-		Run(ctx, monitors, 2, check, onResult)
+		Run(ctx, monitors, 2, check, onResult, nil)
 
 		for target, want := range checkTime {
 			if got := finishedAt[target].Sub(stoppedAt); got != want {
 				t.Errorf("%s: finishedAt is %s after the stop, want %s", target, got, want)
 			}
+		}
+	})
+}
+
+// changeRun runs the scheduler for 50s of fake time with one worker and no
+// monitors to start with. At the given moments it sends a new monitor list,
+// the way the dashboard does. It returns when each target was checked
+// (seconds after start) and how many of its results reached onResult.
+func changeRun(t *testing.T, changes map[time.Duration][]Monitor) (runs map[string][]int, delivered map[string]int) {
+	t.Helper()
+	runs, delivered = map[string][]int{}, map[string]int{}
+	t0 := time.Now()
+	var mu sync.Mutex
+	check := func(ctx context.Context, target string) probe.Result {
+		mu.Lock()
+		runs[target] = append(runs[target], int(time.Since(t0)/time.Second))
+		mu.Unlock()
+		time.Sleep(time.Millisecond)
+		return probe.Result{}
+	}
+	onResult := func(m Monitor, res probe.Result, at time.Time) { delivered[m.Target]++ }
+
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Second)
+	defer cancel()
+	ch := make(chan []Monitor)
+	go func() {
+		for _, at := range slices.Sorted(maps.Keys(changes)) {
+			time.Sleep(at - time.Since(t0))
+			ch <- changes[at]
+		}
+	}()
+	Run(ctx, nil, 1, check, onResult, ch)
+	return runs, delivered
+}
+
+func TestRunChanges(t *testing.T) {
+	// Every row adds "site" at 5s, so its runs are known (5, 25, 45), and
+	// changes the list at 20s. Checks take 1ms, so nothing is mid-check when
+	// a change lands; TestRunStaleInFlight covers that.
+	a := Monitor{Name: "site", Target: "a", Interval: 20 * time.Second}
+	b := Monitor{Name: "site", Target: "b", Interval: 20 * time.Second} // a edited
+	other := Monitor{Name: "other", Target: "x", Interval: 20 * time.Second}
+	tests := []struct {
+		name     string
+		at20     []Monitor
+		wantRuns map[string][]int
+	}{
+		{"add", []Monitor{a}, map[string][]int{"a": {5, 25, 45}}},
+		{"delete", []Monitor{}, map[string][]int{"a": {5}}},
+		// From the edit on only the new target runs, starting right away.
+		{"edit", []Monitor{b}, map[string][]int{"a": {5}, "b": {20, 40}}},
+		// A monitor that didn't change keeps its schedule when others do.
+		{"others untouched", []Monitor{a, other}, map[string][]int{"a": {5, 25, 45}, "x": {20, 40}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				runs, delivered := changeRun(t, map[time.Duration][]Monitor{
+					5 * time.Second:  {a},
+					20 * time.Second: tt.at20,
+				})
+				if !maps.EqualFunc(runs, tt.wantRuns, slices.Equal) {
+					t.Errorf("runs at = %v s, want %v", runs, tt.wantRuns)
+				}
+				// Every run's result reaches onResult.
+				for target, want := range tt.wantRuns {
+					if delivered[target] != len(want) {
+						t.Errorf("%s: delivered %d results, want %d", target, delivered[target], len(want))
+					}
+				}
+			})
+		})
+	}
+}
+
+func TestRunStaleInFlight(t *testing.T) {
+	// The change arrives while the old version's check is running. Its
+	// result comes back afterwards and must be dropped: not shown (it may be
+	// for an old target) and not queued again (that would leave two copies).
+	b := Monitor{Name: "site", Target: "b", Interval: 10 * time.Second}
+	tests := []struct {
+		name   string
+		change []Monitor
+		wantB  bool
+	}{
+		{"deleted", []Monitor{}, false},
+		{"edited", []Monitor{b}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var mu sync.Mutex
+				runs := map[string]int{}
+				ch := make(chan []Monitor)
+				check := func(ctx context.Context, target string) probe.Result {
+					mu.Lock()
+					runs[target]++
+					first := target == "a" && runs[target] == 1
+					mu.Unlock()
+					if first {
+						ch <- tt.change
+					}
+					time.Sleep(5 * time.Second)
+					return probe.Result{}
+				}
+				delivered := map[string]int{}
+				onResult := func(m Monitor, res probe.Result, at time.Time) { delivered[m.Target]++ }
+
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				Run(ctx, []Monitor{{Name: "site", Target: "a", Interval: 10 * time.Second}}, 1, check, onResult, ch)
+
+				if runs["a"] != 1 || delivered["a"] != 0 {
+					t.Errorf("old version: runs = %d, delivered = %d; want 1 run and its result dropped", runs["a"], delivered["a"])
+				}
+				if got := runs["b"] > 0; got != tt.wantB {
+					t.Errorf("new version ran: %v, want %v", got, tt.wantB)
+				}
+			})
+		})
+	}
+}
+
+func TestRunChangeWhileBusy(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// One worker stuck in a 15s check, and another monitor waiting for
+		// it. A dashboard save must still go through at once, not after 15s.
+		check := func(ctx context.Context, target string) probe.Result {
+			time.Sleep(15 * time.Second)
+			return probe.Result{}
+		}
+		monitors := []Monitor{
+			{Name: "a", Target: "a", Interval: 10 * time.Second},
+			{Name: "b", Target: "b", Interval: 10 * time.Second},
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		ch := make(chan []Monitor)
+		stopped := make(chan struct{})
+		go func() {
+			Run(ctx, monitors, 1, check, ignoreResult, ch)
+			close(stopped)
+		}()
+		defer func() { cancel(); <-stopped }()
+
+		// By 12s both first runs are due: one is checking, one is waiting.
+		time.Sleep(12 * time.Second)
+		sent := time.Now()
+		ch <- monitors[:1]
+		if d := time.Since(sent); d != 0 {
+			t.Errorf("change took %s to be taken in, want no wait", d)
 		}
 	})
 }

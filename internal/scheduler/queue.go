@@ -5,6 +5,7 @@ import "time"
 // entry is a monitor waiting for its next run.
 type entry struct {
 	mon  Monitor
+	gen  uint64 // which version of the monitor this is, see roster
 	next time.Time
 }
 
