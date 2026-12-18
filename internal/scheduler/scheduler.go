@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/probe"
+	"github.com/aL3xyy/crayonkat/internal/stats"
 )
 
 // ResultFunc receives every finished check, with the time it finished.
@@ -131,5 +132,5 @@ func schedule(ctx context.Context, q *queue, jobs chan<- entry, done <-chan resu
 // means the pool is behind; skipped_overrun only means some target is slow.
 func logLateness(l []time.Duration, skippedLate, skippedOverrun int) {
 	slog.Info("lateness", "count", len(l), "skipped_late", skippedLate, "skipped_overrun", skippedOverrun,
-		"p50", percentile(l, 50), "p99", percentile(l, 99), "max", percentile(l, 100))
+		"p50", stats.Percentile(l, 50), "p99", stats.Percentile(l, 99), "max", stats.Percentile(l, 100))
 }

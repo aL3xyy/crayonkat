@@ -1,15 +1,17 @@
-package scheduler
+// Package stats holds small number helpers shared by the scheduler and the
+// status page.
+package stats
 
 import (
 	"slices"
 	"time"
 )
 
-// percentile returns the p-th percentile of values using the nearest-rank
+// Percentile returns the p-th percentile of values using the nearest-rank
 // method: the smallest value that at least p% of values are at or under.
-// An empty list returns 0 so a quiet minute doesn't need a special case.
+// An empty list returns 0, so callers with no data need no special case.
 // p is clamped to 0–100, so p0 is the smallest value and p100 the largest.
-func percentile(values []time.Duration, p int) time.Duration {
+func Percentile(values []time.Duration, p int) time.Duration {
 	if len(values) == 0 {
 		return 0
 	}

@@ -1,4 +1,4 @@
-package scheduler
+package stats
 
 import (
 	"testing"
@@ -32,8 +32,8 @@ func TestPercentile(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := percentile(tt.values, tt.p); got != tt.want {
-				t.Errorf("percentile(p%d) = %s, want %s", tt.p, got, tt.want)
+			if got := Percentile(tt.values, tt.p); got != tt.want {
+				t.Errorf("Percentile(p%d) = %s, want %s", tt.p, got, tt.want)
 			}
 		})
 	}
