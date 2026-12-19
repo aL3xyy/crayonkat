@@ -10,6 +10,7 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/outage"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/stats"
+	"github.com/aL3xyy/crayonkat/internal/words"
 )
 
 // page is everything the template needs, already worked out, so the template
@@ -154,7 +155,7 @@ func bars(checks []Check, now time.Time) []bar {
 		out[i] = bar{"empty", "No data"}
 	}
 	for i, c := range checks {
-		out[pad+i] = bar{stateOf[c.Status], clock(c.At, now, "15:04:05") + " · " + wordOf(c.Status, c.Reason)}
+		out[pad+i] = bar{stateOf[c.Status], words.Clock(c.At, now, "15:04:05") + " · " + wordOf(c.Status, c.Reason)}
 	}
 	return out
 }

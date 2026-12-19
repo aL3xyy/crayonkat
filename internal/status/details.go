@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/probe"
+	"github.com/aL3xyy/crayonkat/internal/words"
 )
 
 // This file turns check results into the words shown in an open row.
@@ -23,40 +24,6 @@ func fmtLatency(d time.Duration) string {
 	default:
 		return fmt.Sprintf("%.1f s", d.Seconds())
 	}
-}
-
-// humanSpan shows how long something lasted, rounded down to the largest
-// useful unit. It's for spans already in the past, so rounding down never
-// claims more than happened.
-func humanSpan(d time.Duration) string {
-	// A clock stepping back can make a span negative; never show "-3 s".
-	d = max(d, 0)
-	switch {
-	case d < time.Minute:
-		return fmt.Sprintf("%d s", d/time.Second)
-	case d < time.Hour:
-		return fmt.Sprintf("%d min", d/time.Minute)
-	}
-	if d >= 48*time.Hour {
-		return fmt.Sprintf("%d days", d/(24*time.Hour))
-	}
-	h, m := d/time.Hour, d%time.Hour/time.Minute
-	if m == 0 {
-		return fmt.Sprintf("%d h", h)
-	}
-	return fmt.Sprintf("%d h %d min", h, m)
-}
-
-// clock shows a time of day, with the date in front when it isn't from today.
-// Checks from before a restart can be days old, and outages years.
-func clock(t, now time.Time, layout string) string {
-	switch {
-	case t.Year() != now.Year():
-		layout = "2 Jan 2006 " + layout
-	case t.YearDay() != now.YearDay():
-		layout = "2 Jan " + layout
-	}
-	return t.Format(layout)
 }
 
 // every shows a check interval exactly, since it's a setting, not a
@@ -134,22 +101,6 @@ var reasonWords = map[probe.Reason]string{
 	probe.ReasonOther:              "The check failed with an unexpected error.",
 }
 
-// reasonShort is the one-word reason used in "14:02, for 3 min (timeout)".
-var reasonShort = map[probe.Reason]string{
-	probe.ReasonTimeout:            "timeout",
-	probe.ReasonRefused:            "refused",
-	probe.ReasonReset:              "reset",
-	probe.ReasonDNS:                "DNS",
-	probe.ReasonTLS:                "TLS",
-	probe.ReasonHTTPStatus:         "HTTP error",
-	probe.ReasonRateLimited:        "rate limited",
-	probe.ReasonSlow:               "slow",
-	probe.ReasonUnexpectedRedirect: "redirect",
-	probe.ReasonCertExpiring:       "cert expiring",
-	probe.ReasonCanceled:           "canceled",
-	probe.ReasonOther:              "error",
-}
-
 // reasonText says what went wrong with a check in a sentence.
 func reasonText(c Check) string {
 	switch c.Reason {
@@ -195,9 +146,9 @@ func sinceText(checks []Check, now time.Time) string {
 	case start.IsZero():
 		return ""
 	case all:
-		return "for over " + humanSpan(now.Sub(start))
+		return "for over " + words.Span(now.Sub(start))
 	default:
-		return "since " + clock(start, now, "15:04") + " (" + humanSpan(now.Sub(start)) + ")"
+		return "since " + words.Clock(start, now, "15:04") + " (" + words.Span(now.Sub(start)) + ")"
 	}
 }
 
@@ -209,13 +160,13 @@ func outageText(checks []Check, now time.Time, live bool) string {
 	o, ok := lastOutage(checks)
 	switch {
 	case !ok:
-		return "None in the last " + humanSpan(now.Sub(checks[0].At))
+		return "None in the last " + words.Span(now.Sub(checks[0].At))
 	case o.End.IsZero() && !live:
-		return clock(o.Start, now, "15:04:05") + ", still down at the last check"
+		return words.Clock(o.Start, now, "15:04:05") + ", still down at the last check"
 	case o.End.IsZero():
-		return "Now, since " + clock(o.Start, now, "15:04:05")
+		return "Now, since " + words.Clock(o.Start, now, "15:04:05")
 	default:
-		return fmt.Sprintf("%s, for %s (%s)", clock(o.Start, now, "15:04:05"), humanSpan(o.End.Sub(o.Start)), reasonShort[o.Reason])
+		return fmt.Sprintf("%s, for %s (%s)", words.Clock(o.Start, now, "15:04:05"), words.Span(o.End.Sub(o.Start)), words.Reason(o.Reason))
 	}
 }
 

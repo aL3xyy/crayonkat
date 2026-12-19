@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/aL3xyy/crayonkat/internal/words"
 )
 
 // This file is the full details page of one monitor, at /m/{name}. It covers
@@ -74,7 +76,7 @@ func buildDetail(m MonitorStatus, now time.Time, opts Options, fromHere bool) de
 		p.Min, p.Max = fmtLatency(lo), fmtLatency(hi)
 	}
 	if n := len(m.Checks); n > 0 {
-		p.Span = fmt.Sprintf("last %d checks · %s", n, humanSpan(now.Sub(m.Checks[0].At)))
+		p.Span = fmt.Sprintf("last %d checks · %s", n, words.Span(now.Sub(m.Checks[0].At)))
 	}
 	return p
 }
@@ -113,7 +115,7 @@ func recentChecks(checks []Check, kind string, now time.Time) []recentCheck {
 	for i := len(checks) - 1; i >= 0 && len(out) < recentRows; i-- {
 		c := checks[i]
 		rc := recentCheck{
-			Time:     clock(c.At, now, "15:04:05"),
+			Time:     words.Clock(c.At, now, "15:04:05"),
 			State:    stateOf[c.Status],
 			Word:     wordOf(c.Status, c.Reason),
 			Response: responseText(kind, c),

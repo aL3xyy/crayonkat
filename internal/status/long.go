@@ -7,6 +7,7 @@ import (
 
 	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
+	"github.com/aL3xyy/crayonkat/internal/words"
 )
 
 // This file is the part of the details page that comes from the history file:
@@ -91,7 +92,7 @@ func uptimeOver(span time.Duration, u history.Uptime, first, now time.Time) upti
 		c.Note = "no checks"
 		return c
 	case first.After(now.Add(-span)):
-		c.Note = "since " + clock(first, now, "15:04")
+		c.Note = "since " + words.Clock(first, now, "15:04")
 	default:
 		c.Note = fmt.Sprintf("%d of %d checks failed", u.Down, total)
 	}
@@ -101,15 +102,15 @@ func uptimeOver(span time.Duration, u history.Uptime, first, now time.Time) upti
 }
 
 func outageLine(o history.Outage, now time.Time) outageRow {
-	r := outageRow{Started: clock(o.Start, now, "15:04"), Reason: reasonShort[o.Reason]}
+	r := outageRow{Started: words.Clock(o.Start, now, "15:04"), Reason: words.Reason(o.Reason)}
 	switch {
 	case o.End.IsZero():
 		r.Open = true
-		r.Lasted = humanSpan(now.Sub(o.Start)) + ", not over yet"
+		r.Lasted = words.Span(now.Sub(o.Start)) + ", not over yet"
 	case o.Removed:
-		r.Lasted = humanSpan(o.End.Sub(o.Start)) + ", then the site was removed"
+		r.Lasted = words.Span(o.End.Sub(o.Start)) + ", then the site was removed"
 	default:
-		r.Lasted = humanSpan(o.End.Sub(o.Start))
+		r.Lasted = words.Span(o.End.Sub(o.Start))
 	}
 	return r
 }
