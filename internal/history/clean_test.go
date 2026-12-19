@@ -39,7 +39,7 @@ func TestClean(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			db := openDB(t, filepath.Join(t.TempDir(), "history.db"))
 			r := &row{}
-			if err := db.saveChanges(t.Context(), []rowChange{{r, siteOf(shop)}}); err != nil {
+			if err := db.saveChanges(t.Context(), []change{siteChanged{r, siteOf(shop)}}); err != nil {
 				t.Fatal(err)
 			}
 			var checks []check

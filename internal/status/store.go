@@ -33,20 +33,14 @@ type MonitorStatus struct {
 	Checks   []Check
 }
 
-// staleSlack is how much later than planned a check may finish and still be
-// on time: the 15s a check can take at most.
-const staleSlack = 15 * time.Second
-
 // current returns the latest check, if it's recent enough to say how the site
-// is doing now. It isn't when two runs in a row are missing, like after
-// CrayonKat was off or the laptop slept. A check from the future doesn't
-// count either: a Pi without a battery clock starts with an old time.
+// is doing now.
 func (m MonitorStatus) current(now time.Time) (Check, bool) {
 	if len(m.Checks) == 0 {
 		return Check{}, false
 	}
 	last := m.Checks[len(m.Checks)-1]
-	return last, now.Sub(last.At).Abs() <= 2*m.Interval+staleSlack
+	return last, scheduler.Monitor{Interval: m.Interval}.Recent(last.At, now)
 }
 
 // history is a ring buffer: a fixed array where the newest check overwrites

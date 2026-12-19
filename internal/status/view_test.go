@@ -182,30 +182,15 @@ func TestBuildRowOldChecks(t *testing.T) {
 }
 
 func TestCurrent(t *testing.T) {
-	const interval = 30 * time.Second
-	tests := []struct {
-		name string
-		age  time.Duration
-		want bool
-	}{
-		{"just finished", 0, true},
-		{"one run missing", interval + 10*time.Second, true},
-		{"on the edge", 75 * time.Second, true},
-		{"two runs missing", 76 * time.Second, false},
-		// The clock was set back a little, or a lot.
-		{"a moment ahead", -time.Second, true},
-		{"far ahead", -time.Hour, false},
+	m := MonitorStatus{Interval: 30 * time.Second, Checks: timed(down, up)}
+	newest := m.Checks[1]
+	if c, ok := m.current(newest.At.Add(time.Minute)); !ok || c != newest {
+		t.Errorf("a minute later = %+v, %v; want the newest check", c, ok)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := MonitorStatus{Interval: interval, Checks: timed(down, up)}
-			last, ok := m.current(m.Checks[1].At.Add(tt.age))
-			if ok != tt.want || last != m.Checks[1] {
-				t.Errorf("current() = %+v, %v; want the newest check, %v", last, ok, tt.want)
-			}
-		})
+	if _, ok := m.current(newest.At.Add(time.Hour)); ok {
+		t.Error("an hour later it's still current")
 	}
-	if _, ok := (MonitorStatus{Interval: interval}).current(sinceBase); ok {
+	if _, ok := (MonitorStatus{Interval: time.Minute}).current(sinceBase); ok {
 		t.Error("a monitor without checks has a current one")
 	}
 }

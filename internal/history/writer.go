@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/aL3xyy/crayonkat/internal/outage"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
 )
@@ -61,7 +62,7 @@ func newCheck(r *row, res probe.Result, at time.Time) check {
 type Writer struct {
 	mu      sync.Mutex
 	rows    map[site]*row // The monitors in the list.
-	changes []rowChange   // List changes that aren't in the file yet.
+	changes []change      // Not in the file yet.
 
 	queue  chan check
 	full   atomic.Int64 // Checks dropped because the queue was full.
@@ -72,7 +73,8 @@ type Writer struct {
 
 // disk is where a Writer saves to. Tests swap it for a slow or broken one.
 type disk interface {
-	saveChanges(context.Context, []rowChange) error
+	states(context.Context) (map[int64]outage.State, error)
+	saveChanges(context.Context, []change) error
 	saveChecks(context.Context, []check) error
 	clean(ctx context.Context, now time.Time, listed map[int64]bool, after int64) (next int64, err error)
 }
@@ -91,14 +93,43 @@ func startWriter(ctx context.Context, d disk, monitors []scheduler.Monitor) (*Wr
 	if err := w.flushChanges(ctx); err != nil {
 		return nil, fmt.Errorf("start history: %w", err)
 	}
+	if err := w.resume(ctx, monitors, time.Now()); err != nil {
+		return nil, fmt.Errorf("start history: %w", err)
+	}
 	ctx, w.cancel = context.WithCancel(context.WithoutCancel(ctx))
 	go w.run(ctx)
 	return w, nil
 }
 
+// resume picks up where the last run stopped. An open outage goes on, and a
+// failure right before the restart still counts towards a new one. Open
+// outages of sites that aren't in the list anymore end here, or adding such a
+// site back weeks later would continue one weeks-long outage.
+func (w *Writer) resume(ctx context.Context, monitors []scheduler.Monitor, now time.Time) error {
+	states, err := w.disk.states(ctx)
+	if err != nil {
+		return err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, m := range monitors {
+		r := w.rows[siteOf(m)]
+		if s := states[r.id]; s.Down || m.Recent(s.Since, now) {
+			r.outage = s
+		}
+		delete(states, r.id)
+	}
+	for id, s := range states {
+		if s.Down {
+			w.changes = append(w.changes, outageEnded{&row{id: id}, now, endRemoved})
+		}
+	}
+	return nil
+}
+
 // SetMonitors switches to a new list. renamed says which monitor, if any, is
 // an old one under a new name; it keeps its history. A removed monitor's
-// history stays in the file. Call it before the scheduler gets the list, or
+// history stays in the file, but its open outage ends. Call it before the scheduler gets the list, or
 // the first results of a new monitor are left out.
 //
 // It only notes the change and never waits for the disk. The change is saved
@@ -118,13 +149,16 @@ func (w *Writer) SetMonitors(monitors []scheduler.Monitor, renamed scheduler.Ren
 			r = &row{}
 		}
 		if !ok || old != s {
-			w.changes = append(w.changes, rowChange{r, s})
+			w.changes = append(w.changes, siteChanged{r, s})
 		}
 		rows[s] = r
 		delete(w.rows, old)
 	}
 	for _, r := range w.rows {
 		r.removed.Store(true)
+		if r.outage.Down {
+			w.changes = append(w.changes, outageEnded{r, time.Now(), endRemoved})
+		}
 	}
 	w.rows = rows
 }
@@ -134,10 +168,8 @@ func (w *Writer) SetMonitors(monitors []scheduler.Monitor, renamed scheduler.Ren
 // check of a monitor that isn't in the list: it was removed or renamed while
 // the check ran. It must not be called after Stop.
 func (w *Writer) Record(m scheduler.Monitor, res probe.Result, at time.Time) {
-	w.mu.Lock()
-	r, ok := w.rows[siteOf(m)]
-	w.mu.Unlock()
-	if !ok {
+	r := w.track(m, res, at)
+	if r == nil {
 		return
 	}
 	select {
@@ -145,6 +177,27 @@ func (w *Writer) Record(m scheduler.Monitor, res probe.Result, at time.Time) {
 	default:
 		w.full.Add(1)
 	}
+}
+
+// track finds the monitor's row, nil if it isn't in the list, and notes when an
+// outage starts or ends. That's kept in memory until it's saved, so it works
+// with a full queue or a full disk too.
+func (w *Writer) track(m scheduler.Monitor, res probe.Result, at time.Time) *row {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	r, ok := w.rows[siteOf(m)]
+	if !ok {
+		return nil
+	}
+	var ev outage.Event
+	r.outage, ev = r.outage.Next(res.Status, res.Reason, at)
+	switch ev {
+	case outage.Started:
+		w.changes = append(w.changes, outageStarted{r, r.outage})
+	case outage.Ended:
+		w.changes = append(w.changes, outageEnded{r, at, endRecovered})
+	}
+	return r
 }
 
 // Stop saves what's still waiting. When ctx ends first, the save is broken
@@ -207,8 +260,8 @@ func (w *Writer) run(ctx context.Context) {
 	}
 }
 
-// flush saves the list changes and then the checks, which need the rows those
-// changes make.
+// flush saves the changes and then the checks, which need the rows that new
+// monitors get.
 func (w *Writer) flush(ctx context.Context, checks []check) error {
 	if err := w.flushChanges(ctx); err != nil {
 		return err
@@ -219,8 +272,8 @@ func (w *Writer) flush(ctx context.Context, checks []check) error {
 	return w.disk.saveChecks(ctx, checks)
 }
 
-// flushChanges saves the list changes. Unlike checks, they're kept when that
-// fails: without a rename, the site's whole history would be lost.
+// flushChanges saves the list changes and outages. Unlike checks, they're kept
+// when that fails.
 func (w *Writer) flushChanges(ctx context.Context) error {
 	w.mu.Lock()
 	changes := w.changes
@@ -229,7 +282,7 @@ func (w *Writer) flushChanges(ctx context.Context) error {
 		return nil
 	}
 	if err := w.disk.saveChanges(ctx, changes); err != nil {
-		return fmt.Errorf("save list changes: %w", err)
+		return fmt.Errorf("save changes: %w", err)
 	}
 	// More can have come in during the save.
 	w.mu.Lock()

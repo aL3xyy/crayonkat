@@ -28,6 +28,14 @@ type Monitor struct {
 	Interval time.Duration
 }
 
+// Recent reports whether a check that finished at that time still says how the
+// monitor is doing now. It doesn't when two runs in a row are missing, like
+// after CrayonKat was off or the laptop slept. A check from the future doesn't
+// either: a Pi without a battery clock starts with an old time.
+func (m Monitor) Recent(finished, now time.Time) bool {
+	return now.Sub(finished).Abs() <= 2*m.Interval+maxTimeout
+}
+
 // Rename says that a monitor got a new name but still checks the same target.
 // The zero value means there was none.
 type Rename struct{ From, To string }

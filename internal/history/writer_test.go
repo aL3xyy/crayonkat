@@ -14,6 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/aL3xyy/crayonkat/internal/outage"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
 )
@@ -32,7 +33,9 @@ type fakeDisk struct {
 	save  func(ctx context.Context) error // nil means every save works
 }
 
-func (f *fakeDisk) saveChanges(context.Context, []rowChange) error { return nil }
+func (f *fakeDisk) states(context.Context) (map[int64]outage.State, error) { return nil, nil }
+
+func (f *fakeDisk) saveChanges(context.Context, []change) error { return nil }
 
 func (f *fakeDisk) clean(context.Context, time.Time, map[int64]bool, int64) (int64, error) {
 	return 0, nil
@@ -263,7 +266,7 @@ func TestWriterSavesToTheFile(t *testing.T) {
 func TestSaveIsAllOrNothing(t *testing.T) {
 	db := openDB(t, filepath.Join(t.TempDir(), "history.db"))
 	r := &row{}
-	if err := db.saveChanges(t.Context(), []rowChange{{r, siteOf(shop)}}); err != nil {
+	if err := db.saveChanges(t.Context(), []change{siteChanged{r, siteOf(shop)}}); err != nil {
 		t.Fatal(err)
 	}
 	// An id that isn't in the file, so the second insert fails.

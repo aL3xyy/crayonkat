@@ -124,7 +124,7 @@ func TestListChanges(t *testing.T) {
 func TestRenameOutages(t *testing.T) {
 	db := openDB(t, filepath.Join(t.TempDir(), "history.db"))
 	a, b := &row{}, &row{}
-	if err := db.saveChanges(t.Context(), []rowChange{{a, siteOf(shop)}, {b, siteOf(named(shop, "twin"))}}); err != nil {
+	if err := db.saveChanges(t.Context(), []change{siteChanged{a, siteOf(shop)}, siteChanged{b, siteOf(named(shop, "twin"))}}); err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range []*row{a, b} {
@@ -132,7 +132,7 @@ func TestRenameOutages(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := db.saveChanges(t.Context(), []rowChange{{b, siteOf(shop)}}); err != nil {
+	if err := db.saveChanges(t.Context(), []change{siteChanged{b, siteOf(shop)}}); err != nil {
 		t.Fatal(err)
 	}
 	wantRows(t, db, `SELECT m.name, i.started_at FROM incidents i JOIN monitors m ON m.id = i.monitor_id`, "shop 2")
@@ -145,7 +145,7 @@ func TestChangesAreAllOrNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &row{}
-	if err := db.saveChanges(t.Context(), []rowChange{{r, siteOf(shop)}, {&row{}, siteOf(blog)}}); err == nil {
+	if err := db.saveChanges(t.Context(), []change{siteChanged{r, siteOf(shop)}, siteChanged{&row{}, siteOf(blog)}}); err == nil {
 		t.Fatal("saveChanges worked, want an error")
 	}
 	if r.id != 0 {
@@ -160,7 +160,7 @@ type flakyDisk struct {
 	broken bool
 }
 
-func (f *flakyDisk) saveChanges(ctx context.Context, changes []rowChange) error {
+func (f *flakyDisk) saveChanges(ctx context.Context, changes []change) error {
 	if f.broken {
 		return errors.New("disk full")
 	}
@@ -180,7 +180,7 @@ func TestRenameIsTriedAgain(t *testing.T) {
 		time.Sleep(saveEvery + time.Second)
 		synctest.Wait()
 		// Logged even though no check was lost.
-		if !strings.Contains(logs.String(), "save list changes: disk full") {
+		if !strings.Contains(logs.String(), "save changes: disk full") {
 			t.Errorf("log = %q, want the failed rename", logs)
 		}
 		disk.broken = false
@@ -196,8 +196,8 @@ func TestRenameIsTriedAgain(t *testing.T) {
 func TestRenameTwiceIsHarmless(t *testing.T) {
 	db := openDB(t, filepath.Join(t.TempDir(), "history.db"))
 	r := &row{}
-	rename := []rowChange{{r, siteOf(named(shop, "store"))}}
-	if err := db.saveChanges(t.Context(), []rowChange{{r, siteOf(shop)}}); err != nil {
+	rename := []change{siteChanged{r, siteOf(named(shop, "store"))}}
+	if err := db.saveChanges(t.Context(), []change{siteChanged{r, siteOf(shop)}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.saveChecks(t.Context(), []check{newCheck(r, up, time.Now())}); err != nil {
@@ -218,9 +218,9 @@ type busyDisk struct {
 	names  []string
 }
 
-func (b *busyDisk) saveChanges(_ context.Context, changes []rowChange) error {
+func (b *busyDisk) saveChanges(_ context.Context, changes []change) error {
 	for _, c := range changes {
-		b.names = append(b.names, c.site.name)
+		b.names = append(b.names, c.(siteChanged).site.name)
 	}
 	if b.during != nil {
 		b.during()
