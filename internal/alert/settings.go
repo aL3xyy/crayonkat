@@ -8,8 +8,11 @@ import (
 	"io/fs"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/files"
+	"github.com/aL3xyy/crayonkat/internal/history"
+	"github.com/aL3xyy/crayonkat/internal/probe"
 )
 
 // The channels alerts can go to.
@@ -18,12 +21,40 @@ const (
 	OnTelegram = "telegram"
 )
 
-// Settings say where alerts go. Details of the channel that isn't used are
-// kept, so switching back doesn't mean typing them again.
+// Settings say where alerts go and what they say. Details of a channel that
+// isn't in use are kept until Forget.
 type Settings struct {
-	Channel  string           `json:"channel"` // OnDiscord, OnTelegram, or empty for off.
+	Channel  string           `json:"channel"` // The one in use, or empty for none.
+	Paused   bool             `json:"paused,omitzero"`
 	Discord  DiscordSettings  `json:"discord,omitzero"`
 	Telegram TelegramSettings `json:"telegram,omitzero"`
+	Messages Messages         `json:"messages,omitzero"`
+}
+
+// Saved says if there are details for a channel.
+func (s Settings) Saved(channel string) bool {
+	switch channel {
+	case OnDiscord:
+		return s.Discord != DiscordSettings{}
+	case OnTelegram:
+		return s.Telegram != TelegramSettings{}
+	}
+	return false
+}
+
+// Forget deletes the details of a channel. If it was in use, alerts are off
+// until another one is picked: they shouldn't start to show up somewhere else
+// on their own.
+func (s *Settings) Forget(channel string) {
+	switch channel {
+	case OnDiscord:
+		s.Discord = DiscordSettings{}
+	case OnTelegram:
+		s.Telegram = TelegramSettings{}
+	}
+	if s.Channel != "" && !s.Saved(s.Channel) {
+		s.Channel, s.Paused = "", false
+	}
 }
 
 // DiscordSettings are what NewDiscord takes.
@@ -43,7 +74,7 @@ type Channel interface {
 	Check(ctx context.Context) error
 }
 
-// channel returns where alerts go, or nil when they're off.
+// channel returns the one in use, even while paused, or nil for none.
 func (s Settings) channel() (Channel, error) {
 	// Not returned directly: a nil *Discord in a Channel isn't a nil Channel.
 	switch s.Channel {
@@ -93,8 +124,7 @@ func fromEnv() (Settings, error) {
 	return s, nil
 }
 
-// Control turns alerts on and off while the program runs, and remembers the
-// settings.
+// Control changes the settings while the program runs, and remembers them.
 type Control struct {
 	alerter *Alerter
 	path    string
@@ -120,11 +150,11 @@ func NewControl(alerter *Alerter, path string) (*Control, error) {
 			return nil, err
 		}
 	}
-	ch, err := c.settings.channel()
+	send, err := c.settings.send()
 	if err != nil {
 		return nil, err
 	}
-	c.use(ch)
+	alerter.Use(send)
 	return c, nil
 }
 
@@ -143,12 +173,22 @@ func loadSettings(path string) (Settings, error) {
 	return s, nil
 }
 
-func (c *Control) use(ch Channel) {
-	if ch == nil {
-		c.alerter.Use(nil)
-		return
+// send checks the settings and returns how alerts go out with them, or nil
+// when none should.
+func (s Settings) send() (SendFunc, error) {
+	ch, err := s.channel()
+	if err != nil {
+		return nil, err
 	}
-	c.alerter.Use(ch.Send)
+	if err := s.Messages.check(); err != nil {
+		return nil, err
+	}
+	if ch == nil || s.Paused {
+		return nil, nil
+	}
+	return func(ctx context.Context, due []history.OutageEvent) error {
+		return ch.Send(ctx, s.Messages.about(due, time.Now()))
+	}, nil
 }
 
 // Settings returns the current settings.
@@ -161,27 +201,32 @@ func (c *Control) Settings() Settings {
 // Failing returns why the last alert couldn't be sent, or nil.
 func (c *Control) Failing() error { return c.alerter.Failing() }
 
-// Save checks, stores and uses new settings. If it fails, nothing changes.
-func (c *Control) Save(s Settings) error {
+// Update changes the settings, stores them and uses them right away. If the
+// result can't be used or stored, nothing changes. change gets the newest
+// settings and nothing else can change them meanwhile, so it should only touch
+// what it's about.
+func (c *Control) Update(change func(*Settings)) error {
 	if c.FromEnv {
 		return errors.New("the alert settings are environment variables, change them there")
 	}
-	ch, err := s.channel()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s := c.settings
+	change(&s)
+	send, err := s.send()
 	if err != nil {
 		return err
 	}
 	b, err := json.MarshalIndent(s, "", "  ")
+	if err == nil {
+		// The file has secrets in it. Replace makes a new one private.
+		err = files.Replace(c.path, append(b, '\n'))
+	}
 	if err != nil {
 		return fmt.Errorf("save alert settings: %w", err)
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	// The file has secrets in it. Replace makes a new one private.
-	if err := files.Replace(c.path, append(b, '\n')); err != nil {
-		return fmt.Errorf("save alert settings: %w", err)
-	}
 	c.settings = s
-	c.use(ch)
+	c.alerter.Use(send)
 	return nil
 }
 
@@ -195,14 +240,27 @@ func (c *Control) Check(ctx context.Context) error {
 	return ch.Check(ctx)
 }
 
-// Test sends a message with settings that don't have to be saved yet.
-func Test(ctx context.Context, s Settings) error {
+// Test sends an example of the alerts, with changes that don't have to be
+// saved yet. It works while alerts are paused too.
+func (c *Control) Test(ctx context.Context, change func(*Settings)) error {
+	s := c.Settings()
+	if !c.FromEnv {
+		change(&s)
+	}
 	ch, err := s.channel()
 	if err != nil {
 		return err
 	}
-	if ch == nil {
-		return errors.New("alerts are off")
+	if err := s.Messages.check(); err != nil {
+		return err
 	}
-	return ch.Send(ctx, "👋 Test from CrayonKat. Alerts about your sites will show up here.")
+	if ch == nil {
+		return errors.New("there's nowhere to send it yet, set up a channel first")
+	}
+	now := time.Now()
+	site := history.OutageEvent{Name: "Example site", Start: now.Add(-12 * time.Minute), Reason: probe.ReasonTimeout}
+	back := site
+	back.End, back.DownSent = now, true
+	return ch.Send(ctx, "👋 Test from CrayonKat, nothing is wrong. Alerts look like this:\n\n"+
+		s.Messages.about([]history.OutageEvent{site, back}, now))
 }

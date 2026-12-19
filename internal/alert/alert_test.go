@@ -29,7 +29,7 @@ type phone struct {
 	sent  []string
 }
 
-func (p *phone) send(ctx context.Context, text string) error {
+func (p *phone) send(_ context.Context, due []history.OutageEvent) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	at := time.Since(p.start).Round(time.Second).String()
@@ -39,7 +39,7 @@ func (p *phone) send(ctx context.Context, text string) error {
 			return err
 		}
 	}
-	text, _, _ = strings.Cut(text, "\n")
+	text, _, _ := strings.Cut(Messages{}.about(due, time.Now()), "\n")
 	p.got = append(p.got, at+" "+text)
 	return nil
 }
@@ -268,7 +268,7 @@ func TestStopSendsRightAway(t *testing.T) {
 func TestStopDoesntHang(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(new(bytes.Buffer), nil)))
 	synctest.Test(t, func(t *testing.T) {
-		stuck := func(ctx context.Context, _ string) error { <-ctx.Done(); return ctx.Err() }
+		stuck := func(ctx context.Context, _ []history.OutageEvent) error { <-ctx.Done(); return ctx.Err() }
 		a := Start(t.Context(), func(history.OutageID, history.AlertKind) { t.Error("noted as sent") })
 		a.Use(stuck)
 		a.Notify(history.OutageEvent{Name: "shop", Start: time.Now()})
@@ -328,7 +328,7 @@ func TestTurnedOffBeforeTheEnd(t *testing.T) {
 func TestNewSettingsGoFirst(t *testing.T) {
 	p, broken := &phone{}, errors.New("deleted")
 	try(t, p, func(s *sites, a *Alerter) {
-		a.Use(func(context.Context, string) error { return broken })
+		a.Use(func(context.Context, []history.OutageEvent) error { return broken })
 		s.record("shop", dn, dn)
 		time.Sleep(time.Hour)
 		if !errors.Is(a.Failing(), broken) {

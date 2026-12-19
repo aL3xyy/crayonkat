@@ -42,13 +42,22 @@ func (d *Discord) Check(ctx context.Context) error {
 	return d.call(ctx, http.MethodGet, nil)
 }
 
-// markdown would turn a name like *shop* into slanted text.
-var markdown = strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "~", `\~`, "`", "\\`", "|", `\|`)
+// Discord would turn *shop* into slanted text, [shop](link) into a link, and a
+// line that starts with # into a heading.
+var (
+	markdown  = strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "~", `\~`, "`", "\\`", "|", `\|`, "[", `\[`, "<", `\<`)
+	lineStart = regexp.MustCompile(`(?m)^([ \t]*)([#>-])`)
+)
+
+// escape makes text show up the way it's written.
+func escape(text string) string {
+	return lineStart.ReplaceAllString(markdown.Replace(text), `$1\$2`)
+}
 
 // Send sends a text message.
 func (d *Discord) Send(ctx context.Context, text string) error {
 	return d.call(ctx, http.MethodPost, map[string]any{
-		"content": fit(markdown.Replace(text), maxDiscord),
+		"content": fit(escape(text), maxDiscord),
 		// Or a site named @everyone would ring every phone on the server.
 		"allowed_mentions": map[string]any{"parse": []string{}},
 		"flags":            1 << 2, // No preview of sites named like their address.

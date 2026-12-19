@@ -25,43 +25,86 @@ var channelNames = map[string]string{alert.OnDiscord: "Discord", alert.OnTelegra
 
 type alertsPage struct {
 	Nav     nav
-	On      string // name of the channel in use, or empty
 	FromEnv bool
 	Failing string // why the last alert couldn't be sent
 
-	// The form. What's saved is never sent to the browser, only whether
-	// there is something.
-	Channel              string
-	Webhook, Token, Chat string
-	HasWebhook, HasToken bool
+	On                string // name of the channel in use, or empty
+	Paused            bool
+	Discord, Telegram channelRow
 
+	// Form is what the fields show: what's saved without the secrets, or what
+	// was just typed.
+	Form        alert.Settings
+	Standard    alert.Messages
+	Suggestions []alert.Messages
+
+	InTexts bool // answer is about the texts, not about the channel
 	answer
+}
+
+// channelRow is one channel in the list.
+type channelRow struct {
+	ID, Name string
+	Open     bool // its fields are showing
+	Saved    bool
+	InUse    bool
+	Paused   bool
+}
+
+// State is what the row says next to the name.
+func (c channelRow) State() string {
+	switch {
+	case c.InUse && c.Paused:
+		return "Paused"
+	case c.InUse:
+		return "In use"
+	case c.Saved:
+		return "Saved, not in use"
+	}
+	return "Not set up"
+}
+
+var standardTexts = alert.Messages{Down: alert.StandardDown, Up: alert.StandardUp}
+
+var suggestedTexts = []alert.Messages{
+	standardTexts,
+	{Down: "{name} down: {reason}", Up: "{name} up after {duration}"},
+	{Down: "Heads up, {name} stopped answering at {since} ({reason})", Up: "Good news, {name} is back! It was gone for {duration}"},
 }
 
 // answer is how saving or testing went. Field says which field Message is
 // about, if it's about one.
 type answer struct {
 	OK      bool   `json:"ok"`
-	Field   string `json:"field,omitempty"` // "webhook", "token" or "chat"
+	Field   string `json:"field,omitempty"` // see alert.InvalidError
 	Message string `json:"message"`
 }
 
-func (a *admin) alertsPage(w http.ResponseWriter, _ *http.Request) {
-	a.renderAlerts(w, a.alerts.Settings(), alert.Settings{}, answer{}, http.StatusOK)
+func (a *admin) alertsPage(w http.ResponseWriter, r *http.Request) {
+	a.renderAlerts(w, r, answer{}, http.StatusOK)
 }
 
-// renderAlerts shows form, with the secrets in typed filled in: those aren't
-// saved yet, so they'd have to be typed again.
-func (a *admin) renderAlerts(w http.ResponseWriter, form, typed alert.Settings, ans answer, code int) {
+// renderAlerts shows the page with what was typed still in the fields, also
+// the secrets: they aren't saved yet, so they'd have to be typed again.
+func (a *admin) renderAlerts(w http.ResponseWriter, r *http.Request, ans answer, code int) {
 	saved := a.alerts.Settings()
-	p := alertsPage{
-		Nav: nav{Active: "alerts", Admin: true}, On: channelNames[saved.Channel], FromEnv: a.alerts.FromEnv,
-		Channel: form.Channel, Webhook: typed.Discord.Webhook, Token: typed.Telegram.Token, Chat: form.Telegram.Chat,
-		HasWebhook: saved.Discord.Webhook != "", HasToken: saved.Telegram.Token != "",
-		answer: ans,
+	form := saved
+	form.Discord.Webhook, form.Telegram.Token = "", "" // Never sent to the browser.
+	typedAlerts(r)(&form)
+	row := func(id string) channelRow {
+		return channelRow{
+			ID: id, Name: channelNames[id],
+			// The first visit starts with the easiest one.
+			Open:  cmp.Or(form.Channel, alert.OnDiscord) == id,
+			Saved: saved.Saved(id), InUse: saved.Channel == id, Paused: saved.Paused,
+		}
 	}
-	if saved == (alert.Settings{}) && form.Channel == "" && code == http.StatusOK {
-		p.Channel = alert.OnDiscord // The first visit starts with the easiest one.
+	p := alertsPage{
+		Nav: nav{Active: "alerts", Admin: true}, FromEnv: a.alerts.FromEnv,
+		On: channelNames[saved.Channel], Paused: saved.Paused,
+		Discord: row(alert.OnDiscord), Telegram: row(alert.OnTelegram),
+		Form: form, Standard: standardTexts, Suggestions: suggestedTexts,
+		InTexts: r.PostForm.Has("down"), answer: ans,
 	}
 	if err := a.alerts.Failing(); err != nil {
 		p.Failing = err.Error()
@@ -69,65 +112,84 @@ func (a *admin) renderAlerts(w http.ResponseWriter, form, typed alert.Settings, 
 	render(w, "alerts", p, code)
 }
 
-// alertsForm returns what was typed, and the settings that makes: an empty
-// secret means the saved one, because the page never shows it.
-func (a *admin) alertsForm(r *http.Request) (typed, full alert.Settings) {
-	field := func(name string) string { return strings.TrimSpace(r.FormValue(name)) }
-	typed = alert.Settings{
-		Channel:  field("channel"),
-		Discord:  alert.DiscordSettings{Webhook: field("webhook")},
-		Telegram: alert.TelegramSettings{Token: field("token"), Chat: field("chat")},
+// typedAlerts returns the change that the posted form asks for. The page has
+// one form for the channel and one for the texts, and each only touches its
+// own settings. An empty secret means the saved one, because the page never
+// shows it.
+func typedAlerts(r *http.Request) func(*alert.Settings) {
+	// Not from the address, or a link could fill in someone else's webhook.
+	field := func(name string) string { return strings.TrimSpace(r.PostFormValue(name)) }
+	channel, texts := field("channel"), r.PostForm.Has("down")
+	return func(s *alert.Settings) {
+		if texts {
+			s.Messages = alert.Messages{Down: field("down"), Up: field("up")}
+		}
+		if channel == "" {
+			return
+		}
+		s.Channel = channel
+		// The other channel's fields are hidden, so they're left alone.
+		switch channel {
+		case alert.OnDiscord:
+			s.Discord.Webhook = cmp.Or(field("webhook"), s.Discord.Webhook)
+		case alert.OnTelegram:
+			s.Telegram.Token = cmp.Or(field("token"), s.Telegram.Token)
+			s.Telegram.Chat = field("chat")
+		}
 	}
-	full = a.alerts.Settings()
-	if full.Channel = typed.Channel; a.alerts.FromEnv {
-		return typed, a.alerts.Settings() // Only testing is possible.
-	}
-	// The other channel's fields are hidden, so they're left alone.
-	switch typed.Channel {
-	case alert.OnDiscord:
-		full.Discord.Webhook = cmp.Or(typed.Discord.Webhook, full.Discord.Webhook)
-	case alert.OnTelegram:
-		full.Telegram.Token = cmp.Or(typed.Telegram.Token, full.Telegram.Token)
-		full.Telegram.Chat = typed.Telegram.Chat
-	}
-	return typed, full
 }
 
 func (a *admin) saveAlerts(w http.ResponseWriter, r *http.Request) {
-	typed, full := a.alertsForm(r)
-	if err := a.alerts.Save(full); err != nil {
-		a.alertsFailed(w, r, typed, full, err)
+	a.updateAlerts(w, r, typedAlerts(r))
+}
+
+func (a *admin) pauseAlerts(w http.ResponseWriter, r *http.Request) {
+	paused := r.PostFormValue("paused") == "true"
+	a.updateAlerts(w, r, func(s *alert.Settings) { s.Paused = paused && s.Channel != "" })
+}
+
+func (a *admin) removeAlerts(w http.ResponseWriter, r *http.Request) {
+	a.updateAlerts(w, r, func(s *alert.Settings) { s.Forget(r.PostFormValue("channel")) })
+}
+
+func (a *admin) updateAlerts(w http.ResponseWriter, r *http.Request, change func(*alert.Settings)) {
+	if err := a.alerts.Update(change); err != nil {
+		a.alertsFailed(w, r, err)
 		return
 	}
 	if !wantsJSON(r) {
 		http.Redirect(w, r, "/admin/alerts", http.StatusSeeOther)
 		return
 	}
-	msg := "Saved. Alerts are off."
-	if full.Channel != "" {
-		msg = "Saved. Alerts go to " + channelNames[full.Channel] + " from now on."
+	s := a.alerts.Settings()
+	msg := "Saved. Alerts go to " + channelNames[s.Channel] + "."
+	switch {
+	case s.Channel == "":
+		msg = "Saved. Alerts are off until you set up a channel."
+	case s.Paused:
+		msg = "Saved. Alerts are still paused."
 	}
 	writeJSON(w, answer{OK: true, Message: msg}, http.StatusOK)
 }
 
 func (a *admin) testAlerts(w http.ResponseWriter, r *http.Request) {
-	typed, full := a.alertsForm(r)
 	ctx, cancel := context.WithTimeout(r.Context(), alertTimeout)
 	defer cancel()
-	if err := alert.Test(ctx, full); err != nil {
-		a.alertsFailed(w, r, typed, full, err)
+	if err := a.alerts.Test(ctx, typedAlerts(r)); err != nil {
+		a.alertsFailed(w, r, err)
 		return
 	}
-	ans := answer{OK: true, Message: "Sent. Look for it on " + channelNames[full.Channel] + "."}
+	channel := cmp.Or(r.PostFormValue("channel"), a.alerts.Settings().Channel)
+	ans := answer{OK: true, Message: "Sent. Look for it on " + channelNames[channel] + "."}
 	if wantsJSON(r) {
 		writeJSON(w, ans, http.StatusOK)
 		return
 	}
-	a.renderAlerts(w, full, typed, ans, http.StatusOK)
+	a.renderAlerts(w, r, ans, http.StatusOK)
 }
 
-// alertsFailed shows why saving or testing didn't work.
-func (a *admin) alertsFailed(w http.ResponseWriter, r *http.Request, typed, full alert.Settings, err error) {
+// alertsFailed shows why a change or a test didn't work.
+func (a *admin) alertsFailed(w http.ResponseWriter, r *http.Request, err error) {
 	ans := answer{Message: sentence(err)}
 	var ie *alert.InvalidError
 	if errors.As(err, &ie) {
@@ -137,7 +199,7 @@ func (a *admin) alertsFailed(w http.ResponseWriter, r *http.Request, typed, full
 		writeJSON(w, ans, http.StatusUnprocessableEntity)
 		return
 	}
-	a.renderAlerts(w, full, typed, ans, http.StatusUnprocessableEntity)
+	a.renderAlerts(w, r, ans, http.StatusUnprocessableEntity)
 }
 
 // findChat looks up the Telegram chat that last wrote to the bot, so nobody

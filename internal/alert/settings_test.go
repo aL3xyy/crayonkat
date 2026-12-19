@@ -2,11 +2,15 @@ package alert
 
 import (
 	"errors"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/history"
 )
@@ -24,15 +28,15 @@ func noEnv(t *testing.T) {
 	}
 }
 
-func TestControlSave(t *testing.T) {
+func TestControlUpdate(t *testing.T) {
 	noEnv(t)
 	path := filepath.Join(t.TempDir(), "alerts.json")
 	c, err := control(t, path)
 	if err != nil || c.Settings().Channel != "" {
 		t.Fatalf("without a file = %+v, %v, want alerts off", c, err)
 	}
-	s := Settings{Channel: OnDiscord, Discord: DiscordSettings{hook}, Telegram: TelegramSettings{token, "42"}}
-	if err := c.Save(s); err != nil {
+	s := Settings{Channel: OnDiscord, Discord: DiscordSettings{hook}, Telegram: TelegramSettings{token, "42"}, Messages: Messages{Down: "{name}!"}}
+	if err := c.Update(func(got *Settings) { *got = s }); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Stat(path); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
@@ -40,14 +44,17 @@ func TestControlSave(t *testing.T) {
 	}
 
 	// A bad one changes nothing, not even the file.
-	bad := s
-	bad.Discord.Webhook = "nope"
-	var ie *InvalidError
-	if err := c.Save(bad); !errors.As(err, &ie) || ie.Field != "webhook" {
-		t.Errorf("Save = %v, want an InvalidError about the webhook", err)
-	}
-	if c.Settings() != s {
-		t.Errorf("settings = %+v, want the old ones", c.Settings())
+	for field, change := range map[string]func(*Settings){
+		"webhook": func(s *Settings) { s.Discord.Webhook = "nope" },
+		"down":    func(s *Settings) { s.Messages.Down = "no name" },
+	} {
+		var ie *InvalidError
+		if err := c.Update(change); !errors.As(err, &ie) || ie.Field != field {
+			t.Errorf("Update = %v, want an InvalidError about the %s", err, field)
+		}
+		if c.Settings() != s {
+			t.Errorf("settings = %+v, want the old ones", c.Settings())
+		}
 	}
 
 	// After a restart they're still there.
@@ -71,6 +78,8 @@ func TestControlStart(t *testing.T) {
 		{"half of telegram", "", map[string]string{envToken: token}, "", "chat id"},
 		{"both", "", map[string]string{envWebhook: hook, envToken: token, envChat: "42"}, "", "either"},
 		{"broken file", `{"channel":`, nil, "", "alerts.json"},
+		{"paused", `{"paused":true,` + saved[1:], nil, OnDiscord, ""},
+		{"broken text", `{"messages":{"down":"oops"}}`, nil, "", "{name}"},
 		{"unknown channel", `{"channel":"pigeon"}`, nil, "", "pigeon"},
 	}
 	for _, tt := range tests {
@@ -101,9 +110,105 @@ func TestControlStart(t *testing.T) {
 			if c.FromEnv != (tt.env != nil) {
 				t.Errorf("FromEnv = %v", c.FromEnv)
 			}
-			if c.FromEnv && c.Save(Settings{}) == nil {
-				t.Error("Save worked, but the environment would win again after a restart")
+			if c.FromEnv && c.Update(func(*Settings) {}) == nil {
+				t.Error("Update worked, but the environment would win again after a restart")
 			}
 		})
+	}
+}
+
+func TestForget(t *testing.T) {
+	full := Settings{
+		Channel: OnDiscord, Paused: true, Messages: Messages{Down: "{name}!"},
+		Discord: DiscordSettings{hook}, Telegram: TelegramSettings{token, "42"},
+	}
+	tests := []struct {
+		name, channel string
+		want          Settings
+	}{
+		// Not paused anymore, or the next channel would start out silent.
+		{"the one in use", OnDiscord, Settings{Telegram: full.Telegram, Messages: full.Messages}},
+		{"the other one", OnTelegram, Settings{Channel: OnDiscord, Paused: true, Discord: full.Discord, Messages: full.Messages}},
+		{"unknown", "pigeon", full},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := full
+			s.Forget(tt.channel)
+			if s != tt.want {
+				t.Errorf("settings = %+v, want %+v", s, tt.want)
+			}
+			if s.Saved(tt.channel) {
+				t.Error("still saved")
+			}
+		})
+	}
+}
+
+// Two changes at the same moment both count, or a save could bring back a
+// secret that was just removed.
+func TestUpdatesDontOverwriteEachOther(t *testing.T) {
+	noEnv(t)
+	c, err := control(t, filepath.Join(t.TempDir(), "alerts.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Update(func(s *Settings) { s.Discord.Webhook = hook }); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for _, change := range []func(*Settings){
+		func(s *Settings) { s.Forget(OnDiscord) },
+		func(s *Settings) { s.Messages.Down = "{name}!" },
+		func(s *Settings) { s.Messages.Up = "{name}?" },
+	} {
+		wg.Go(func() {
+			if err := c.Update(change); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if want := (Settings{Messages: Messages{"{name}!", "{name}?"}}); c.Settings() != want {
+		t.Errorf("settings = %+v, want %+v", c.Settings(), want)
+	}
+}
+
+// Paused holds through a restart and a save, and the own text is used after.
+func TestPause(t *testing.T) {
+	noEnv(t)
+	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	_, body := fakeDiscord(t, 204, "")
+	path := filepath.Join(t.TempDir(), "alerts.json")
+	file := `{"channel":"discord","paused":true,"discord":{"webhook":"` + hook + `"}}`
+	if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := Start(t.Context(), func(history.OutageID, history.AlertKind) {})
+	c, err := NewControl(a, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Update(func(s *Settings) { s.Messages.Down = "{name}!" }); err != nil {
+		t.Fatal(err)
+	}
+	sends := func() bool {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.send != nil
+	}
+	if sends() {
+		t.Error("alerts go out while paused")
+	}
+	if err := c.Test(t.Context(), func(*Settings) {}); err != nil || !strings.Contains((*body)["content"].(string), "Test") {
+		t.Errorf("Test = %v with %v, want it to work while paused", err, *body)
+	}
+	if err := c.Update(func(s *Settings) { s.Paused = false }); err != nil || !sends() {
+		t.Fatalf("Update = %v, want alerts to go out again", err)
+	}
+	a.Notify(history.OutageEvent{Name: "shop", Start: time.Now()})
+	a.Stop(t.Context()) // Sends what's waiting.
+	if got := (*body)["content"]; got != "🔴 shop!" {
+		t.Errorf("sent %q, want the own text", got)
 	}
 }

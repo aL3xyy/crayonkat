@@ -41,8 +41,8 @@ type Alerter struct {
 	cancel context.CancelFunc // Breaks off a message that's being sent.
 }
 
-// SendFunc delivers one message.
-type SendFunc func(ctx context.Context, text string) error
+// SendFunc sends one message about all the outages, at least one.
+type SendFunc func(ctx context.Context, due []history.OutageEvent) error
 
 // Start starts an Alerter that's off until Use. It calls sent for every alert
 // that went out. Call Stop at the end. ctx isn't used after it ends: the last
@@ -187,7 +187,7 @@ func (a *Alerter) sendDue(ctx context.Context, send SendFunc, open outages, retr
 	if len(due) == 0 || send == nil {
 		return 0, nil
 	}
-	if err := send(ctx, message(due, time.Now())); err != nil {
+	if err := send(ctx, due); err != nil {
 		var we *WaitError
 		if errors.As(err, &we) {
 			return max(retry, we.For), err

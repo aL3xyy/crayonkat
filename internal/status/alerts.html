@@ -1,82 +1,139 @@
-{{/* Where alerts go. Which fields show depends on the picked channel, with CSS
-alone, so it works without JavaScript. */}}
+{{/* Where alerts go and what they say. The picked channel shows its fields
+with CSS alone, so it works without JavaScript. The script copies every
+data-live element from a fresh page after a change. */}}
+{{/* The shapes are from simpleicons.org. */}}
+{{define "logo"}}{{if eq . "discord"}}<path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/>{{else if eq . "telegram"}}<path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>{{end}}{{end}}
+{{define "chan-head"}}<label class="chan-h">
+          <input type="radio" name="channel" value="{{.ID}}"{{if .Open}} checked{{end}}>
+          <svg class="logo logo-{{.ID}}" viewBox="0 0 24 24" aria-hidden="true">{{template "logo" .ID}}</svg>
+          <span class="chan-n">{{.Name}}</span>
+          <span class="chan-st{{if .InUse}}{{if .Paused}} paused{{else}} on{{end}}{{end}}" id="state-{{.ID}}" data-live>{{.State}}</span>
+        </label>{{end}}
+{{/* The button belongs to the remove form below, so Enter can't press it. */}}
+{{define "chan-remove"}}<details class="forget" id="forget-{{.ID}}" data-live{{if not .Saved}} hidden{{end}}>
+            <summary>Remove {{.Name}}</summary>
+            <p>Deletes the saved details from CrayonKat.{{if .InUse}} Alerts are off until you set up a channel again.{{end}}</p>
+            <button type="submit" class="btn btn-danger btn-sm" form="remove" name="channel" value="{{.ID}}">Yes, remove it</button>
+          </details>{{end}}
+{{define "alert-buttons"}}<div class="actions">
+      <button type="submit" class="btn btn-primary">Save</button>
+      <button type="submit" class="btn btn-ghost" formaction="/admin/alerts/test" data-busy="Sending…">Send test message</button>
+    </div>{{end}}
 {{define "alerts"}}<!DOCTYPE html>
 <html lang="en">
 <head>{{template "head" "Alerts"}}</head>
 <body>
 {{template "top" .Nav}}
-<main class="wrap narrow">
-  <div class="title-st"><h1>Alerts</h1><span class="st st-{{if .On}}up{{else}}waiting{{end}}" id="state"><i></i>{{if .On}}On, {{.On}}{{else}}Off{{end}}</span></div>
+<main class="wrap narrow alerts">
+  <div class="title-st"><h1>Alerts</h1><span class="st st-{{if and .On (not .Paused)}}up{{else}}waiting{{end}}" id="state" data-live><i></i>{{if not .On}}Off{{else if .Paused}}Paused{{else}}On, {{.On}}{{end}}</span></div>
   <p class="sub">A message when a site goes down, and one when it's back.</p>
-  <form class="card form alerts" method="post" action="/admin/alerts">
-    {{with .Failing}}<p class="result" role="alert">The last alert couldn't be sent: {{.}}. CrayonKat keeps trying.</p>{{end}}
-    {{if .FromEnv}}
+  <p class="result" id="failing" role="alert" data-live{{if not .Failing}} hidden{{end}}>{{with .Failing}}The last alert couldn't be sent: {{.}}. CrayonKat keeps trying.{{end}}</p>
+
+  {{if .FromEnv}}
+  <form class="card form" method="post" action="/admin/alerts">
     <p class="sub">Alerts go to {{.On}}. This is set with environment variables, so it can only be changed there.</p>
-    {{else}}
-    <div class="seg" role="radiogroup" aria-label="Send alerts to">
-      <label><input type="radio" name="channel" value="discord"{{if eq .Channel "discord"}} checked{{end}}>Discord</label>
-      <label><input type="radio" name="channel" value="telegram"{{if eq .Channel "telegram"}} checked{{end}}>Telegram</label>
-      <label><input type="radio" name="channel" value=""{{if eq .Channel ""}} checked{{end}}>Off</label>
-    </div>
-
-    <div class="panel p-discord">
-      <ol class="steps">
-        <li><span>In Discord, click the gear next to the channel that should get the alerts.</span></li>
-        <li><span>Open <b>Integrations</b>, then <b>Webhooks</b>, then <b>New Webhook</b>.</span></li>
-        <li><span>Click <b>Copy Webhook URL</b> and paste it here.</span></li>
-      </ol>
-      <div class="field{{if eq .Field "webhook"}} bad{{end}}">
-        <label for="webhook">Webhook link</label>
-        <input id="webhook" name="webhook" value="{{.Webhook}}" placeholder="{{if .HasWebhook}}Saved. Paste a new one to change it.{{else}}https://discord.com/api/webhooks/…{{end}}" spellcheck="false" autocomplete="off" aria-describedby="webhook-err">
-        <p class="err" id="webhook-err" role="alert"{{if ne .Field "webhook"}} hidden{{end}}>{{if eq .Field "webhook"}}{{.Message}}{{end}}</p>
-        <p class="hint">Keep it secret. Anyone who has it can write to that channel.</p>
-      </div>
-    </div>
-
-    <div class="panel p-telegram">
-      <ol class="steps">
-        <li><span>Open <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a> in Telegram, send <b>/newbot</b> and follow its questions.</span></li>
-        <li><span>It answers with a <b>token</b>. Paste it here.</span></li>
-        <li><span>Open your new bot and press <b>Start</b>. A bot can't write to you first.</span></li>
-      </ol>
-      <div class="field{{if eq .Field "token"}} bad{{end}}">
-        <label for="token">Bot token</label>
-        <input id="token" name="token" value="{{.Token}}" placeholder="{{if .HasToken}}Saved. Paste a new one to change it.{{else}}123456:ABC-def{{end}}" spellcheck="false" autocomplete="off" aria-describedby="token-err">
-        <p class="err" id="token-err" role="alert"{{if ne .Field "token"}} hidden{{end}}>{{if eq .Field "token"}}{{.Message}}{{end}}</p>
-        <p class="hint">Keep it secret. Anyone who has it can write as your bot.</p>
-      </div>
-      <div class="find" id="find" role="status" hidden><i></i><span></span></div>
-      <div class="field{{if eq .Field "chat"}} bad{{end}}">
-        <label for="chat">Chat id</label>
-        <input id="chat" name="chat" value="{{.Chat}}" placeholder="987654321" spellcheck="false" autocomplete="off" aria-describedby="chat-err">
-        <p class="err" id="chat-err" role="alert"{{if ne .Field "chat"}} hidden{{end}}>{{if eq .Field "chat"}}{{.Message}}{{end}}</p>
-        <p class="hint"><span class="js-only">Filled in on its own once you press Start in your bot.</span><noscript>Your bot's chat with you. The usage guide says how to find it.</noscript></p>
-      </div>
-    </div>
-
-    <div class="panel p-off"><p class="sub">Nobody gets a message. The details you saved are kept for when you switch back.</p></div>
-    {{end}}
-
-    <p class="result{{if .OK}} ok{{end}}" id="result" role="status"{{if or .Field (not .Message)}} hidden{{end}}>{{if not .Field}}{{.Message}}{{end}}</p>
-    <div class="actions">
-      <button type="submit" class="btn btn-ghost test" formaction="/admin/alerts/test">Send test message</button>
-      {{if not .FromEnv}}<button type="submit" class="btn btn-primary">Save</button>{{end}}
-    </div>
+    {{template "alert-result" .}}
+    <div class="actions"><button type="submit" class="btn btn-ghost" formaction="/admin/alerts/test" data-busy="Sending…">Send test message</button></div>
   </form>
+  {{else}}
+  <form class="card power" id="power" method="post" action="/admin/alerts/pause" data-live{{if not .On}} hidden{{end}}>
+    <div id="power-text" data-live>
+      {{if .Paused}}<h2>Alerts are paused</h2><p class="sub">Nothing is sent. Your {{.On}} details are still saved. If a site comes back during the pause, you won't get a message about it.</p>
+      {{else}}<h2>Alerts are on</h2><p class="sub">Pause them any time. Your {{.On}} details stay saved.</p>{{end}}
+    </div>
+    <button type="submit" class="switch" id="switch" role="switch" aria-checked="{{if and .On (not .Paused)}}true{{else}}false{{end}}" aria-label="Send alerts" name="paused" value="{{if .Paused}}false{{else}}true{{end}}" data-live><i></i></button>
+  </form>
+
+  <form class="card form" id="channel" method="post" action="/admin/alerts">
+    <div><h2>Where alerts go</h2><p class="sub">One channel at a time. Saving one starts using it.</p></div>
+    <div class="chans" role="radiogroup" aria-label="Send alerts to">
+      <div class="chan">
+        {{template "chan-head" .Discord}}
+        <div class="panel"><div class="panel-in">
+          <ol class="steps">
+            <li><span>In Discord, click the gear next to the channel that should get the alerts.</span></li>
+            <li><span>Open <b>Integrations</b>, then <b>Webhooks</b>, then <b>New Webhook</b>.</span></li>
+            <li><span>Click <b>Copy Webhook URL</b> and paste it here.</span></li>
+          </ol>
+          <div class="field{{if eq .Field "webhook"}} bad{{end}}">
+            <label for="webhook">Webhook link</label>
+            <input id="webhook" name="webhook" value="{{.Form.Discord.Webhook}}" placeholder="{{if .Discord.Saved}}Saved. Paste a new one to change it.{{else}}https://discord.com/api/webhooks/…{{end}}" spellcheck="false" autocomplete="off" aria-describedby="webhook-err">
+            <p class="err" id="webhook-err" role="alert"{{if ne .Field "webhook"}} hidden{{end}}>{{if eq .Field "webhook"}}{{.Message}}{{end}}</p>
+            <p class="hint">Keep it secret. Anyone who has it can write to that channel.</p>
+          </div>
+          {{template "chan-remove" .Discord}}
+        </div></div>
+      </div>
+      <div class="chan">
+        {{template "chan-head" .Telegram}}
+        <div class="panel"><div class="panel-in">
+          <ol class="steps">
+            <li><span>Open <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a> in Telegram, send <b>/newbot</b> and follow its questions.</span></li>
+            <li><span>It answers with a <b>token</b>. Paste it here.</span></li>
+            <li><span>Open your new bot and press <b>Start</b>. A bot can't write to you first.</span></li>
+          </ol>
+          <div class="field{{if eq .Field "token"}} bad{{end}}">
+            <label for="token">Bot token</label>
+            <input id="token" name="token" value="{{.Form.Telegram.Token}}" placeholder="{{if .Telegram.Saved}}Saved. Paste a new one to change it.{{else}}123456:ABC-def{{end}}" spellcheck="false" autocomplete="off" aria-describedby="token-err">
+            <p class="err" id="token-err" role="alert"{{if ne .Field "token"}} hidden{{end}}>{{if eq .Field "token"}}{{.Message}}{{end}}</p>
+            <p class="hint">Keep it secret. Anyone who has it can write as your bot.</p>
+          </div>
+          <div class="find" id="find" role="status" hidden><i></i><span></span></div>
+          <div class="field{{if eq .Field "chat"}} bad{{end}}">
+            <label for="chat">Chat id</label>
+            <input id="chat" name="chat" value="{{.Form.Telegram.Chat}}" placeholder="987654321" spellcheck="false" autocomplete="off" aria-describedby="chat-err">
+            <p class="err" id="chat-err" role="alert"{{if ne .Field "chat"}} hidden{{end}}>{{if eq .Field "chat"}}{{.Message}}{{end}}</p>
+            <p class="hint"><span class="js-only">Filled in on its own once you press Start in your bot.</span><noscript>Your bot's chat with you. The usage guide says how to find it.</noscript></p>
+          </div>
+          {{template "chan-remove" .Telegram}}
+        </div></div>
+      </div>
+    </div>
+    {{if not .InTexts}}{{template "alert-result" .}}{{else}}{{template "no-result"}}{{end}}
+    {{template "alert-buttons"}}
+  </form>
+  <form id="remove" method="post" action="/admin/alerts/remove"></form>
+
+  <form class="card form" id="texts" method="post" action="/admin/alerts">
+    <div><h2>What they say</h2><p class="sub">Write your own, or start from one of these.</p></div>
+    <div class="ideas js-only">
+      {{range .Suggestions}}<button type="button" class="idea" data-down="{{.Down}}" data-up="{{.Up}}"><span>🔴 {{.Down}}</span><span>🟢 {{.Up}}</span></button>
+      {{end}}
+    </div>
+    <div class="field{{if eq .Field "down"}} bad{{end}}">
+      <label for="down">When a site goes down</label>
+      <input id="down" name="down" value="{{.Form.Messages.Down}}" placeholder="{{.Standard.Down}}" maxlength="200" autocomplete="off" aria-describedby="down-err fills">
+      <p class="err" id="down-err" role="alert"{{if ne .Field "down"}} hidden{{end}}>{{if eq .Field "down"}}{{.Message}}{{end}}</p>
+    </div>
+    <div class="field{{if eq .Field "up"}} bad{{end}}">
+      <label for="up">When it's back up</label>
+      <input id="up" name="up" value="{{.Form.Messages.Up}}" placeholder="{{.Standard.Up}}" maxlength="200" autocomplete="off" aria-describedby="up-err fills">
+      <p class="err" id="up-err" role="alert"{{if ne .Field "up"}} hidden{{end}}>{{if eq .Field "up"}}{{.Message}}{{end}}</p>
+    </div>
+    <div class="fills" id="fills">
+      <p class="hint">CrayonKat fills these in:</p>
+      <dl><div><dt><code>{name}</code></dt><dd>the site, always needed</dd></div><div><dt><code>{reason}</code></dt><dd>what went wrong, like “timeout”</dd></div><div><dt><code>{since}</code></dt><dd>when it went down</dd></div><div><dt><code>{duration}</code></dt><dd>how long it was down, only for “back up”</dd></div></dl>
+      <p class="hint">Leave a field empty for the standard text. Formatting like **bold** isn't supported. When many sites go down at once, you get one message with a line for each.</p>
+    </div>
+    {{if .InTexts}}{{template "alert-result" .}}{{else}}{{template "no-result"}}{{end}}
+    {{template "alert-buttons"}}
+  </form>
+  {{end}}
   <p class="foot">Alerts go out after two failed checks in a row, so a short hiccup stays quiet.</p>
 </main>
 {{template "enter-script"}}
 {{template "theme-script"}}
 <script>
 (function(){
-  var form=document.querySelector(".alerts"),result=document.getElementById("result"),
-    reduce=matchMedia("(prefers-reduced-motion: reduce)"),height=form.offsetHeight,sizing;
+  var reduce=matchMedia("(prefers-reduced-motion: reduce)"),form=document.getElementById("channel");
   function el(id){return document.getElementById(id);}
-  function picked(){var r=form.querySelector("[name=channel]:checked");return r?r.value:"";}
 
   // The card glides to its new height whenever something in it shows or
-  // hides. Call it after the change.
+  // hides. Call it after the change. While the channels open and close, the
+  // card follows them on its own.
+  var height=form?form.offsetHeight:0,sizing;
   function glide(){
+    if(!form||Array.from(form.querySelectorAll(".panel")).some(function(p){return p.getAnimations().length;}))return;
     var from=sizing?form.offsetHeight:height;
     if(sizing)sizing.cancel();
     sizing=null;height=form.offsetHeight;
@@ -86,47 +143,87 @@ alone, so it works without JavaScript. */}}
     mine.onfinish=function(){sizing=null;form.classList.remove("moving");};
   }
   // The window got narrower, or the font came in.
-  new ResizeObserver(function(){if(!sizing)height=form.offsetHeight;}).observe(form);
-  function say(ans){
-    ["webhook","token","chat"].forEach(function(f){
-      var err=el(f+"-err");if(!err)return;
-      var here=!!ans&&ans.field===f;
+  if(form)new ResizeObserver(function(){if(!sizing)height=form.offsetHeight;}).observe(form);
+
+  // Shows an answer in a form, next to the field it's about. Null clears it.
+  function say(where,ans){
+    where.querySelectorAll(".err").forEach(function(err){
+      var field=el(err.id.slice(0,-4)),here=!!ans&&ans.field===field.id;
       err.hidden=!here;err.textContent=here?ans.message:"";
       err.parentNode.classList.toggle("bad",here);
-      if(here)el(f).focus();
+      if(here)field.focus();
     });
-    var show=!!ans&&!ans.field;
+    var result=where.querySelector(".result"),show=!!ans&&!ans.field;
     result.hidden=!show;
     result.className="result"+(show&&ans.ok?" ok":"");
     result.textContent=show?ans.message:"";
+    glide();
   }
+
+  // Copies what changed from a fresh page. The fields stay as they are,
+  // because the other form can have something in it that isn't saved yet.
+  function refresh(){
+    return fetch("/admin/alerts").then(function(res){
+      if(!res.ok)throw new Error(res.status);
+      return res.text();
+    }).then(function(html){
+      var fresh=new DOMParser().parseFromString(html,"text/html");
+      document.querySelectorAll("[data-live]").forEach(function(old){
+        var now=fresh.getElementById(old.id);
+        old.getAttributeNames().forEach(function(n){if(!now.hasAttribute(n))old.removeAttribute(n);});
+        now.getAttributeNames().forEach(function(n){old.setAttribute(n,now.getAttribute(n));});
+        if(!old.querySelector("[data-live]")&&old.innerHTML!==now.innerHTML)old.innerHTML=now.innerHTML;
+      });
+      ["webhook","token"].forEach(function(id){el(id).placeholder=fresh.getElementById(id).placeholder;});
+      glide();
+    });
+  }
+
+  document.addEventListener("submit",function(e){
+    var from=e.target,button=e.submitter;
+    if(!from.closest(".alerts")||!button)return;
+    e.preventDefault();
+    var body=new URLSearchParams(new FormData(from)),test=button.hasAttribute("formaction"),word=button.textContent,
+      // The switch and Remove have no room for an answer of their own.
+      where=from.querySelector(".result")?from:form;
+    if(button.name)body.set(button.name,button.value);
+    button.disabled=true;
+    if(button.dataset.busy)button.textContent=button.dataset.busy;
+    fetch(test?button.formAction:from.action,{method:"POST",headers:{Accept:"application/json"},body:body}).then(function(res){return res.json();}).catch(function(){
+      return {message:"CrayonKat didn't answer. Is it still running?"};
+    }).then(function(ans){
+      button.disabled=false;
+      if(button.dataset.busy)button.textContent=word;
+      // An older answer in the other form may not be true anymore.
+      document.querySelectorAll("form .result").forEach(function(r){r.hidden=true;});
+      // The switch shows on its own that it worked.
+      say(where,from.id==="power"&&ans.ok?null:from.id==="remove"&&ans.ok?{ok:true,message:"Removed."}:ans);
+      if(test||!ans.ok)return;
+      // Saved secrets aren't shown again, and removed ones are gone.
+      var channel=body.get("channel");
+      if(channel==="discord")el("webhook").value="";
+      if(channel==="telegram")el("token").value="";
+      if(channel==="telegram"&&from.id==="remove")el("chat").value="";
+      if(channel)look();
+      return refresh().then(function(){if(from.id==="power")button.focus();});
+    }).catch(function(){location.reload();});
+  });
+  if(!form)return;
 
   form.addEventListener("change",function(e){
     if(e.target.name!=="channel")return;
-    say(null);
-    glide();
+    var result=form.querySelector(".result"),space=result.hidden?0:result.offsetHeight+22; // 22 is the gap.
+    say(form,null);
     look();
+    // The room of the old answer closes together with the channel.
+    if(space&&!reduce.matches)form.querySelector(".chans").animate({paddingBottom:[space+"px","0px"]},{duration:450,easing:"cubic-bezier(.2,.8,.2,1)"});
   });
+  form.addEventListener("toggle",glide,true); // Remove was opened or closed.
 
-  form.addEventListener("submit",function(e){
-    e.preventDefault();
-    var button=e.submitter||form.querySelector(".btn-primary"),test=button.classList.contains("test"),word=button.textContent,
-      channel=picked(),name={discord:"Discord",telegram:"Telegram"}[channel],body=new URLSearchParams(new FormData(form));
-    button.disabled=true;button.textContent=test?"Sending…":"Saving…";
-    fetch(test?button.formAction:form.action,{method:"POST",headers:{Accept:"application/json"},body:body}).then(function(res){return res.json();}).catch(function(){
-      return {message:"CrayonKat didn't answer. Is it still running?"};
-    }).then(function(ans){
-      button.disabled=false;button.textContent=word;
-      say(ans);
-      glide();
-      if(test||!ans.ok)return;
-      var state=el("state");
-      state.className="st "+(name?"st-up":"st-waiting");
-      state.lastChild.data=name?"On, "+name:"Off";
-      // Saved secrets aren't shown again.
-      var secret={discord:"webhook",telegram:"token"}[channel];
-      if(secret&&el(secret).value){el(secret).value="";el(secret).placeholder="Saved. Paste a new one to change it.";}
-    });
+  document.querySelector(".ideas").addEventListener("click",function(e){
+    var idea=e.target.closest(".idea");if(!idea)return;
+    el("down").value=idea.dataset.down;el("up").value=idea.dataset.up;
+    say(el("texts"),null);
   });
 
   // Telegram: once there's a token, wait for someone to press Start in the bot.
@@ -137,10 +234,10 @@ alone, so it works without JavaScript. */}}
     glide();
   }
   function look(){
-    if(!token)return;
     var mine=++round,until=Date.now()+10*60*1000,typed=token.value.trim();
     function byHand(){return chat.value&&chat.value!==filled;}
-    if(picked()!=="telegram"||!/^\d+:[\w-]{20,}$/.test(typed)||byHand()){
+    if(form.elements.channel.value!=="telegram")return;
+    if(!/^\d+:[\w-]{20,}$/.test(typed)||byHand()){
       find.hidden=true;glide();
       return;
     }
@@ -164,12 +261,12 @@ alone, so it works without JavaScript. */}}
       }).catch(function(){if(mine===round)setTimeout(ask,5000);});
     })();
   }
-  if(token){
-    var typing;
-    token.addEventListener("input",function(){clearTimeout(typing);typing=setTimeout(look,300);});
-    look();
-  }
+  var typing;
+  token.addEventListener("input",function(){clearTimeout(typing);typing=setTimeout(look,300);});
+  look();
 })();
 </script>
 </body>
 </html>{{end}}
+{{define "alert-result"}}<p class="result{{if .OK}} ok{{end}}" role="status"{{if or .Field (not .Message)}} hidden{{end}}>{{if not .Field}}{{.Message}}{{end}}</p>{{end}}
+{{define "no-result"}}<p class="result" role="status" hidden></p>{{end}}

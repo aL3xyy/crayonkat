@@ -212,9 +212,14 @@ func startAlerts(ctx context.Context, writer *history.Writer, path string) (*ale
 	if err := writer.OnOutage(ctx, alerts.Notify); err != nil {
 		return nil, nil, err
 	}
-	channel := control.Settings().Channel
-	if channel == "" {
+	settings := control.Settings()
+	channel := settings.Channel
+	switch {
+	case channel == "":
 		slog.Info("alerts off")
+		return alerts, control, nil
+	case settings.Paused:
+		slog.Info("alerts paused in the dashboard", "channel", channel)
 		return alerts, control, nil
 	}
 	// A typo should show up now, not during the first outage. In the

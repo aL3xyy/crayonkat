@@ -39,6 +39,8 @@ func adminHandler(store *Store, opts Options) http.Handler {
 	mux.HandleFunc("POST /admin/monitors/{name}/delete", a.remove)
 	mux.HandleFunc("GET /admin/alerts", a.alertsPage)
 	mux.HandleFunc("POST /admin/alerts", a.saveAlerts)
+	mux.HandleFunc("POST /admin/alerts/pause", a.pauseAlerts)
+	mux.HandleFunc("POST /admin/alerts/remove", a.removeAlerts)
 	mux.HandleFunc("POST /admin/alerts/test", a.testAlerts)
 	mux.HandleFunc("POST /admin/alerts/chat", a.findChat)
 	// Even on localhost, any website open in the browser could post a form

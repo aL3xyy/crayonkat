@@ -69,6 +69,20 @@ func TestDiscordSend(t *testing.T) {
 	}
 }
 
+// Names and texts show up the way they were typed, not as headings or links.
+func TestDiscordEscape(t *testing.T) {
+	for text, want := range map[string]string{
+		"# shop\n> blog\n- api\n-# cv": "\\# shop\n\\> blog\n\\- api\n\\-# cv",
+		"[shop](https://a-b.example)":  `\[shop](https://a-b.example)`,
+		"<@42> a-b #1 > 2":             `\<@42> a-b #1 > 2`,
+		"`x` ||y|| ~z~ \\":             "\\`x\\` \\|\\|y\\|\\| \\~z\\~ \\\\",
+	} {
+		if got := escape(text); got != want {
+			t.Errorf("escape(%q) = %q, want %q", text, got, want)
+		}
+	}
+}
+
 // Discord would refuse a message that's too long, every time it's tried.
 func TestDiscordMessageFits(t *testing.T) {
 	_, body := fakeDiscord(t, http.StatusNoContent, "")

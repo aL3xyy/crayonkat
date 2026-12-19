@@ -60,7 +60,7 @@ func (e *WaitError) Error() string { return e.Err.Error() }
 func (e *WaitError) Unwrap() error { return e.Err }
 
 // InvalidError says which setting is wrong, so the page can show it next to
-// that field. Field is "webhook", "token" or "chat".
+// that field. Field is "webhook", "token", "chat", "down" or "up".
 type InvalidError struct {
 	Field string
 	Err   error

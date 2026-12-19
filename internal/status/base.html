@@ -299,21 +299,59 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 .title-st{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .narrow .title-st h1{margin:0}
 .title-st+.sub{margin:6px 0 24px}
-/* the channel switch: one thumb slides under three radio buttons */
-.seg{position:relative;display:grid;grid-template-columns:repeat(3,1fr);padding:5px;margin:0;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--tile)}
-.seg::before{content:"";position:absolute;top:5px;bottom:5px;left:5px;width:calc((100% - 10px)/3);border-radius:var(--r-pill);background:var(--accent);
-  transform:translateX(calc(var(--i,0)*100%));transition:transform .4s var(--ease)}
-.seg:has([value=telegram]:checked){--i:1}
-.seg:has([value=""]:checked){--i:2}
-.seg label{position:relative;display:grid;place-items:center;height:40px;border-radius:var(--r-pill);color:var(--text-2);cursor:pointer;transition:color .2s}
-.seg label:hover{color:var(--text)}
-.seg label:has(:checked){color:var(--on-accent)}
-.seg input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
-.seg label:has(:focus-visible){outline:2px solid var(--text);outline-offset:2px}
-.panel{display:none;gap:22px}
-.alerts:has([value=discord]:checked) .p-discord,.alerts:has([value=telegram]:checked) .p-telegram,.alerts:has([value=""]:checked) .p-off{display:grid;animation:detail-in .4s var(--ease)}
-.alerts:has([value=""]:checked) .test{display:none}
-.alerts.moving{overflow:clip}
+.alerts{display:grid;gap:16px}
+.alerts>*{margin:0;min-width:0}
+.alerts>.sub{margin:-10px 0 8px}
+.alerts [hidden]{display:none}
+.alerts>#remove{display:none}
+.power{padding:22px 28px;display:flex;align-items:center;justify-content:space-between;gap:24px}
+.switch{flex:none;width:60px;height:34px;padding:4px;border:1px solid var(--edge);border-radius:var(--r-pill);background:var(--tile);cursor:pointer;transition:background .2s,border-color .2s}
+.switch i{display:block;width:24px;height:24px;border-radius:50%;background:var(--unknown);transition:transform .3s var(--ease),background .2s}
+.switch[aria-checked=true]{background:var(--accent);border-color:var(--up-edge)}
+.switch[aria-checked=true] i{transform:translateX(26px);background:var(--on-accent)}
+.switch:focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:var(--r-pill)}
+/* one row per channel, the picked one opens */
+.chans{display:grid;gap:8px}
+.chan{border:1px solid var(--line);border-radius:20px;transition:border-color .2s}
+.chan:has([name=channel]:checked){border-color:var(--edge)}
+.chan-h{display:flex;align-items:center;gap:14px;min-height:60px;padding:0 20px;border-radius:20px;cursor:pointer}
+.chan-h:hover{background:var(--tile)}
+/* drawn here, because the browser's own one has no dark dot on lime */
+.chan-h input{flex:none;appearance:none;display:grid;place-items:center;width:22px;height:22px;margin:0;padding:0;cursor:pointer;transition:background .3s,border-color .3s,box-shadow .15s}
+.chan-h input:checked{background:var(--accent);border-color:var(--up-edge)}
+.chan-h input::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--on-accent);transform:scale(0);transition:transform .3s var(--ease)}
+.chan-h input:checked::before{transform:none}
+/* high contrast mode drops the colours, and the dot with them */
+@media (forced-colors:active){.chan-h input{appearance:auto}}
+.logo{flex:none;width:22px;height:22px;fill:currentColor}
+.logo-discord{color:light-dark(#5865f2,#7983f5)}.logo-telegram{color:#26a5e4}
+.chan-n{flex:1}
+.chan-st{font-size:13.5px;font-weight:400}
+.chan-st:not(.on){color:var(--text-2)}
+.chan-st.on{font-weight:500}
+.chan-st.paused{font-weight:500;color:var(--slow-t)}
+/* One closes while the other opens, both by the same amount at any time. A
+   closed one is hidden, so Tab skips it. */
+.panel{display:grid;grid-template-rows:0fr;visibility:hidden;opacity:0;
+  transition:grid-template-rows .45s var(--ease),opacity .3s,visibility .45s}
+.chan:has([name=channel]:checked) .panel{grid-template-rows:1fr;visibility:visible;opacity:1}
+.panel-in{display:grid;gap:22px;min-height:0;overflow:hidden;padding:0 20px}
+/* room below, as part of the content so it folds away too */
+.panel-in::before,.panel-in::after{content:""}
+.panel-in>:first-child{margin-top:-14px}
+.moving{overflow:clip}
+.forget summary{width:max-content;color:var(--down-t);cursor:pointer}
+.forget p{margin:10px 0 14px;color:var(--text-2)}
+/* Save comes first in the page, because Enter presses the first button */
+.alerts .actions{flex-direction:row-reverse;justify-content:flex-start}
+.ideas{display:grid;gap:8px}
+.idea{display:grid;gap:4px;padding:14px 18px;border:1px solid var(--line);border-radius:var(--r-tile);background:var(--tile);color:var(--text-2);font:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer;transition:border-color .15s,color .15s}
+.idea:hover{border-color:var(--edge);color:var(--text)}
+.idea:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.fills{display:grid;gap:10px}
+.fills dl{margin:0;display:grid;gap:6px}
+.fills dl div{display:grid;grid-template-columns:104px 1fr;gap:12px;align-items:baseline}
+.fills dd{margin:0;font-size:13.5px;color:var(--text-2)}
 .steps{margin:0;padding:0;list-style:none;counter-reset:n;display:grid;gap:12px;color:var(--text-2)}
 .steps li{counter-increment:n;display:grid;grid-template-columns:26px 1fr;gap:12px;align-items:start;line-height:26px}
 .steps li::before{content:counter(n);width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13.5px;font-weight:500;background:light-dark(#e1e3e7,#3d424a);color:var(--text)}
@@ -324,7 +362,6 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 .find.found i{background:var(--up);animation:pop .4s var(--ease)}
 .find.failed i{background:var(--down-b);animation:none}
 @keyframes wait{to{opacity:.3;transform:scale(.7)}}
-.find[hidden],.result[hidden]{display:none}
 .result{margin:0;padding:14px 18px 14px 40px;position:relative;border-radius:var(--r-tile);background:var(--tile);overflow-wrap:anywhere;animation:detail-in .4s var(--ease)}
 .result::before{content:"";position:absolute;left:18px;top:20px;width:10px;height:10px;border-radius:50%;background:var(--down-b);animation:pop .4s var(--ease)}
 .result.ok::before{background:var(--up)}

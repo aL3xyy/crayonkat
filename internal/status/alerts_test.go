@@ -63,13 +63,52 @@ func TestAlertsSave(t *testing.T) {
 		t.Error("the page shows a saved secret")
 	}
 
-	save(url.Values{"channel": {""}})
-	want.Channel = ""
+	// The texts are a form of their own, so saving them can't switch the channel.
+	save(url.Values{"down": {" {name}! "}, "up": {""}})
+	want.Messages.Down = "{name}!"
 	if c.Settings() != want {
-		t.Errorf("after turning off = %+v, want %+v", c.Settings(), want)
+		t.Errorf("after the texts = %+v, want %+v", c.Settings(), want)
 	}
-	if body := do(h, "GET", "/admin/alerts", nil).Body.String(); !strings.Contains(body, `value="" checked`) {
-		t.Error("turned off, but the page has another choice picked")
+	if body := do(h, "GET", "/admin/alerts", nil).Body.String(); !strings.Contains(body, `value="{name}!"`) {
+		t.Error("the page doesn't show the own text")
+	}
+}
+
+func TestAlertsPauseAndRemove(t *testing.T) {
+	h, c := alertServer(t, "")
+	page := func() string { return do(h, "GET", "/admin/alerts", nil).Body.String() }
+	post := func(path string, form url.Values) {
+		t.Helper()
+		if rec := do(h, "POST", path, form); rec.Code != http.StatusSeeOther {
+			t.Fatalf("%s = %d\n%s", path, rec.Code, rec.Body)
+		}
+	}
+	post("/admin/alerts", url.Values{"channel": {"telegram"}, "token": {testToken}, "chat": {"42"}})
+	post("/admin/alerts", url.Values{"channel": {"discord"}, "webhook": {testHook}})
+
+	post("/admin/alerts/pause", url.Values{"paused": {"true"}})
+	if s := c.Settings(); !s.Paused || !s.Saved(alert.OnDiscord) {
+		t.Errorf("paused = %+v, want the link kept", s)
+	}
+	if !strings.Contains(page(), "</i>Paused<") {
+		t.Error("the page doesn't say that alerts are paused")
+	}
+	// A new link while paused doesn't turn them on by surprise.
+	post("/admin/alerts", url.Values{"channel": {"discord"}, "webhook": {testHook + "2"}})
+	if !c.Settings().Paused {
+		t.Error("saving turned the alerts on")
+	}
+	post("/admin/alerts/pause", url.Values{"paused": {"false"}})
+	if c.Settings().Paused || !strings.Contains(page(), "</i>On, Discord<") {
+		t.Error("alerts didn't go on again")
+	}
+
+	post("/admin/alerts/remove", url.Values{"channel": {"discord"}})
+	if s := c.Settings(); s.Saved(alert.OnDiscord) || s.Channel != "" || !s.Saved(alert.OnTelegram) {
+		t.Errorf("removed = %+v, want only Telegram saved and nothing in use", s)
+	}
+	if body := page(); !strings.Contains(body, "</i>Off<") || strings.Contains(body, `role="switch" aria-checked="true"`) {
+		t.Error("the page doesn't say that alerts are off")
 	}
 }
 
@@ -85,7 +124,9 @@ func TestAlertsRefused(t *testing.T) {
 		{"no token", "/admin/alerts/test", url.Values{"channel": {"telegram"}, "chat": {"42"}}, "token", "42"},
 		{"no chat", "/admin/alerts", url.Values{"channel": {"telegram"}, "token": {testToken}}, "chat", testToken},
 		{"unknown channel", "/admin/alerts", url.Values{"channel": {"pigeon"}}, "", "pigeon"},
-		{"test while off", "/admin/alerts/test", url.Values{"channel": {""}}, "", "Alerts are off"},
+		{"text without a name", "/admin/alerts", url.Values{"down": {"oh no"}, "up": {"{name} is fine"}}, "down", "{name} is fine"},
+		{"test with a typo", "/admin/alerts/test", url.Values{"down": {""}, "up": {"{name} {tiem}"}}, "up", "{name} {tiem}"},
+		{"test with no channel", "/admin/alerts/test", url.Values{"down": {""}, "up": {""}}, "", "set up a channel first"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -117,10 +158,16 @@ func TestAlertsRefused(t *testing.T) {
 func TestAlertsFromEnvironment(t *testing.T) {
 	h, _ := alertServer(t, testHook)
 	body := do(h, "GET", "/admin/alerts", nil).Body.String()
-	if !strings.Contains(body, "environment variables") || strings.Contains(body, `name="webhook"`) || strings.Contains(body, "hook-secret") {
+	if !strings.Contains(body, "environment variables") || strings.Contains(body, `role="switch"`) || strings.Contains(body, `name="webhook"`) || strings.Contains(body, "hook-secret") {
 		t.Error("the page should say where it's set, without fields and without the secret")
 	}
-	if rec := do(h, "POST", "/admin/alerts", url.Values{"channel": {""}}); rec.Code != http.StatusUnprocessableEntity {
-		t.Errorf("save = %d, want it refused", rec.Code)
+	for path, form := range map[string]url.Values{
+		"/admin/alerts":        {"down": {"{name}!"}},
+		"/admin/alerts/pause":  {"paused": {"true"}},
+		"/admin/alerts/remove": {"channel": {"discord"}},
+	} {
+		if rec := do(h, "POST", path, form); rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s = %d, want it refused", path, rec.Code)
+		}
 	}
 }

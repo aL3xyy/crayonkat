@@ -1,6 +1,7 @@
 package alert
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -48,21 +49,94 @@ func TestMessage(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := message(tt.due, noon); got != tt.want {
+			if got := (Messages{}).about(tt.due, noon); got != tt.want {
 				t.Errorf("message =\n%s\nwant\n%s", got, tt.want)
 			}
 		})
 	}
 }
 
-// Telegram would refuse a message that's too long, every time it's tried.
-func TestMessageFits(t *testing.T) {
-	var due []history.OutageEvent
-	for range 100 {
-		name := strings.Repeat("🐈", 200)
-		due = append(due, down(name), over(name, true), over(name, false))
+func TestOwnMessages(t *testing.T) {
+	own := Messages{Down: "Help, {name}! ({reason}, {since})", Up: "{name} again, after {duration}"}
+	tests := []struct {
+		name string
+		own  Messages
+		due  []history.OutageEvent
+		want string
+	}{
+		{"down", own, []history.OutageEvent{down("shop")}, "🔴 Help, shop! (timeout, 11:48)"},
+		{"back", own, []history.OutageEvent{over("shop", true)}, "🟢 shop again, after 12 min"},
+		{"once per site", own, []history.OutageEvent{down("shop"), down("blog")},
+			"🔴 2 sites are down\nHelp, shop! (timeout, 11:48)\nHelp, blog! (timeout, 11:48)"},
+		{"never told", own, []history.OutageEvent{over("shop", false)}, "🟡 shop was down for 12 min (timeout), and is back up"},
+		{"only one is set", Messages{Down: "{name}!"}, []history.OutageEvent{over("shop", true), down("blog")},
+			"🔴 blog!\n\n🟢 shop is back up after 12 min"},
+		{"a site named like a placeholder", own, []history.OutageEvent{down("{reason}")}, "🔴 Help, {reason}! (timeout, 11:48)"},
 	}
-	if n := len(utf16.Encode([]rune(message(due, noon)))); n > 4096 {
-		t.Errorf("message is %d long, Telegram allows 4096", n)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.own.about(tt.due, noon); got != tt.want {
+				t.Errorf("message =\n%s\nwant\n%s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMessagesCheck(t *testing.T) {
+	tests := []struct {
+		name      string
+		m         Messages
+		wantField string
+		want      string
+	}{
+		{"empty is the standard text", Messages{}, "", ""},
+		{"all placeholders", Messages{"{name} {reason} {since}", "{name} {reason} {since} {duration}"}, "", ""},
+		{"as long as allowed", Messages{Down: "{name}" + strings.Repeat("🐈", maxText-6)}, "", ""},
+		{"too long", Messages{Down: "{name}" + strings.Repeat("a", maxText-5)}, "down", "200"},
+		{"no name", Messages{Up: "It's back"}, "up", "{name}"},
+		{"typo", Messages{Down: "{name} {raeson}"}, "down", "{raeson}"},
+		{"nobody knows how long yet", Messages{Down: "{name} {duration}"}, "down", "{duration}"},
+		{"two lines", Messages{Up: "{name}\nis back"}, "up", "one line"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.m.check()
+			if tt.wantField == "" {
+				if err != nil {
+					t.Errorf("check = %v, want it to be fine", err)
+				}
+				return
+			}
+			var ie *InvalidError
+			if !errors.As(err, &ie) || ie.Field != tt.wantField || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("check = %v, want one about %q with %q", err, tt.wantField, tt.want)
+			}
+		})
+	}
+}
+
+// A message that's too long would be refused every time it's tried, and a
+// site that's cut off would never be reported: it counts as sent.
+func TestMessageFits(t *testing.T) {
+	names := []string{strings.Repeat("🐈", 200), strings.Repeat("*", 200), "shop"}
+	long := Messages{Down: "{name}" + strings.Repeat("*", maxText-6), Up: "{name}" + strings.Repeat("🐈", maxText-6)}
+	for _, m := range []Messages{{}, long, {Down: strings.Repeat("{name}", maxText/6)}} {
+		for _, name := range names {
+			var due []history.OutageEvent
+			for range 20 {
+				due = append(due, down(name), over(name, true), over(name, false))
+			}
+			text := m.about(due, noon)
+			if n := len(utf16.Encode([]rune(escape(text)))); n > maxDiscord {
+				t.Errorf("message is %d long, Discord allows %d", n, maxDiscord)
+			}
+			for _, heading := range []string{"🔴 20 sites are down\n", "🟢 20 sites are back up\n", "🟡 20 sites were down for a while\n"} {
+				_, after, ok := strings.Cut(text, heading)
+				group, _, _ := strings.Cut(after, "\n\n")
+				if !ok || strings.HasPrefix(group, "and ") || !strings.Contains(group, " more") {
+					t.Errorf("want %q with a few sites and how many more, in\n%s", heading, text)
+				}
+			}
+		}
 	}
 }

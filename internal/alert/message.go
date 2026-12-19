@@ -1,57 +1,152 @@
 package alert
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/words"
 )
 
+// Messages are the user's own texts, each for one site. An empty one means
+// the standard text.
+type Messages struct {
+	Down string `json:"down,omitzero"`
+	Up   string `json:"up,omitzero"`
+}
+
+// The standard texts. In every text, {name}, {reason}, {since} and {duration}
+// are filled in.
+const (
+	StandardDown = "{name} is down since {since} ({reason})"
+	StandardUp   = "{name} is back up after {duration}"
+	// For a site that came back before anyone could be told it was down.
+	bothText = "{name} was down for {duration} ({reason}), and is back up"
+)
+
 const (
 	// When a whole server goes down, the first few names are enough.
 	maxListed = 10
-	// Telegram refuses messages over 4,096 characters, and counts some as two.
-	maxName, maxMessage = 40, 2000
+	// How long a name, a text and a filled in text can be. A text that has
+	// every placeholder once always fits.
+	maxName, maxText, maxLine = 40, 200, 250
+	// Discord takes 2,000 and Telegram 4,096, counted like size does. The
+	// rest is for the empty lines between the groups.
+	maxMessage = 1990
 )
 
-// message writes one text about all of them, at least one. It never contains
+var placeholder = regexp.MustCompile(`\{[^{}]*\}`)
+
+// check returns an InvalidError about the first text that can't be used.
+func (m Messages) check() error {
+	if err := checkText(m.Down, "{name}", "{reason}", "{since}"); err != nil {
+		return &InvalidError{"down", err}
+	}
+	if err := checkText(m.Up, "{name}", "{reason}", "{since}", "{duration}"); err != nil {
+		return &InvalidError{"up", err}
+	}
+	return nil
+}
+
+func checkText(text string, allowed ...string) error {
+	if text == "" {
+		return nil
+	}
+	if utf8.RuneCountInString(text) > maxText {
+		return fmt.Errorf("the text is too long, it can have %d characters", maxText)
+	}
+	if strings.ContainsFunc(text, unicode.IsControl) {
+		return errors.New("the text has to be one line")
+	}
+	for _, p := range placeholder.FindAllString(text, -1) {
+		if !slices.Contains(allowed, p) {
+			return fmt.Errorf("%s can't be filled in here, use %s", p, strings.Join(allowed, ", "))
+		}
+	}
+	if !strings.Contains(text, "{name}") {
+		return errors.New("the text needs {name}, or nobody knows which site it's about")
+	}
+	return nil
+}
+
+// about writes one message about all of them, at least one. It never contains
 // a target, like the status page.
-func message(due []history.OutageEvent, now time.Time) string {
-	var down, back, over []string
+func (m Messages) about(due []history.OutageEvent, now time.Time) string {
+	down := group{icon: "🔴", title: "sites are down"}
+	back := group{icon: "🟢", title: "sites are back up"}
+	both := group{icon: "🟡", title: "sites were down for a while"}
 	for _, o := range due {
-		name := cut(o.Name, maxName)
 		switch {
 		case o.End.IsZero():
-			down = append(down, fmt.Sprintf("%s is down since %s (%s)", name, words.Clock(o.Start, now, "15:04"), words.Reason(o.Reason)))
+			down.lines = append(down.lines, fill(cmp.Or(m.Down, StandardDown), o, now))
 		case o.DownSent:
-			back = append(back, fmt.Sprintf("%s is back up after %s", name, words.Span(o.End.Sub(o.Start))))
+			back.lines = append(back.lines, fill(cmp.Or(m.Up, StandardUp), o, now))
 		default:
-			// Came back before anyone could be told that it was down.
-			over = append(over, fmt.Sprintf("%s was down for %s (%s), and is back up", name, words.Span(o.End.Sub(o.Start)), words.Reason(o.Reason)))
+			both.lines = append(both.lines, fill(bothText, o, now))
 		}
 	}
-	var parts []string
-	for _, g := range []struct {
-		icon, title string
-		lines       []string
-	}{
-		{"🔴", "sites are down", down},
-		{"🟢", "sites are back up", back},
-		{"🟡", "sites were down for a while", over},
-	} {
-		switch n := len(g.lines); {
-		case n == 0:
-		case n == 1:
-			parts = append(parts, g.icon+" "+g.lines[0])
-		case n > maxListed:
-			parts = append(parts, fmt.Sprintf("%s %d %s\n%s\nand %d more", g.icon, n, g.title, strings.Join(g.lines[:maxListed], "\n"), n-maxListed))
-		default:
-			parts = append(parts, fmt.Sprintf("%s %d %s\n%s", g.icon, n, g.title, strings.Join(g.lines, "\n")))
+	groups := slices.DeleteFunc([]group{down, back, both}, func(g group) bool { return len(g.lines) == 0 })
+	parts := make([]string, len(groups))
+	for i, g := range groups {
+		parts[i] = g.text(maxMessage / len(groups))
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+// fill puts an outage into a text. It's one pass, so a site that's named like
+// a placeholder stays as it is.
+func fill(text string, o history.OutageEvent, now time.Time) string {
+	return cut(strings.NewReplacer(
+		"{name}", cut(o.Name, maxName),
+		"{reason}", words.Reason(o.Reason),
+		"{since}", words.Clock(o.Start, now, "15:04"),
+		"{duration}", words.Span(o.End.Sub(o.Start)),
+	).Replace(text), maxLine)
+}
+
+// group is the part of a message about sites that had the same happen.
+type group struct {
+	icon, title string
+	lines       []string // One per site.
+}
+
+// text leaves out whole sites when there are too many for room, and says how
+// many. Cutting the end off could hide that a group is there at all.
+func (g group) text(room int) string {
+	if len(g.lines) == 1 {
+		return g.icon + " " + g.lines[0]
+	}
+	text := fmt.Sprintf("%s %d %s", g.icon, len(g.lines), g.title)
+	more := func(n int) string { return fmt.Sprintf("\nand %d more", n) }
+	room -= size(text) + size(more(len(g.lines)))
+	for i, line := range g.lines {
+		line = "\n" + line
+		if room -= size(line); room < 0 || i == maxListed {
+			return text + more(len(g.lines)-i)
+		}
+		text += line
+	}
+	return text
+}
+
+// size is the most that s can count for at Discord or Telegram. Emoji count
+// as two there, and so does a character that gets a \ in front.
+func size(s string) int {
+	n := 0
+	for _, r := range s {
+		n++
+		if r > 0xFFFF || unicode.IsPunct(r) || unicode.IsSymbol(r) {
+			n++
 		}
 	}
-	return cut(strings.Join(parts, "\n\n"), maxMessage)
+	return n
 }
 
 // cut shortens s to n characters.
