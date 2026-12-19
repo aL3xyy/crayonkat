@@ -1,6 +1,6 @@
 # 003 — Status page and alerts
 
-Status: Built, with Telegram as the only channel so far · the alerts part was updated on 2026-12-19 to match the code
+Status: Built · the alerts part was updated on 2026-12-19 to match the code
 
 ## Problem
 
@@ -17,11 +17,11 @@ The deploy waits until both exist.
 
 - A status page served by CrayonKat itself: one binary, no separate frontend
 - An in-memory store of the last 60 results per monitor
-- Telegram alerts for DOWN and RECOVERED
+- Discord or Telegram alerts for DOWN and RECOVERED
 
 **Out, for now:**
 
-- Email and webhook alerts (next, after Telegram)
+- Email and webhook alerts
 - Stored history, which has its own design now ([006](006-history.md))
 - Login, and adding monitors from the page ([004](004-dashboard.md))
 - Multiple regions and the majority vote
@@ -86,16 +86,25 @@ The handler only answers `GET /` exactly, so `/favicon.ico` and random paths get
 
 ## Alerts
 
-**Channel:** Telegram only, for now. It's free, arrives on a phone instantly, and needs a single HTTP call.
+**Channel:** Discord or Telegram, one at a time. Both are free, arrive on a phone instantly, and need a single HTTP call. Discord (added 2026-12-19) only needs one link. One at a time, because "this alert was sent" is stored once per outage; two channels where only one works would need that per channel.
 
-**Configuration** comes from environment variables, never from `monitors.json` or git:
+**Configuration** is on the dashboard's Alerts page (added 2026-12-19; a file to edit was too hard to find). It's saved in `crayonkat-alerts.json`, readable only by its owner, not in `monitors.json`, which people share and paste.
 
+- **Changes apply right away.** The alerter always runs, and its way to send can be swapped or taken away. After a change it tries at once instead of waiting out the old pause.
+- **Turned on while a site is down,** it reports that site. What ended while alerts were off is dropped.
+- **The page never gets a saved secret back,** only whether there is one.
+- **Only Discord's own address is accepted** as a webhook, and only its path is used. Otherwise the test button would send requests to any address.
+- **Finding the Telegram chat:** the page asks `getUpdates` until someone wrote to the bot, so nobody has to look up an id.
+
+Without the dashboard there are environment variables, which win over the file:
+
+- `CRAYONKAT_DISCORD_WEBHOOK`: the link, or
 - `CRAYONKAT_TELEGRAM_TOKEN`: the bot's token
 - `CRAYONKAT_TELEGRAM_CHAT_ID`: where messages go
 
-If neither is set, alerts are off, and the startup log says so. Only one of them, or a token that can't be right, is a startup error. They aren't flags, because everyone on the machine can read the flags of a running program.
+If nothing is set, alerts are off, and the startup log says so. Half of the Telegram pair, both channels at once, or a value that can't be right is a startup error. They aren't flags, because everyone on the machine can read the flags of a running program.
 
-At startup CrayonKat asks Telegram about the chat (`getChat`), so a typo shows up in the log right away and not during the first outage. That happens in the background and never stops the program: without internet, the checks still have to run.
+At startup CrayonKat asks the channel if it works (`getChat`, or a `GET` on the webhook), so a typo shows up in the log right away and not during the first outage. That happens in the background and never stops the program: without internet, the checks still have to run.
 
 **Rules:**
 

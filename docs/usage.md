@@ -49,41 +49,51 @@ Results are saved in `crayonkat.db`, next to the monitors file, or wherever `-db
 - **Uptime** is the share of checks that got an answer. Time when CrayonKat wasn't running doesn't count either way. A site that's newer than the 24 hours, 7 days or 30 days says since when it's been watched.
 - **Renaming a site** in the dashboard keeps its history. A new address starts over, and so does a rename in the file.
 - **Removing a site** keeps its history until it's too old. Add the same name and address again to get it back.
-- **Backup:** stop CrayonKat, then copy `crayonkat.db`, `monitors.json` and the `crayonkat-pictures` folder. While it runs, the newest data can still be in the `crayonkat.db-wal` file next to it.
+- **Backup:** stop CrayonKat, then copy `crayonkat.db`, `monitors.json`, `crayonkat-alerts.json` and the `crayonkat-pictures` folder. While it runs, the newest data can still be in the `crayonkat.db-wal` file next to it.
 - **Docker:** mount the folder, not only the `crayonkat.db` file, because of that second file.
 - **Where not to put it:** on a network drive, where SQLite can't work safely. And don't let two CrayonKats use the same file, or every check counts twice.
 - **If the file can't be opened,** CrayonKat stops with the reason. It never deletes or replaces the file. To start over, move it away yourself.
 - **If the disk is full,** the checks and the status page keep running, and the log says how many checks weren't saved.
 
-## Telegram alerts
+## Alerts
 
-CrayonKat can send a Telegram message when a site goes down and when it's back.
+CrayonKat can send a message to Discord or Telegram when a site goes down and when it's back. Open **Alerts** in the dashboard, pick one, and follow the steps there. **Send test message** tries it before you save. Nothing has to be restarted, and a site that's already down is reported right away.
 
-1. In Telegram, write `/newbot` to [@BotFather](https://t.me/BotFather) and pick a name. It answers with a **token** like `123456:ABC-def`. Keep it secret: whoever has it can write as your bot.
-2. Open a chat with your new bot and send it any message. A bot can't write to you first.
-3. Open `https://api.telegram.org/bot<token>/getUpdates` in a browser, with your token in place of `<token>`. The number after `"chat":{"id":` is your **chat id**. For a group, add the bot to it and send a message starting with `/` there. Group ids start with a minus.
-4. Put both in a file named `crayonkat.env` that only you can read (`chmod 600 crayonkat.env`), and don't add it to git:
+- **Discord:** in the channel's settings, open Integrations → Webhooks → New Webhook, and copy its link.
+- **Telegram:** write `/newbot` to [@BotFather](https://t.me/BotFather) and paste the token it answers with. Then press Start in your new bot, and CrayonKat finds the chat on its own. For a group, add the bot to it and send a message starting with `/` there.
+
+The details are saved in `crayonkat-alerts.json`, next to the monitors file. On Linux and macOS only you can read it. Keep it out of git: whoever has the link or the token can write as your bot. The page never shows them again.
+
+**Without the dashboard** (a server, Docker), use environment variables. They win over the file:
+
+```
+CRAYONKAT_DISCORD_WEBHOOK=https://discord.com/api/webhooks/…
+```
+
+or
 
 ```
 CRAYONKAT_TELEGRAM_TOKEN=123456:ABC-def
 CRAYONKAT_TELEGRAM_CHAT_ID=987654321
 ```
 
-Then start CrayonKat with it:
+To find the Telegram chat id by hand, open `https://api.telegram.org/bot<token>/getUpdates` in a browser after writing to the bot. It's the number after `"chat":{"id":`, and group ids start with a minus.
+
+Put them in a file named `crayonkat.env` that only you can read (`chmod 600 crayonkat.env`), and start CrayonKat with it:
 
 - **Linux and macOS:** `set -a; . ./crayonkat.env; set +a; ./crayonkat`
-- **Windows (PowerShell):** set them with `$env:CRAYONKAT_TELEGRAM_TOKEN = "…"` and `$env:CRAYONKAT_TELEGRAM_CHAT_ID = "…"`, then start it from the same window
+- **Windows (PowerShell):** set each with `$env:CRAYONKAT_DISCORD_WEBHOOK = "…"`, then start it from the same window
 - **systemd:** `EnvironmentFile=/path/to/crayonkat.env` in the service
 - **Docker:** `--env-file crayonkat.env`
 
-The log says `telegram alerts on` when the token works and the bot knows the chat. With only one of the two set, CrayonKat doesn't start. With neither, alerts are off.
+The log says `alerts on` when the channel answers. Settings that can't be right stop CrayonKat with an error.
 
 **What gets sent:**
 
 - **Down:** after two failed checks in a row, with the reason. **Back up:** on the first answer, with how long it was down.
 - Sites that go down within a few seconds share one message.
 - Messages have the site's name, never its address.
-- If Telegram can't be reached, CrayonKat tries again until it works. If the site is back by then, you get one message that says it was down.
+- If Discord or Telegram can't be reached, CrayonKat tries again until it works, and the Alerts page says why it didn't. If the site is back by then, you get one message that says it was down.
 - A restart doesn't repeat an alert. After a crash, one can arrive twice.
 - If the machine or its internet is off, no alert can get out. CrayonKat can't report its own outage.
 

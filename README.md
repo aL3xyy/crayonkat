@@ -41,9 +41,9 @@ Uptime bars for the last 60 checks, response times and a clear headline that nam
   <img src="docs/assets/screens/status-details-down.png" width="900" alt="A row opened: connection refused, down since 14:05, and a response-time chart where the line stops">
 </p>
 
-#### Alerts on Telegram
+#### Alerts on Discord and Telegram
 
-A message when a site goes down, with the reason, and one when it's back. A single failed check doesn't wake you up, and many sites going down at once is one message ([setup](docs/usage.md#telegram-alerts)).
+A message when a site goes down, with the reason, and one when it's back. A single failed check doesn't wake you up, and many sites going down at once is one message. You set it up in the dashboard ([how](docs/usage.md#alerts)).
 
 #### A history that survives restarts
 
