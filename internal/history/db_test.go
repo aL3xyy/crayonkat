@@ -151,7 +151,7 @@ func TestOpenRefuses(t *testing.T) {
 func TestOpenAtTheSameTime(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "history.db")
 	errs := make(chan error)
-	const n = 8
+	const n = 40 // With 8, a real bug only showed up now and then.
 	for range n {
 		go func() {
 			db, err := Open(t.Context(), path)

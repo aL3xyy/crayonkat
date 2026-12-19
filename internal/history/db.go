@@ -6,14 +6,17 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
-	_ "modernc.org/sqlite" // Registers the "sqlite" driver.
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // migrations holds one SQL file per version of the tables, in order. A file
@@ -22,6 +25,9 @@ import (
 //
 //go:embed migrations/*.sql
 var migrations embed.FS
+
+// lockTimeout is how long to wait while another process holds the file.
+const lockTimeout = 5 * time.Second
 
 // DB is an open history file.
 type DB struct {
@@ -67,16 +73,38 @@ func open(ctx context.Context, path string) (*sql.DB, error) {
 		err = migrate(ctx, db, files)
 	}
 	if err == nil {
-		// WAL lets pages read while results are being saved. The file itself
-		// remembers it, so once is enough, and doing it last means a file
-		// that's refused isn't touched.
-		_, err = db.ExecContext(ctx, "PRAGMA journal_mode = WAL")
+		// Last, so a file that's refused isn't touched.
+		err = useWAL(ctx, db)
 	}
 	if err != nil {
 		db.Close()
 		return nil, err
 	}
 	return db, nil
+}
+
+// useWAL switches the file to WAL mode, which lets pages read while results
+// are being saved. The file remembers it, so this only does something once.
+//
+// The switch needs the file to itself, and SQLite doesn't apply the busy
+// timeout to it: with another process in the file it fails right away. So the
+// waiting happens here.
+func useWAL(ctx context.Context, db *sql.DB) error {
+	ctx, cancel := context.WithTimeout(ctx, lockTimeout)
+	defer cancel()
+	for {
+		_, err := db.ExecContext(ctx, "PRAGMA journal_mode = WAL")
+		var sqlErr *sqlite.Error
+		// The low byte is the kind of error, the rest is detail.
+		if !errors.As(err, &sqlErr) || sqlErr.Code()&0xff != sqlite3.SQLITE_BUSY {
+			return err
+		}
+		select {
+		case <-time.After(20 * time.Millisecond):
+		case <-ctx.Done():
+			return fmt.Errorf("wait for another process: %w", err)
+		}
+	}
 }
 
 // dsn builds the address the driver opens. The settings are part of it
@@ -89,7 +117,8 @@ func dsn(path string) string {
 	}
 	settings := url.Values{
 		"_pragma": {
-			"busy_timeout(5000)",  // Wait for a lock instead of failing at once.
+			// Wait for a lock instead of failing at once.
+			fmt.Sprintf("busy_timeout(%d)", lockTimeout.Milliseconds()),
 			"synchronous(NORMAL)", // With WAL, a power cut can lose the last saves, never the file.
 			"foreign_keys(1)",     // Off by default in SQLite.
 		},
