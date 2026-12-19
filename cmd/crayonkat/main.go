@@ -95,6 +95,13 @@ func run() error {
 		return err
 	}
 	defer db.Close()
+	// The last checks from before the restart, so the page doesn't start empty.
+	err = db.Replay(ctx, monitors, status.HistorySize, func(m scheduler.Monitor, res probe.Result, at time.Time) {
+		store.Record(m.Name, res, at)
+	})
+	if err != nil {
+		return err
+	}
 	writer, err := db.StartWriter(ctx, monitors)
 	if err != nil {
 		return err

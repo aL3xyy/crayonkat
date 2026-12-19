@@ -40,6 +40,8 @@ func TestHumanSpan(t *testing.T) {
 		{12*time.Minute + 59*time.Second, "12 min"},
 		{time.Hour, "1 h"},
 		{2*time.Hour + 5*time.Minute, "2 h 5 min"},
+		{47*time.Hour + 5*time.Minute, "47 h 5 min"},
+		{71 * time.Hour, "2 days"},
 	}
 	for _, tt := range tests {
 		if got := humanSpan(tt.d); got != tt.want {
@@ -199,6 +201,24 @@ func TestResponseText(t *testing.T) {
 	}
 }
 
+func TestClock(t *testing.T) {
+	now := time.Date(2026, 12, 19, 0, 5, 0, 0, time.UTC)
+	tests := []struct {
+		at   time.Time
+		want string
+	}{
+		{now.Add(-5 * time.Minute), "00:00"},
+		// Minutes ago, but already yesterday.
+		{now.Add(-6 * time.Minute), "18 Dec 23:59"},
+		{now.AddDate(0, -1, 0), "19 Nov 00:05"},
+	}
+	for _, tt := range tests {
+		if got := clock(tt.at, now, "15:04"); got != tt.want {
+			t.Errorf("clock(%s) = %q, want %q", tt.at, got, tt.want)
+		}
+	}
+}
+
 func TestSinceText(t *testing.T) {
 	now := sinceBase.Add(12 * time.Minute)
 	tests := []struct {
@@ -220,6 +240,9 @@ func TestSinceText(t *testing.T) {
 			}
 		})
 	}
+	if got, want := sinceText(timed(up, down), now.AddDate(0, 0, 1)), "since 18 Dec 14:00 (24 h 11 min)"; got != want {
+		t.Errorf("sinceText() a day later = %q, want %q", got, want)
+	}
 }
 
 func TestOutageText(t *testing.T) {
@@ -237,10 +260,17 @@ func TestOutageText(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := outageText(tt.checks, now); got != tt.want {
+			if got := outageText(tt.checks, now, true); got != tt.want {
 				t.Errorf("outageText() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+	tomorrow := now.AddDate(0, 0, 1)
+	if got, want := outageText(timed(up, down), tomorrow, true), "Now, since 18 Dec 14:00:30"; got != want {
+		t.Errorf("outageText() a day later = %q, want %q", got, want)
+	}
+	if got, want := outageText(withReason(timed(down, up), 0, probe.ReasonDNS), tomorrow, true), "18 Dec 14:00:00, for 30 s (DNS)"; got != want {
+		t.Errorf("outageText() a day later = %q, want %q", got, want)
 	}
 }
 

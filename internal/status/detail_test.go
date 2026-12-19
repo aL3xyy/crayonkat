@@ -61,7 +61,7 @@ func TestRecentChecks(t *testing.T) {
 	cs := timed(up, down)
 	cs[0].StatusCode, cs[0].Latency = 200, 212*time.Millisecond
 	cs[1].Reason, cs[1].Latency = probe.ReasonTimeout, 15*time.Second
-	got := recentChecks(cs, "HTTPS")
+	got := recentChecks(cs, "HTTPS", sinceBase)
 	// Newest first, the way people read a log.
 	want := []recentCheck{
 		{Time: "14:00:30", State: "down", Word: "Down", Response: "No response", Took: "15.0 s", What: "Timed out. No answer in time."},
@@ -71,8 +71,12 @@ func TestRecentChecks(t *testing.T) {
 		t.Errorf("recentChecks() = %+v\nwant %+v", got, want)
 	}
 
-	many := make([]Check, historySize)
-	if n := len(recentChecks(many, "TCP")); n != recentRows {
+	if got := recentChecks(cs, "HTTPS", sinceBase.AddDate(0, 0, 1))[0].Time; got != "18 Dec 14:00:30" {
+		t.Errorf("time a day later = %q, want the date too", got)
+	}
+
+	many := make([]Check, HistorySize)
+	if n := len(recentChecks(many, "TCP", sinceBase)); n != recentRows {
 		t.Errorf("rows = %d, want the newest %d", n, recentRows)
 	}
 }

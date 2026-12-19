@@ -54,7 +54,14 @@ func TestUptime(t *testing.T) {
 
 func TestHeadline(t *testing.T) {
 	mon := func(name string, statuses ...probe.Status) MonitorStatus {
-		return MonitorStatus{Name: name, Checks: checks(statuses...)}
+		return MonitorStatus{Name: name, Interval: 30 * time.Second, Checks: timed(statuses...)}
+	}
+	now := sinceBase.Add(time.Minute)
+	old := func(m MonitorStatus) MonitorStatus {
+		for i := range m.Checks {
+			m.Checks[i].At = m.Checks[i].At.Add(-time.Hour)
+		}
+		return m
 	}
 	tests := []struct {
 		name string
@@ -78,13 +85,19 @@ func TestHeadline(t *testing.T) {
 		// would claim more than is known.
 		{"some not known yet", []MonitorStatus{mon("a", up), mon("b"), mon("c", unknown)},
 			headline{Lead: "1 of 3 monitors ", Word: "up", State: "up", Note: "The rest have no result yet"}},
+		// After a restart the old checks are back, but they say nothing about
+		// now, good or bad.
+		{"only old checks", []MonitorStatus{old(mon("a", up)), old(mon("b", down))},
+			headline{Word: "Waiting", Tail: " for the first checks", State: "waiting", Note: "Results show up after the first round of checks"}},
+		{"one old check", []MonitorStatus{mon("a", up), old(mon("b", down))},
+			headline{Lead: "1 of 2 monitors ", Word: "up", State: "up", Note: "The rest have no result yet"}},
 		// Every latest result UNKNOWN: no evidence either way.
 		{"only unknown", []MonitorStatus{mon("a", up, unknown), mon("b")},
 			headline{Lead: "Status ", Word: "unknown", State: "unknown", Note: "The latest checks couldn't tell either way"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := summary(tt.snap); got != tt.want {
+			if got := summary(tt.snap, now); got != tt.want {
 				t.Errorf("summary() = %+v\nwant %+v", got, tt.want)
 			}
 		})
@@ -103,6 +116,8 @@ func TestAgo(t *testing.T) {
 		{now.Add(-59 * time.Second), "59s ago"},
 		{now.Add(-time.Minute), "1m ago"},
 		{now.Add(-90 * time.Minute), "1h ago"},
+		{now.Add(-47 * time.Hour), "47h ago"},
+		{now.Add(-71 * time.Hour), "2d ago"},
 		// The page renders a moment after the store, so "at" can be a hair
 		// in the future on a clock adjustment. Never show a negative age.
 		{now.Add(time.Second), "just now"},
@@ -118,7 +133,7 @@ func TestBuildRow(t *testing.T) {
 	now := sinceBase.Add(2 * time.Minute)
 	mon := func(c Check) MonitorStatus {
 		c.At = sinceBase
-		return MonitorStatus{Name: "api", Target: "https://api.example", Interval: 30 * time.Second, Checks: []Check{c}}
+		return MonitorStatus{Name: "api", Target: "https://api.example", Interval: time.Minute, Checks: []Check{c}}
 	}
 	tests := []struct {
 		name                    string
@@ -152,15 +167,58 @@ func TestBuildRow(t *testing.T) {
 	}
 }
 
+// After CrayonKat was off, the row keeps its history but doesn't pass the old
+// state off as the current one.
+func TestBuildRowOldChecks(t *testing.T) {
+	m := MonitorStatus{Name: "api", Target: "https://api.example", Interval: 30 * time.Second, Checks: timed(up, down)}
+	m.Checks[0].Latency = 200 * time.Millisecond
+	r := buildRow(m, sinceBase.Add(24*time.Hour), false)
+	got := []string{r.State, r.Word, r.Latency, r.What, r.Since, r.Response, r.Checked, r.Uptime, r.ResponseTime, r.LastOutage, r.Bars[HistorySize-1].Title}
+	want := []string{"waiting", "Waiting", "–", "No recent check, so its state isn't known yet.", "", "–",
+		"23h ago", "50%", "200 ms", "18 Dec 14:00:30, still down at the last check", "18 Dec 14:00:30 · Down"}
+	if !slices.Equal(got, want) {
+		t.Errorf("row =\n%q\nwant\n%q", got, want)
+	}
+}
+
+func TestCurrent(t *testing.T) {
+	const interval = 30 * time.Second
+	tests := []struct {
+		name string
+		age  time.Duration
+		want bool
+	}{
+		{"just finished", 0, true},
+		{"one run missing", interval + 10*time.Second, true},
+		{"on the edge", 75 * time.Second, true},
+		{"two runs missing", 76 * time.Second, false},
+		// The clock was set back a little, or a lot.
+		{"a moment ahead", -time.Second, true},
+		{"far ahead", -time.Hour, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := MonitorStatus{Interval: interval, Checks: timed(down, up)}
+			last, ok := m.current(m.Checks[1].At.Add(tt.age))
+			if ok != tt.want || last != m.Checks[1] {
+				t.Errorf("current() = %+v, %v; want the newest check, %v", last, ok, tt.want)
+			}
+		})
+	}
+	if _, ok := (MonitorStatus{Interval: interval}).current(sinceBase); ok {
+		t.Error("a monitor without checks has a current one")
+	}
+}
+
 func TestBuildRowBars(t *testing.T) {
 	m := MonitorStatus{Checks: timed(up, down)}
 	bars := buildRow(m, sinceBase, false).Bars
-	if len(bars) != historySize {
-		t.Fatalf("bars = %d, want %d", len(bars), historySize)
+	if len(bars) != HistorySize {
+		t.Fatalf("bars = %d, want %d", len(bars), HistorySize)
 	}
 	// Padded on the left, newest on the right, each with a tooltip.
 	want := []bar{{"empty", "No data"}, {"up", "14:00:00 · Up"}, {"down", "14:00:30 · Down"}}
-	if got := []bar{bars[0], bars[historySize-2], bars[historySize-1]}; !slices.Equal(got, want) {
+	if got := []bar{bars[0], bars[HistorySize-2], bars[HistorySize-1]}; !slices.Equal(got, want) {
 		t.Errorf("bars = %v, want %v", got, want)
 	}
 }

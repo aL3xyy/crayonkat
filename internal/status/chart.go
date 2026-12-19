@@ -13,15 +13,14 @@ import (
 const (
 	chartW    = 590
 	chartH    = 80
-	chartStep = chartW / (historySize - 1)
+	chartStep = chartW / (HistorySize - 1)
 )
 
 // chart is the response-time chart of an open row, as SVG point lists.
 type chart struct {
-	State string // the current status, which colours the line
-	Max   string // the label at the top of the y axis
-	Runs  []run  // one line per stretch of answered checks
-	Gaps  []gap  // one shaded band per stretch of DOWN checks
+	Max  string // the label at the top of the y axis
+	Runs []run  // one line per stretch of answered checks
+	Gaps []gap  // one shaded band per stretch of DOWN checks
 }
 
 // run is one unbroken stretch of the line, and the soft area under it.
@@ -53,8 +52,8 @@ func buildChart(checks []Check) (chart, bool) {
 	// 25% headroom, so the slowest point doesn't touch the top edge.
 	top := slowest + slowest/4
 
-	ch := chart{State: stateOf[checks[len(checks)-1].Status], Max: fmtLatency(top)}
-	pad := historySize - len(checks)
+	ch := chart{Max: fmtLatency(top)}
+	pad := HistorySize - len(checks)
 	x := func(i int) float64 { return float64((pad + i) * chartStep) }
 	y := func(i int) float64 { return chartH - float64(checks[i].Latency)/float64(top)*chartH }
 

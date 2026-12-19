@@ -136,8 +136,8 @@ func TestStoreConcurrent(t *testing.T) {
 	}
 	wg.Wait()
 
-	if got := len(s.Snapshot()[0].Checks); got != historySize {
-		t.Errorf("checks = %d, want %d", got, historySize)
+	if got := len(s.Snapshot()[0].Checks); got != HistorySize {
+		t.Errorf("checks = %d, want %d", got, HistorySize)
 	}
 }
 

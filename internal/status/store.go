@@ -11,9 +11,9 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
 )
 
-// historySize is how many checks the page keeps per monitor. That's 10 minutes
+// HistorySize is how many checks the page keeps per monitor. That's 10 minutes
 // on a 10s monitor and an hour on a 1m one, enough for the uptime bar.
-const historySize = 60
+const HistorySize = 60
 
 // Check is one finished check, as the page needs it.
 type Check struct {
@@ -33,12 +33,28 @@ type MonitorStatus struct {
 	Checks   []Check
 }
 
+// staleSlack is how much later than planned a check may finish and still be
+// on time: the 15s a check can take at most.
+const staleSlack = 15 * time.Second
+
+// current returns the latest check, if it's recent enough to say how the site
+// is doing now. It isn't when two runs in a row are missing, like after
+// CrayonKat was off or the laptop slept. A check from the future doesn't
+// count either: a Pi without a battery clock starts with an old time.
+func (m MonitorStatus) current(now time.Time) (Check, bool) {
+	if len(m.Checks) == 0 {
+		return Check{}, false
+	}
+	last := m.Checks[len(m.Checks)-1]
+	return last, now.Sub(last.At).Abs() <= 2*m.Interval+staleSlack
+}
+
 // history is a ring buffer: a fixed array where the newest check overwrites
 // the oldest one, so memory stays the same however long the program runs.
 type history struct {
-	checks [historySize]Check
+	checks [HistorySize]Check
 	next   int // the slot the next check goes into
-	count  int // how many slots are filled, up to historySize
+	count  int // how many slots are filled, up to HistorySize
 }
 
 // Store holds the recent checks of every monitor. The scheduler records into
@@ -101,8 +117,8 @@ func (s *Store) Record(name string, res probe.Result, at time.Time) {
 		CertExpiry: res.CertExpiry,
 		At:         at,
 	}
-	h.next = (h.next + 1) % historySize
-	h.count = min(h.count+1, historySize)
+	h.next = (h.next + 1) % HistorySize
+	h.count = min(h.count+1, HistorySize)
 }
 
 // Snapshot returns a copy of every monitor's checks, oldest first. It's a
@@ -116,9 +132,9 @@ func (s *Store) Snapshot() []MonitorStatus {
 		checks := make([]Check, 0, h.count)
 		// Once the ring has wrapped, the oldest check sits right after the
 		// newest one, not at index 0. Start there and go around.
-		oldest := (h.next - h.count + historySize) % historySize
+		oldest := (h.next - h.count + HistorySize) % HistorySize
 		for i := range h.count {
-			checks = append(checks, h.checks[(oldest+i)%historySize])
+			checks = append(checks, h.checks[(oldest+i)%HistorySize])
 		}
 		out = append(out, MonitorStatus{Name: m.Name, Target: m.Target, Interval: m.Interval, Checks: checks})
 	}

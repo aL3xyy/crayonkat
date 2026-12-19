@@ -37,11 +37,23 @@ func humanSpan(d time.Duration) string {
 	case d < time.Hour:
 		return fmt.Sprintf("%d min", d/time.Minute)
 	}
+	if d >= 48*time.Hour {
+		return fmt.Sprintf("%d days", d/(24*time.Hour))
+	}
 	h, m := d/time.Hour, d%time.Hour/time.Minute
 	if m == 0 {
 		return fmt.Sprintf("%d h", h)
 	}
 	return fmt.Sprintf("%d h %d min", h, m)
+}
+
+// clock shows a time of day, with the date in front when it isn't from today.
+// Checks from before a restart can be days old.
+func clock(t, now time.Time, layout string) string {
+	if t.Format(time.DateOnly) != now.Format(time.DateOnly) {
+		layout = "2 Jan " + layout
+	}
+	return t.Format(layout)
 }
 
 // every shows a check interval exactly, since it's a setting, not a
@@ -182,21 +194,25 @@ func sinceText(checks []Check, now time.Time) string {
 	case all:
 		return "for over " + humanSpan(now.Sub(start))
 	default:
-		return "since " + start.Format("15:04") + " (" + humanSpan(now.Sub(start)) + ")"
+		return "since " + clock(start, now, "15:04") + " (" + humanSpan(now.Sub(start)) + ")"
 	}
 }
 
-// outageText describes the newest outage among the kept checks. checks must
-// not be empty: a monitor with no checks shows the waiting text instead.
-func outageText(checks []Check, now time.Time) string {
+// outageText describes the newest outage among the kept checks. live says
+// whether the latest check is recent: if not, nobody knows if an outage is
+// still going on. checks must not be empty: a monitor with no checks shows the
+// waiting text instead.
+func outageText(checks []Check, now time.Time, live bool) string {
 	o, ok := lastOutage(checks)
 	switch {
 	case !ok:
 		return "None in the last " + humanSpan(now.Sub(checks[0].At))
+	case o.End.IsZero() && !live:
+		return clock(o.Start, now, "15:04:05") + ", still down at the last check"
 	case o.End.IsZero():
-		return "Now, since " + o.Start.Format("15:04:05")
+		return "Now, since " + clock(o.Start, now, "15:04:05")
 	default:
-		return fmt.Sprintf("%s, for %s (%s)", o.Start.Format("15:04:05"), humanSpan(o.End.Sub(o.Start)), reasonShort[o.Reason])
+		return fmt.Sprintf("%s, for %s (%s)", clock(o.Start, now, "15:04:05"), humanSpan(o.End.Sub(o.Start)), reasonShort[o.Reason])
 	}
 }
 

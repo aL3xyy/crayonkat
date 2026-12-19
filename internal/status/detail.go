@@ -7,7 +7,7 @@ import (
 )
 
 // This file is the full details page of one monitor, at /m/{name}. Only the
-// last historySize checks are kept in memory, so everything on it covers
+// last HistorySize checks are kept in memory, so everything on it covers
 // those; longer history (24 hours, incidents) needs the database.
 
 // recentRows is how many of the newest checks the table lists.
@@ -54,7 +54,7 @@ func buildDetail(m MonitorStatus, now time.Time, opts Options, fromHere bool) de
 		Local:   local,
 		Row:     buildRow(m, now, opts.ShowLinks),
 		Address: addressFor(m.Target, opts.ShowLinks, local),
-		Recent:  recentChecks(m.Checks, kindOf(m.Target)),
+		Recent:  recentChecks(m.Checks, kindOf(m.Target), now),
 	}
 	if lo, hi, ok := latencyRange(m.Checks); ok {
 		p.Min, p.Max = fmtLatency(lo), fmtLatency(hi)
@@ -94,12 +94,12 @@ func latencyRange(checks []Check) (lo, hi time.Duration, ok bool) {
 // recentChecks lists the newest recentRows checks, newest first. Took is
 // shown for every check: here it reads as how long the check ran, which is
 // true for a timeout too.
-func recentChecks(checks []Check, kind string) []recentCheck {
+func recentChecks(checks []Check, kind string, now time.Time) []recentCheck {
 	var out []recentCheck
 	for i := len(checks) - 1; i >= 0 && len(out) < recentRows; i-- {
 		c := checks[i]
 		rc := recentCheck{
-			Time:     c.At.Format("15:04:05"),
+			Time:     clock(c.At, now, "15:04:05"),
 			State:    stateOf[c.Status],
 			Word:     wordOf(c.Status, c.Reason),
 			Response: responseText(kind, c),

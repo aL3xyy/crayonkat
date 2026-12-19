@@ -50,7 +50,7 @@ type row struct {
 	Kind    string // HTTPS, HTTP, TCP, DNS or TLS
 	State   string // CSS class: up, degraded, down, unknown or waiting
 	Word    string // the status as a word for people
-	Bars    []bar  // historySize of them, oldest first, padded with "empty"
+	Bars    []bar  // HistorySize of them, oldest first, padded with "empty"
 	Uptime  string
 	Latency string // "–" unless the latest check got an answer
 
@@ -64,7 +64,7 @@ type row struct {
 	HasCert      bool
 	LastOutage   string
 	Every        string // check interval, like "30 s"
-	Checked      string // how long ago the latest check finished
+	Checked      string // how long ago the latest check finished; empty before the first one
 	Link         string // only with -show-links, and only for http(s)
 	Chart        chart
 	HasChart     bool
@@ -87,7 +87,7 @@ var stateOf = map[probe.Status]string{
 // buildPage turns a snapshot into the page. now is passed in so tests don't
 // depend on the clock.
 func buildPage(snap []MonitorStatus, now time.Time, showLinks bool) page {
-	h := summary(snap)
+	h := summary(snap, now)
 	p := page{Headline: h, Cat: cats[moodOf[h.State]], Updated: now.Format("15:04:05"), Rows: make([]row, 0, len(snap))}
 	for _, m := range snap {
 		p.Rows = append(p.Rows, buildRow(m, now, showLinks))
@@ -99,7 +99,7 @@ func buildRow(m MonitorStatus, now time.Time, showLinks bool) row {
 	r := row{
 		Name:    m.Name,
 		Kind:    kindOf(m.Target),
-		Bars:    bars(m.Checks),
+		Bars:    bars(m.Checks, now),
 		Uptime:  uptime(m.Checks),
 		Latency: "–",
 		Every:   every(m.Interval),
@@ -110,17 +110,22 @@ func buildRow(m MonitorStatus, now time.Time, showLinks bool) row {
 		return r
 	}
 
-	last := m.Checks[len(m.Checks)-1]
-	r.State, r.Word = stateOf[last.Status], wordOf(last.Status, last.Reason)
-	r.Response = responseText(r.Kind, last)
+	last, live := m.current(now)
 	r.Checked = ago(now, last.At)
-	r.LastOutage = outageText(m.Checks, now)
+	r.LastOutage = outageText(m.Checks, now, live)
 	r.Cert, r.HasCert = certLine(m.Checks, now)
 	r.Chart, r.HasChart = buildChart(m.Checks)
 	if avg, p95, ok := responseTime(m.Checks); ok {
 		r.ResponseTime, r.ResponseP95 = fmtLatency(avg), fmtLatency(p95)
 	}
 
+	if !live {
+		r.State, r.Word, r.Response = "waiting", "Waiting", "–"
+		r.What = "No recent check, so its state isn't known yet."
+		return r
+	}
+	r.State, r.Word = stateOf[last.Status], wordOf(last.Status, last.Reason)
+	r.Response = responseText(r.Kind, last)
 	switch last.Status {
 	case probe.StatusUp:
 		r.Latency = fmtLatency(last.Latency)
@@ -139,16 +144,16 @@ func buildRow(m MonitorStatus, now time.Time, showLinks bool) row {
 	return r
 }
 
-// bars lays the checks out in historySize slots, padded on the left so the
+// bars lays the checks out in HistorySize slots, padded on the left so the
 // newest check is always at the right end.
-func bars(checks []Check) []bar {
-	out := make([]bar, historySize)
-	pad := historySize - len(checks)
+func bars(checks []Check, now time.Time) []bar {
+	out := make([]bar, HistorySize)
+	pad := HistorySize - len(checks)
 	for i := range pad {
 		out[i] = bar{"empty", "No data"}
 	}
 	for i, c := range checks {
-		out[pad+i] = bar{stateOf[c.Status], c.At.Format("15:04:05") + " · " + wordOf(c.Status, c.Reason)}
+		out[pad+i] = bar{stateOf[c.Status], clock(c.At, now, "15:04:05") + " · " + wordOf(c.Status, c.Reason)}
 	}
 	return out
 }
@@ -257,19 +262,20 @@ func daysLeft(expiry, now time.Time) int {
 	return int(math.Floor(expiry.Sub(now).Hours() / 24))
 }
 
-// summary writes the headline from each monitor's latest check. DOWN wins
+// summary writes the headline from each monitor's current check. DOWN wins
 // over DEGRADED. Monitors still waiting, or whose latest check is UNKNOWN,
 // don't count either way, but they stop the page from saying "All up". If no
 // monitor has a known result, the page says so instead of guessing.
-func summary(snap []MonitorStatus) headline {
+func summary(snap []MonitorStatus, now time.Time) headline {
 	var checked, up, down, degraded int
 	var downName, degradedName string
 	for _, m := range snap {
-		if len(m.Checks) == 0 {
+		last, live := m.current(now)
+		if !live {
 			continue
 		}
 		checked++
-		switch m.Checks[len(m.Checks)-1].Status {
+		switch last.Status {
 		case probe.StatusUp:
 			up++
 		case probe.StatusDown:
@@ -322,7 +328,9 @@ func ago(now, at time.Time) string {
 		return fmt.Sprintf("%ds ago", int(d/time.Second))
 	case d < time.Hour:
 		return fmt.Sprintf("%dm ago", int(d/time.Minute))
-	default:
+	case d < 48*time.Hour:
 		return fmt.Sprintf("%dh ago", int(d/time.Hour))
+	default:
+		return fmt.Sprintf("%dd ago", int(d/(24*time.Hour)))
 	}
 }

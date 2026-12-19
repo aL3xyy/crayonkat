@@ -18,7 +18,7 @@ kept in memory; longer history needs the database. */}}
       {{if $.Local}}<a class="btn btn-ghost" href="/admin/monitors/{{path .Name}}/edit">Edit</a>{{end}}
     </div>
   </header>
-  {{if eq .State "waiting"}}
+  {{if not .Checked}}
   <p class="mp-state dim">No checks yet. The first result shows up within {{.Every}}.</p>
   {{else}}
   <p class="mp-state"><span class="kw-{{.State}}">{{.Word}}</span>{{with .Since}} {{.}}{{end}}{{with .What}}<span class="dim"> · {{.}}</span>{{end}}</p>
@@ -33,7 +33,7 @@ kept in memory; longer history needs the database. */}}
   <section class="card block">
     <div class="block-h"><h2>Last {{len .Bars}} checks</h2><span class="dim">{{.Kind}} every {{.Every}}</span></div>
     <div class="bars">{{range .Bars}}<i class="b-{{.State}}" title="{{.Title}}"></i>{{end}}</div>
-    <div class="axis"><span>older</span><span>now</span></div>
+    <div class="axis"><span>older</span><span>newer</span></div>
   </section>
 
   {{if .HasChart}}
@@ -43,7 +43,7 @@ kept in memory; longer history needs the database. */}}
       <span><b>{{.ResponseTime}}</b> avg</span><span><b>{{$.Min}}</b> min</span><span><b>{{$.Max}}</b> max</span><span><b>{{.ResponseP95}}</b> p95</span>
       {{if .Chart.Gaps}}<span class="gap-l">No response</span>{{end}}
     </div>
-    <figure class="spark big sp-{{.Chart.State}}">
+    <figure class="spark big sp-{{.State}}">
       <div class="spark-body">
         <div class="spark-y"><span>{{.Chart.Max}}</span><span>0</span></div>
         <svg viewBox="0 0 590 80" preserveAspectRatio="none" role="img" aria-label="Response time chart">

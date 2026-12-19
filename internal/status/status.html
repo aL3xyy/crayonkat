@@ -28,7 +28,7 @@
       <span class="c-num c-lat" data-l="Latency">{{.Latency}}</span>
       <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
     </summary>
-    {{if eq .State "waiting"}}
+    {{if not .Checked}}
     <div class="detail"><p class="dim">No checks yet. The first result shows up within {{.Every}}.</p></div>
     {{else}}
     <div class="detail">
@@ -45,7 +45,7 @@
         <div><dt>Checks</dt><dd>{{.Kind}} every {{.Every}} <span class="dim">· last {{.Checked}}</span></dd></div>
       </dl>
       {{if .HasChart}}
-      <figure class="spark sp-{{.Chart.State}}">
+      <figure class="spark sp-{{.State}}">
         <figcaption>Response time{{if .Chart.Gaps}}<span class="gap-l">No response</span>{{end}}</figcaption>
         <div class="spark-body">
           <div class="spark-y"><span>{{.Chart.Max}}</span><span>0</span></div>

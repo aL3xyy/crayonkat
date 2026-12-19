@@ -55,6 +55,30 @@ func TestHandler(t *testing.T) {
 	}
 }
 
+// Right after a restart only old checks are known. Both pages show them, and
+// neither claims that the site is down now.
+func TestHandlerOldChecks(t *testing.T) {
+	s := NewStore(monitors("shop"))
+	old := time.Now().Add(-72 * time.Hour)
+	s.Record("shop", probe.Result{Status: probe.StatusUp, Latency: time.Second}, old.Add(-time.Minute))
+	s.Record("shop", probe.Result{Status: probe.StatusDown, Reason: probe.ReasonRefused}, old)
+	for _, path := range []string{"/", "/m/shop"} {
+		rec := httptest.NewRecorder()
+		Handler(s, Options{}).ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		body := rec.Body.String()
+		for _, want := range []string{"Waiting", "No recent check", "3d ago", "still down at the last check", "sp-waiting"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s is missing %q", path, want)
+			}
+		}
+		for _, never := range []string{"No checks yet", "shop is", "Now, since"} {
+			if strings.Contains(body, never) {
+				t.Errorf("%s shows %q", path, never)
+			}
+		}
+	}
+}
+
 func TestHandlerLinks(t *testing.T) {
 	ms := []scheduler.Monitor{
 		{Name: "shop", Target: "https://shop.example", Interval: 30 * time.Second},
