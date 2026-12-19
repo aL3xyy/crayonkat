@@ -22,6 +22,8 @@ const (
 	queueSize = 4096
 	// A full disk shouldn't be filled further by its own error messages.
 	logEvery = time.Minute
+	// How often old history is deleted.
+	cleanEvery = time.Hour
 )
 
 // site is what makes a monitor the same one across restarts. A new target is
@@ -72,6 +74,7 @@ type Writer struct {
 type disk interface {
 	saveChanges(context.Context, []rowChange) error
 	saveChecks(context.Context, []check) error
+	clean(ctx context.Context, now time.Time, listed map[int64]bool, after int64) (next int64, err error)
 }
 
 // StartWriter starts saving checks of the given monitors. Call Stop to save
@@ -160,13 +163,15 @@ func (w *Writer) Stop(ctx context.Context) error {
 }
 
 // run collects checks and saves them every few seconds, until the queue is
-// closed and empty.
+// closed and empty. Cleaning up happens in between, one small step per save.
 func (w *Writer) run(ctx context.Context) {
 	defer close(w.done)
 	tick := time.NewTicker(saveEvery)
 	defer tick.Stop()
 	var batch []check
 	var lost losses
+	var cleaned int64       // The last monitor this round of cleaning got to.
+	nextClean := time.Now() // Right away: the program may not run for an hour.
 	flush := func() {
 		if err := w.flush(ctx, batch); err != nil {
 			lost.failed += int64(len(batch))
@@ -186,6 +191,15 @@ func (w *Writer) run(ctx context.Context) {
 			batch = append(batch, c)
 		case <-tick.C:
 			flush()
+			if !time.Now().Before(nextClean) {
+				var err error
+				if cleaned, err = w.disk.clean(ctx, time.Now(), w.listed(), cleaned); err != nil {
+					lost.err = fmt.Errorf("delete old history: %w", err)
+				}
+				if cleaned == 0 { // Done, or failed and not worth repeating every few seconds.
+					nextClean = time.Now().Add(cleanEvery)
+				}
+			}
 			if time.Since(lost.logged) >= logEvery {
 				lost.log()
 			}
@@ -222,6 +236,17 @@ func (w *Writer) flushChanges(ctx context.Context) error {
 	w.changes = w.changes[len(changes):]
 	w.mu.Unlock()
 	return nil
+}
+
+// listed returns the ids of the monitors in the list.
+func (w *Writer) listed() map[int64]bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	ids := make(map[int64]bool, len(w.rows))
+	for _, r := range w.rows {
+		ids[r.id] = true
+	}
+	return ids
 }
 
 // losses counts the checks that didn't make it into the file since the last

@@ -76,16 +76,8 @@ func rename(ctx context.Context, tx *sql.Tx, id int64, to site) error {
 	case err != nil:
 		return err
 	default:
-		// The monitor goes last, because the others refer to it.
-		for _, q := range []string{
-			`DELETE FROM checks WHERE monitor_id = ?`,
-			`DELETE FROM hours WHERE monitor_id = ?`,
-			`DELETE FROM incidents WHERE monitor_id = ?`,
-			`DELETE FROM monitors WHERE id = ?`,
-		} {
-			if _, err := tx.ExecContext(ctx, q, old); err != nil {
-				return err
-			}
+		if err := deleteMonitor(ctx, tx, old); err != nil {
+			return err
 		}
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE monitors SET name = ? WHERE id = ?`, to.name, id)

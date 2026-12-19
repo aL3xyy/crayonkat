@@ -34,6 +34,10 @@ type fakeDisk struct {
 
 func (f *fakeDisk) saveChanges(context.Context, []rowChange) error { return nil }
 
+func (f *fakeDisk) clean(context.Context, time.Time, map[int64]bool, int64) (int64, error) {
+	return 0, nil
+}
+
 func (f *fakeDisk) saveChecks(ctx context.Context, checks []check) error {
 	if f.save != nil {
 		if err := f.save(ctx); err != nil {
