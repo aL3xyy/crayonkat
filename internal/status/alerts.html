@@ -120,6 +120,7 @@ data-live element from a fresh page after a change. */}}
   </form>
   {{end}}
   <p class="foot">Alerts go out after two failed checks in a row, so a short hiccup stays quiet.</p>
+  {{template "version" .Nav}}
 </main>
 {{template "enter-script"}}
 {{template "theme-script"}}

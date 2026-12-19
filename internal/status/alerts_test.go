@@ -22,6 +22,14 @@ const (
 // says, usually nothing.
 func alertServer(t *testing.T, webhook string) (http.Handler, *alert.Control) {
 	t.Helper()
+	c := newTestControl(t, webhook)
+	m, _, _ := newTestMonitors(t)
+	return Handler(NewStore(nil), Options{Monitors: m, Alerts: c}), c
+}
+
+// newTestControl runs a real alerter that saves to a temp folder.
+func newTestControl(t *testing.T, webhook string) *alert.Control {
+	t.Helper()
 	t.Setenv("CRAYONKAT_TELEGRAM_TOKEN", "")
 	t.Setenv("CRAYONKAT_TELEGRAM_CHAT_ID", "")
 	t.Setenv("CRAYONKAT_DISCORD_WEBHOOK", webhook)
@@ -31,8 +39,7 @@ func alertServer(t *testing.T, webhook string) (http.Handler, *alert.Control) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, _, _ := newTestMonitors(t)
-	return Handler(NewStore(nil), Options{Monitors: m, Alerts: c}), c
+	return c
 }
 
 func TestAlertsSave(t *testing.T) {

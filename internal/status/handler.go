@@ -66,6 +66,9 @@ type Updates interface {
 type nav struct {
 	Active string // "status", "admin" or "alerts"
 	Admin  bool
+	// Version goes in the footer of dashboard pages, for bug reports. Public
+	// pages leave it empty: a version tells strangers which bugs to try.
+	Version string
 }
 
 // Handler serves the status page at GET /, each monitor's details at

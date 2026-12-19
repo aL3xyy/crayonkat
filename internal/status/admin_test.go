@@ -313,17 +313,34 @@ func TestAdminListState(t *testing.T) {
 	}
 }
 
-// For bug reports and backups. The public page doesn't tell.
+// The version is on every dashboard page, for bug reports; the folder on the
+// main one, for backups. Public pages show neither: a version tells strangers
+// which bugs to try.
 func TestAdminAbout(t *testing.T) {
-	m, _, _ := newTestMonitors(t)
-	h := Handler(NewStore(nil), Options{Monitors: m, Version: "v1.2.3", Folder: "/home/me/crayonkat"})
-	body := do(h, "GET", "/admin", nil).Body.String()
-	for _, want := range []string{"v1.2.3", "/home/me/crayonkat"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the dashboard doesn't show %s", want)
+	m, _, _ := newTestMonitors(t, mon("blog"))
+	h := Handler(NewStore([]scheduler.Monitor{mon("blog")}), Options{Monitors: m, Alerts: newTestControl(t, ""), Version: "v1.2.3", Folder: "/home/me/crayonkat"})
+	tests := []struct {
+		path            string
+		version, folder bool
+	}{
+		{"/admin", true, true},
+		{"/admin/new", true, false},
+		{"/admin/monitors/blog/edit", true, false},
+		{"/admin/alerts", true, false},
+		{"/", false, false},
+		{"/m/blog", false, false},
+	}
+	for _, tt := range tests {
+		res := do(h, "GET", tt.path, nil)
+		if res.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d", tt.path, res.Code)
 		}
-		if strings.Contains(do(h, "GET", "/", nil).Body.String(), want) {
-			t.Errorf("the status page shows %s", want)
+		body := res.Body.String()
+		if got := strings.Contains(body, "CrayonKat v1.2.3"); got != tt.version {
+			t.Errorf("GET %s shows the version: %v, want %v", tt.path, got, tt.version)
+		}
+		if got := strings.Contains(body, "/home/me/crayonkat"); got != tt.folder {
+			t.Errorf("GET %s shows the folder: %v, want %v", tt.path, got, tt.folder)
 		}
 	}
 }

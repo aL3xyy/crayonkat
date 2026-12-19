@@ -114,7 +114,7 @@ type adminPage struct {
 	Rows []adminRow
 	Cat  template.HTML // shown when there are no monitors yet
 
-	Version, Folder string
+	Folder string
 	// Updates is false for a build that never looks, which then has no
 	// switch either. Newer is set when there's a release to download.
 	Updates, UpdatesOn bool
@@ -129,7 +129,7 @@ func (a *admin) list(w http.ResponseWriter, r *http.Request) {
 			latest[m.Name] = c
 		}
 	}
-	p := adminPage{Nav: nav{Active: "admin", Admin: true}, Cat: cats["invite"], Version: a.version, Folder: a.folder}
+	p := adminPage{Nav: a.nav("admin"), Cat: cats["invite"], Folder: a.folder}
 	if a.updates != nil {
 		p.Updates, p.UpdatesOn = true, a.updates.On()
 		if r, ok := a.updates.Found(); ok {
@@ -263,8 +263,13 @@ func (a *admin) save(w http.ResponseWriter, r *http.Request, f monitorForm, appl
 	http.Redirect(w, r, "/admin", http.StatusSeeOther)
 }
 
+// nav is the header and footer data every dashboard page shares.
+func (a *admin) nav(active string) nav {
+	return nav{Active: active, Admin: true, Version: a.version}
+}
+
 func (a *admin) renderForm(w http.ResponseWriter, f monitorForm, code int) {
-	f.Nav = nav{Active: "admin", Admin: true}
+	f.Nav = a.nav("admin")
 	f.Kinds = kindOptions(f.Kind)
 	f.Intervals = intervalOptions(f.Interval)
 	if list := a.monitors.List(); f.Editing != "" && len(list) > 0 {

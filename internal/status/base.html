@@ -503,6 +503,10 @@ picture, so it also shows when the file is gone. Takes anything with a Name
 and a Picture. */}}
 {{define "pic"}}<span class="pic" aria-hidden="true">{{initial .Name}}{{with .Picture}}<img src="/pictures/{{.}}" alt="" loading="lazy" onerror="this.remove()">{{end}}</span>{{end}}
 
+{{/* The version line at the bottom of a dashboard page. Takes a nav; public
+pages have no version, so nothing shows there. */}}
+{{define "version"}}{{with .Version}}<p class="foot about">CrayonKat {{.}}</p>{{end}}{{end}}
+
 {{/* The top bar. Takes a nav. */}}
 {{define "top"}}<header class="top"><div class="wrap top-in">
   <span class="brand">CrayonKat</span>

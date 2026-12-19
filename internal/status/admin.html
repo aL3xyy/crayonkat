@@ -36,7 +36,7 @@
     <a class="btn btn-primary btn-lg" href="/admin/new">Add your first monitor</a>
   </section>
   {{end}}
-  <p class="foot about">CrayonKat {{.Version}} · saved in <code>{{.Folder}}</code></p>
+  <p class="foot about">CrayonKat {{.Nav.Version}} · saved in <code>{{.Folder}}</code></p>
   {{if .Updates}}
   <form class="foot about" method="post" action="/admin/updates">
     <input type="hidden" name="on" value="{{if .UpdatesOn}}0{{else}}1{{end}}">
@@ -212,6 +212,7 @@ glides into its place from wherever it was let go. */}}
     <form method="post" action="/admin/monitors/{{path .Editing}}/delete"><button type="submit" class="btn btn-danger">Remove {{.Editing}}</button></form>
   </section>
   {{end}}
+  {{template "version" .Nav}}
 </main>
 {{template "enter-script"}}
 {{template "theme-script"}}

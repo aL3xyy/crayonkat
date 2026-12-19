@@ -100,7 +100,7 @@ func (a *admin) renderAlerts(w http.ResponseWriter, r *http.Request, ans answer,
 		}
 	}
 	p := alertsPage{
-		Nav: nav{Active: "alerts", Admin: true}, FromEnv: a.alerts.FromEnv,
+		Nav: a.nav("alerts"), FromEnv: a.alerts.FromEnv,
 		On: channelNames[saved.Channel], Paused: saved.Paused,
 		Discord: row(alert.OnDiscord), Telegram: row(alert.OnTelegram),
 		Form: form, Standard: standardTexts, Suggestions: suggestedTexts,
