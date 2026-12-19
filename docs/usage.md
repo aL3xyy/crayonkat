@@ -34,11 +34,21 @@ It also serves a **status page** at <http://127.0.0.1:8080>. The headline says w
 
 Targets are never shown by default, only names, so the page is safe to share. `-show-links` adds a "Visit site" link for `http(s)` monitors (without any password or query string in the address); `tcp://`, `dns://` and `tls://` targets stay hidden even then.
 
-Flags: `-monitors` (default `monitors.json`), `-workers` (default `100`), `-show-links` (default off), `-db` (the history file, default `crayonkat.db` next to the monitors file) and `-addr` (default `127.0.0.1:8080`, so only this machine can open the page). Use `-addr :8080` to make the page reachable from other machines, which is also what a Docker container needs, since a port mapping can't reach `127.0.0.1` inside it. The startup log then lists the machine's network addresses, like `http://192.168.1.20:8080`, to open from a phone on the same WiFi.
+Flags: `-monitors` (default `monitors.json`, see [where things are saved](#where-things-are-saved)), `-version` (print the version and stop), `-workers` (default `100`), `-show-links` (default off), `-db` (the history file, default `crayonkat.db` next to the monitors file) and `-addr` (default `127.0.0.1:8080`, so only this machine can open the page). Use `-addr :8080` to make the page reachable from other machines, which is also what a Docker container needs, since a port mapping can't reach `127.0.0.1` inside it. The startup log then lists the machine's network addresses, like `http://192.168.1.20:8080`, to open from a phone on the same WiFi.
 
 **The dashboard only works on the machine CrayonKat runs on**, because there's no login yet. It's turned off with `-addr :8080`, and then monitors are edited in the file. Even on localhost, requests that name another host (DNS rebinding), requests marked by a proxy or tunnel, and forms posted from other websites (cross-site request forgery) are refused. Don't point a reverse proxy or tunnel at the default `127.0.0.1:8080`: use `-addr :8080` for that, which turns the dashboard off.
 
 **Seeing it from anywhere:** [Tailscale](https://tailscale.com) puts your phone and the machine on one private network, so `http://<machine>:8080` works from anywhere without opening a port. [Cloudflare Tunnel](https://www.cloudflare.com/products/tunnel/) gives the status page a public link. Either way, run with `-addr :8080` so the page is reachable, and think before adding `-show-links` to a public page. Ctrl+C or `SIGTERM` stops it: no new checks start, running ones get 5 seconds to finish before they're cancelled, and the page stops at the same time.
+
+### Where things are saved
+
+The monitors, the history, the alert settings and the pictures are all in one folder. The bottom of the dashboard says which one.
+
+- **With `-monitors`,** it's the folder of that file.
+- **Otherwise it's the folder CrayonKat was started in.**
+- **On Windows,** it's `%LocalAppData%\CrayonKat`, unless the folder it was started in already has a `monitors.json` or a `crayonkat.db`.
+
+**Double-clicking it on Windows** opens the dashboard in the browser, or the status page once there are monitors. A window with the log stays open, and closing it stops CrayonKat. Double-clicking it again just opens the page.
 
 ## History
 
