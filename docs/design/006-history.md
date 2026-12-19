@@ -1,6 +1,6 @@
 # 006 — History that survives a restart
 
-Status: In progress · task 1 done · written before the code
+Status: In progress · tasks 1–2 done · written before the code
 
 ## Problem
 
@@ -200,7 +200,7 @@ A damaged file, no permission or a newer version stops the program at startup wi
 ## Tasks
 
 1. ✅ Open the file, create the tables, run upgrades. Measure memory and program size. [ADR 0002](../adr/0002-sqlite-for-history.md): SQLite and the driver.
-2. The writer: queue, batches, hourly totals.
+2. ✅ The writer: queue, batches, hourly totals.
 3. Wire it in and save on stop. Run the load test now, so a problem with the driver shows up before more is built on it.
 4. Fill the status page at startup.
 5. List changes: renames that keep history, removed sites.
