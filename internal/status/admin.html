@@ -75,7 +75,7 @@
   </form>
   {{if .Editing}}
   <section class="card danger">
-    <div><h2>Remove monitor</h2><p class="sub">Stops checking {{.Editing}} and deletes its history.</p></div>
+    <div><h2>Remove monitor</h2><p class="sub">Stops checking {{.Editing}}. Its history is kept until it's too old.</p></div>
     <form method="post" action="/admin/monitors/{{path .Editing}}/delete"><button type="submit" class="btn btn-danger">Remove {{.Editing}}</button></form>
   </section>
   {{end}}
