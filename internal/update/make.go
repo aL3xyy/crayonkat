@@ -43,6 +43,9 @@ func Make(version string, paths []string) (List, error) {
 		if err != nil {
 			return List{}, err
 		}
+		if size == 0 {
+			return List{}, fmt.Errorf("%s is empty", name)
+		}
 		l.Files[system] = File{Name: name, Size: size, SHA256: sum}
 	}
 	return l, nil

@@ -23,8 +23,8 @@ git fetch --quiet origin
 [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || die "main isn't pushed, or is behind"
 
 commit="$(git rev-parse HEAD)"
-ci="$(gh run list --commit "$commit" --workflow CI --json conclusion --jq '.[0].conclusion')"
-[[ "$ci" == success ]] || die "CI for this commit is '${ci:-not run}', not success"
+ci="$(gh run list --commit "$commit" --workflow CI --json conclusion --jq '.[0].conclusion // "not run"')"
+[[ "$ci" == success ]] || die "CI for this commit is '$ci', not success"
 
 # Rerunning after a failure is fine, as long as the tag is on this commit.
 if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
@@ -47,6 +47,11 @@ for f in dist/crayonkat_*/crayonkat dist/crayonkat_*/crayonkat.exe; do
 	[[ "$os" == windows ]] && ext=.exe
 	cp "$f" "$out/crayonkat-$os-$arch$ext"
 done
+# Windows, macOS and Linux on x86-64 and ARM64, without Windows on ARM. If
+# GoReleaser ever lays dist/ out differently, a list with systems missing
+# would be signed.
+count="$(ls "$out" | wc -l)"
+[[ "$count" -eq 5 ]] || die "found $count programs in dist/, want 5"
 
 # The program for this laptop has to say exactly the tag. Anything else, like
 # a "+dirty" or a commit-based version, would never see an update.
@@ -58,13 +63,23 @@ got="$("$native" -version)"
 go run ./cmd/makelist -version "$tag" -o dist/release.json "$out"/crayonkat-*
 ssh-keygen -Y sign -f "$key" -n crayonkat-release dist/release.json
 
-# Check it the way ssh-keygen would, with the public key.
-allowed="$(mktemp)"
-echo "crayonkat $(cat "$key.pub")" >"$allowed"
-ssh-keygen -Y verify -f "$allowed" -I crayonkat -n crayonkat-release -s dist/release.json.sig <dist/release.json
-rm "$allowed"
+# Check it with the keys built into CrayonKat, not just the one on this
+# laptop: a key the program doesn't know would pass ssh-keygen and still be
+# ignored by every copy.
+go run ./cmd/makelist -version "$tag" -check dist/release.json
 
+# Only ever add the list to a draft. Rerun after publishing, and --clobber
+# would swap files under people who already downloaded them.
+draft="$(gh release view "$tag" --json isDraft --jq .isDraft)"
+[[ "$draft" == true ]] || die "$tag is already published, not touching it"
 gh release upload "$tag" dist/release.json dist/release.json.sig --clobber
+
+# What GitHub serves has to be byte for byte what was signed.
+back="$(mktemp -d)"
+gh release download "$tag" --dir "$back" --pattern 'release.json*'
+cmp dist/release.json "$back/release.json" && cmp dist/release.json.sig "$back/release.json.sig" ||
+	die "the uploaded list isn't what was signed"
+rm -r "$back"
 
 echo
 echo "Draft $tag is ready: $(gh release view "$tag" --json url --jq .url)"

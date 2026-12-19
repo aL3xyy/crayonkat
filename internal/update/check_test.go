@@ -2,6 +2,8 @@ package update
 
 import (
 	"bytes"
+	"encoding/binary"
+	"encoding/pem"
 	"errors"
 	"os"
 	"path/filepath"
@@ -46,6 +48,49 @@ func TestCheck(t *testing.T) {
 				t.Errorf("version = %q, want v0.1.1", got.Version)
 			}
 		})
+	}
+}
+
+// The signature is read by hand, so each part of it is broken on purpose
+// here. Every one must be refused, and none may crash.
+func TestVerifyDamagedSignatures(t *testing.T) {
+	list := read(t, "release.json")
+	block, _ := pem.Decode(read(t, "release.json.sig"))
+	if block == nil {
+		t.Fatal("test signature isn't PEM")
+	}
+	trusted := []string{string(read(t, "test.pub"))}
+	tests := []struct {
+		name   string
+		damage func(b []byte) []byte
+	}{
+		{"cut short", func(b []byte) []byte { return b[:len(b)-1] }},
+		{"cut after the header", func(b []byte) []byte { return b[:10] }},
+		{"a byte too many", func(b []byte) []byte { return append(b, 0) }},
+		{"wrong magic", func(b []byte) []byte { b[0] = 'X'; return b }},
+		{"format version 2", func(b []byte) []byte { b[9] = 2; return b }},
+		// The length of the first string, right after magic and version.
+		{"length bigger than the data", func(b []byte) []byte { binary.BigEndian.PutUint32(b[10:], 0xFFFFFFFF); return b }},
+		{"unknown hash", func(b []byte) []byte { return bytes.Replace(b, []byte("sha512"), []byte("sha999"), 1) }},
+		{"other signature type", func(b []byte) []byte {
+			i := bytes.LastIndex(b, []byte("ssh-ed25519"))
+			b[i+len("ssh-ed25519")-1] = '8'
+			return b
+		}},
+		{"one bit of the signature", func(b []byte) []byte { b[len(b)-1] ^= 1; return b }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			blob := tt.damage(bytes.Clone(block.Bytes))
+			sig := pem.EncodeToMemory(&pem.Block{Type: "SSH SIGNATURE", Bytes: blob})
+			if err := verify(list, sig, trusted); err == nil {
+				t.Error("damaged signature passed")
+			}
+		})
+	}
+	// The undamaged one passes, so the failures above are the damage.
+	if err := verify(list, pem.EncodeToMemory(block), trusted); err != nil {
+		t.Fatalf("good signature: %v", err)
 	}
 }
 

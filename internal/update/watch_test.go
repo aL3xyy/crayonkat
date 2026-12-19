@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -17,10 +18,7 @@ import (
 // GitHub.
 func newTestWatcher(t *testing.T, path, current string, get func(ctx context.Context, name string) ([]byte, error)) *Watcher {
 	t.Helper()
-	w, err := NewWatcher(current, path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	w := NewWatcher(current, path)
 	w.trusted = []string{string(read(t, "test.pub"))}
 	w.get = get
 	return w
@@ -85,6 +83,30 @@ func TestWatcherKeepsWhatItFound(t *testing.T) {
 	}
 	if _, ok := w.Found(); !ok {
 		t.Error("the notice went away")
+	}
+}
+
+// An older list that's still signed, like one GitHub served from a cache,
+// doesn't move the notice back to a lower version.
+func TestWatcherNeverGoesBack(t *testing.T) {
+	w := newTestWatcher(t, filepath.Join(t.TempDir(), "updates.json"), "v0.1.0", serve(t, "release.json.sig"))
+	w.found = Release{Version: "v0.2.0", URL: repo + "/releases/tag/v0.2.0"}
+	if err := w.check(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := w.Found(); got.Version != "v0.2.0" {
+		t.Errorf("found %s after an older list, want v0.2.0", got.Version)
+	}
+}
+
+// The switch is a small extra. A broken file shouldn't stop the monitoring.
+func TestWatcherBrokenSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "updates.json")
+	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if w := NewWatcher("v0.1.0", path); !w.On() {
+		t.Error("a broken file should mean on, the default")
 	}
 }
 

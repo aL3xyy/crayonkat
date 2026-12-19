@@ -51,6 +51,13 @@ func TestMakeRefuses(t *testing.T) {
 		}
 		return p
 	}
+	empty := func(name string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
 	tests := []struct {
 		name    string
 		version string
@@ -66,6 +73,8 @@ func TestMakeRefuses(t *testing.T) {
 		{".exe that isn't windows", "v0.1.1", []string{file("crayonkat-linux-amd64.exe")}},
 		{"same system twice", "v0.1.1", []string{file("crayonkat-darwin-arm64"), filepath.Join(dir, "crayonkat-darwin-arm64")}},
 		{"missing file", "v0.1.1", []string{filepath.Join(dir, "crayonkat-darwin-amd64")}},
+		// A build that failed halfway can leave one behind.
+		{"empty file", "v0.1.1", []string{empty("crayonkat-windows-amd64.exe")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

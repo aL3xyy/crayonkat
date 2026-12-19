@@ -64,8 +64,9 @@ func IsRelease(v string) bool {
 }
 
 // NewWatcher returns a watcher for the running version, with the switch
-// saved at path. A missing file means on.
-func NewWatcher(current, path string) (*Watcher, error) {
+// saved at path. A missing file means on. So does a broken one, with a
+// warning: the switch is a small extra and mustn't stop the monitoring.
+func NewWatcher(current, path string) *Watcher {
 	w := &Watcher{
 		current: current,
 		path:    path,
@@ -74,16 +75,14 @@ func NewWatcher(current, path string) (*Watcher, error) {
 		wake:    make(chan struct{}, 1),
 	}
 	data, err := os.ReadFile(path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return w, nil
-	case err != nil:
-		return nil, err
+	if err == nil {
+		err = json.Unmarshal(data, &w.saved)
 	}
-	if err := json.Unmarshal(data, &w.saved); err != nil {
-		return nil, fmt.Errorf("read %s: %w", path, err)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		w.saved = settings{}
+		slog.Warn("update setting unreadable, looking for updates", "file", path, "err", err)
 	}
-	return w, nil
+	return w
 }
 
 // Run looks until ctx is done. A failed look is only logged: no internet at
@@ -125,11 +124,15 @@ func (w *Watcher) check(ctx context.Context) error {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.found.Version != l.Version {
-		slog.Info("a new version is out", "version", l.Version, "running", w.current, "download", repo+"/releases/tag/"+l.Version)
+	// An older list can still be signed, like one from a cache. It's newer
+	// than what runs, but not than what was found already. The same one again
+	// stops here too, so the log says it once.
+	if w.found.Version != "" && !newer(l.Version, w.found.Version) {
+		return nil
 	}
 	// The version passed parseVersion, so it's safe in a URL.
 	w.found = Release{Version: l.Version, URL: repo + "/releases/tag/" + l.Version}
+	slog.Info("a new version is out", "version", l.Version, "running", w.current, "download", w.found.URL)
 	return nil
 }
 

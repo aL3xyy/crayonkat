@@ -167,10 +167,7 @@ func run(clicked bool) error {
 	// always find one "newer" and nag whoever is working on CrayonKat. It
 	// runs on servers too, where the log is the only place that says so.
 	if v := version(); update.IsRelease(v) {
-		w, err := update.NewWatcher(v, filepath.Join(filepath.Dir(file), "crayonkat-updates.json"))
-		if err != nil {
-			return err
-		}
+		w := update.NewWatcher(v, filepath.Join(filepath.Dir(file), "crayonkat-updates.json"))
 		go w.Run(ctx)
 		opts.Updates = w
 	}
