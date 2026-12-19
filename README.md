@@ -5,13 +5,23 @@
 <p align="center">
   <a href="https://github.com/aL3xyy/crayonkat/actions/workflows/ci.yml"><img src="https://github.com/aL3xyy/crayonkat/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+  <a href="https://github.com/aL3xyy/crayonkat/commits/main"><img src="https://img.shields.io/github/last-commit/aL3xyy/crayonkat" alt="Last commit"></a>
 </p>
 
 <p align="center">
-  <img src="docs/assets/screens/status.png" width="900" alt="CrayonKat status page: six monitors, five up and one down, each with a bar of its last 60 checks, uptime and latency">
+  <a href="https://github.com/aL3xyy/crayonkat/releases/latest/download/crayonkat-windows-amd64.exe"><img src="docs/assets/download-windows.svg" height="44" alt="Download for Windows"></a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/screens/status.png" width="900" alt="The status page in light and dark: nine monitors, the headline says the shop is down, each row has a bar of its last 60 checks, uptime and response time">
 </p>
 
 CrayonKat is an open-source, self-hosted uptime monitor. Run one program on a laptop, an old PC or a Raspberry Pi, add your sites from the browser, and get a status page that shows what's up, what's down and why.
+
+<p align="center">
+  <a href="docs/assets/demo.mp4"><img src="docs/assets/demo-poster.png" width="900" alt="Watch the demo video: the status page, a monitor's details, adding a site, alerts and updates"></a>
+  <br><sub>▶ <a href="docs/assets/demo.mp4">Watch the demo</a></sub>
+</p>
 
 ### What can you monitor?
 
@@ -35,26 +45,38 @@ Shows a warning on the page 14 days before a certificate expires, and flags ones
 
 #### A status page you can share
 
-Uptime bars for the last 60 checks, response times and a clear headline that names what's broken. Only names are shown, never addresses.
+Uptime bars for the last 60 checks, response times and a clear headline that names what's broken. Click a row to see what went wrong, since when, and how fast it answered. Only names are shown, never addresses.
 
 <p align="center">
-  <img src="docs/assets/screens/status-details-down.png" width="900" alt="A row opened: connection refused, down since 14:05, and a response-time chart where the line stops">
+  <img src="docs/assets/demo.gif" width="900" alt="Opening rows on the status page: a down site with connection refused, a slow one, and one that's up">
+</p>
+
+<p align="center">
+  <img src="docs/assets/screens/status-details-down.png" width="900" alt="A down site opened, in light and dark: connection refused, the last outage and a response-time chart where the line stops">
 </p>
 
 #### Alerts on Discord and Telegram
 
-A message when a site goes down, with the reason, and one when it's back. A single failed check doesn't wake you up, and many sites going down at once is one message. If your own internet drops, CrayonKat notices and doesn't blame the sites ([how](docs/usage.md#no-internet)). You set alerts up in the dashboard ([how](docs/usage.md#alerts)).
+A message when a site goes down, with the reason, and one when it's back. A single failed check doesn't wake you up, and many sites going down at once is one message. If your own internet drops, CrayonKat notices and doesn't blame the sites ([how](docs/usage.md#no-internet)). You set alerts up in the dashboard, pick the words yourself and send a test message before saving ([how](docs/usage.md#alerts)).
+
+<p align="center">
+  <img src="docs/assets/screens/alerts.png" width="900" alt="The Alerts page in light and dark: Discord or Telegram, three steps to set it up, and a field for the webhook link">
+</p>
 
 #### A history that survives restarts
 
-Uptime over 24 hours, 7 days and 30 days, every outage with its length and reason, and a 24-hour response-time chart. It's all in one file next to your settings.
+Uptime over 24 hours, 7 days and 30 days, every outage with its length and reason, and a 24-hour response-time chart. **Show all details** on any row opens it all on one page. It's all in one file next to your settings.
+
+<p align="center">
+  <img src="docs/assets/screens/details.png" width="900" alt="A monitor's own page in light and dark: uptime for 24 hours, 7 days and 30 days, a 24-hour chart, the last 60 checks and its response times">
+</p>
 
 #### A dashboard to manage your sites
 
-Add, edit and remove sites from the browser. Changes apply right away, no restart.
+Add, edit and remove sites from the browser. Changes apply right away, no restart. The gear in the top bar turns the internet check and the update check on or off, and **Check now** looks for a new version right away.
 
 <p align="center">
-  <img src="docs/assets/screens/admin.png" width="900" alt="Dashboard listing six monitors with their target, interval, status and an Edit button">
+  <img src="docs/assets/screens/admin.png" width="900" alt="The dashboard in light and dark, listing nine monitors with their target, interval, status and an Edit button">
 </p>
 
 ### Why CrayonKat
@@ -68,11 +90,11 @@ Add, edit and remove sites from the browser. Changes apply right away, no restar
 
 Download the file for your system from the [newest release](https://github.com/aL3xyy/crayonkat/releases/latest): Windows, macOS or Linux, on x86-64 or ARM64.
 
-- **Windows:** double-click `crayonkat-windows-amd64.exe`. Windows may warn that it doesn't know the program, because it isn't signed with a paid certificate. Click **More info**, then **Run anyway**. The dashboard opens in your browser.
+- **Windows:** [download `crayonkat-windows-amd64.exe`](https://github.com/aL3xyy/crayonkat/releases/latest/download/crayonkat-windows-amd64.exe) and double-click it. Windows may warn that it doesn't know the program, because it isn't signed with a paid certificate. Click **More info**, then **Run anyway**. The dashboard opens in your browser.
 - **macOS:** in a terminal, `chmod +x crayonkat-darwin-arm64`, then `./crayonkat-darwin-arm64`. If macOS blocks it, allow it under **System Settings → Privacy & Security**. Use `darwin-amd64` on an Intel Mac.
 - **Linux:** `chmod +x crayonkat-linux-amd64`, then `./crayonkat-linux-amd64`. Use `linux-arm64` on a Raspberry Pi with a 64-bit system.
 
-Open <http://127.0.0.1:8080/admin> and add your first site. The status page is at <http://127.0.0.1:8080>. When a newer version is out, the dashboard says so and links to it ([what that sends](docs/usage.md#updates)).
+Open <http://127.0.0.1:8080/admin> and add your first site. The status page is at <http://127.0.0.1:8080>. When a newer version is out, the dashboard shows a popup with a download link ([what that sends](docs/usage.md#updates)).
 
 Or build it yourself (needs [Go](https://go.dev/dl/) 1.26+):
 
@@ -89,6 +111,10 @@ go build -o crayonkat ./cmd/crayonkat
 
 CrayonKat is early, but it works today. Coming next:
 
+- Alerts before a certificate expires, at 14, 7, 3 and 1 days
+- Checking for an expected status code or a word on the page, since a `200` that says "database error" isn't really up
+- A Docker image
+- A tray icon on Windows, so you can see it's running
 - Alerts by email and webhook
 - Installing a new version from the dashboard with one click
 
