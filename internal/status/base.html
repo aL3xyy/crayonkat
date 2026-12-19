@@ -511,6 +511,13 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 @keyframes rise{from{opacity:0;transform:translateY(16px)}}
 .enter .cat{animation:cat-in .6s var(--ease) backwards}
 @keyframes cat-in{from{opacity:0;transform:scale(.8) rotate(-6deg)}}
+/* The invite cat peeks up into its box. Only this one: the other cats
+   animate the same layers on their own, and this would stop that. */
+.enter .cat-invite{overflow:hidden;animation:cat-box .6s cubic-bezier(.4,0,.2,1) backwards}
+/* It starts when the box is done, and slows down gently at the end. */
+.enter .cat-invite>g{animation:cat-peek .75s .55s cubic-bezier(.22,1,.36,1) backwards}
+@keyframes cat-box{from{opacity:0;transform:scale(.96)}}
+@keyframes cat-peek{from{transform:translateY(36px)}}
 /* First the dark strip, then a dot for every check, then each bar grows out
    of its dot, one after the other. The script sets --wait. */
 .enter :is(.row:nth-child(-n+14),.block.seen) .strip{animation:strip-in .6s .1s var(--ease) backwards}
