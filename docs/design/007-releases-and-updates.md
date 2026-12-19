@@ -51,8 +51,9 @@ An update is a program that runs on other people's machines, so this is the part
 
 - **The signing key (Ed25519) is never on GitHub.** It's on the laptop that makes the release, protected by a password. Someone who takes over the GitHub account can upload files, but no CrayonKat installs them.
 - **A script on that laptop builds, signs and uploads.** Signing what GitHub built would mean trusting GitHub again.
-- **A second key is offline,** and every program knows both. If the only key was lost, nobody could ever update with a click again.
+- **A second key is kept away from that laptop,** with a password of its own, and every program knows both. If the only key was lost, nobody could ever update with a click again.
 - **What's signed is a small list:** the version, and for each system the file's name, size and SHA-256. The program checks the signature before it reads anything else.
+- **The list is JSON** (`release.json`, signed with `ssh-keygen -Y sign` into `release.json.sig`, namespace `crayonkat-release`). Every copy out there has to read every future list, and the first updater can't be fixed from afar. JSON skips fields it doesn't know, so a later list can carry more without old copies breaking. A hand-made text format would need its own parser and would break on the first new field. Files are keyed by `GOOS/GOARCH`, so a copy finds its own with one lookup.
 - **Only a newer version counts,** and the version comes from the signed list. Otherwise an old release with a known bug could be offered again, with a signature that's still right.
 
 What's left: someone who controls the network or the GitHub account can hide an update. They can't fake one.
