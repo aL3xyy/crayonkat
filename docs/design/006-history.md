@@ -1,6 +1,6 @@
 # 006 — History that survives a restart
 
-Status: Draft · written before the code
+Status: In progress · task 1 done · written before the code
 
 ## Problem
 
@@ -45,7 +45,7 @@ One writer at a time is fine here: only one goroutine ever writes. There's no "e
 
 It's SQLite translated to Go, so it builds without a C compiler. That matters for the next step, prebuilt downloads for Linux, Windows, macOS and the Raspberry Pi, which plain `go build` can then make from one machine. The usual driver, `mattn/go-sqlite3`, is faster but needs a C cross-compiler for every platform.
 
-**The cost:** it's a big dependency. The program file and its memory use will both grow, and "about 18 MB of memory" in the README stops being true. Both get measured in the first task, before anything is built on top. If memory more than doubles, this decision is looked at again.
+**The cost:** it's a big dependency. It adds about 4 to 6 MB of memory and 4 MB to the program file ([ADR 0002](../adr/0002-sqlite-for-history.md) has the numbers). The README's memory numbers get measured again once everything here is built.
 
 ### `monitors.json` stays
 
@@ -55,7 +55,7 @@ So the file says **what to check**, and the database says **what happened**.
 
 ## The file
 
-`crayonkat.db`, in the same folder as the monitors file, or wherever `-db` points. The startup log prints the full path. It's created readable only by its owner, because targets can contain passwords or tokens.
+`crayonkat.db`, in the same folder as the monitors file, or wherever `-db` points. The startup log prints the full path. It's created readable only by its owner, because targets can contain passwords or tokens. Windows has no such file modes, so there it follows the folder's permissions.
 
 ```sql
 -- One row per site that was ever checked.
@@ -74,7 +74,7 @@ CREATE TABLE checks (
     reason      TEXT NOT NULL,
     status_code INTEGER NOT NULL,
     latency_us  INTEGER NOT NULL,
-    cert_expiry INTEGER,           -- NULL unless the check spoke TLS
+    cert_expiry INTEGER,           -- Unix seconds, NULL unless the check spoke TLS
     PRIMARY KEY (monitor_id, at)
 ) STRICT, WITHOUT ROWID;
 
@@ -106,7 +106,7 @@ SQLite ignores `REFERENCES` unless it's told not to, so `foreign_keys` is switch
 
 UNKNOWN counts as neither up nor down, the same rule the status page uses.
 
-**Changing the tables later:** SQLite has a built-in number for this, `user_version`. Numbered SQL files are embedded in the program, and at startup each one above the stored number runs in its own transaction. A database from a newer CrayonKat is refused with a clear message instead of being guessed at.
+**Changing the tables later:** SQLite has a built-in number for this, `user_version`. Numbered SQL files are embedded in the program, and at startup the ones above the stored number run in one transaction, so a failed upgrade changes nothing. A database from a newer CrayonKat is refused with a clear message instead of being guessed at.
 
 ## How long things are kept
 
@@ -199,7 +199,7 @@ A damaged file, no permission or a newer version stops the program at startup wi
 
 ## Tasks
 
-1. Open the file, create the tables, run upgrades. Measure memory and program size. ADR 0002: SQLite and the driver.
+1. ✅ Open the file, create the tables, run upgrades. Measure memory and program size. [ADR 0002](../adr/0002-sqlite-for-history.md): SQLite and the driver.
 2. The writer: queue, batches, hourly totals.
 3. Wire it in and save on stop. Run the load test now, so a problem with the driver shows up before more is built on it.
 4. Fill the status page at startup.

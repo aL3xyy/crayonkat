@@ -57,4 +57,6 @@ The tests don't need internet. They start real servers on `127.0.0.1` and cause 
 - [Status page and alerts design](design/003-status-and-alerts.md): the results store, the status page, and how alerts will work
 - [Dashboard design](design/004-dashboard.md): adding and editing monitors in the browser, live changes to the scheduler, and the localhost-only security rules
 - [UI design](design/005-ui.md): the status page, its details, the theme switch and the cat
+- [History design](design/006-history.md): keeping results across restarts (in progress)
 - [ADR 0001: worker pool size](adr/0001-worker-pool-size.md): why the pool is fixed at 100 workers by default, with the measured limits
+- [ADR 0002: SQLite for history](adr/0002-sqlite-for-history.md): why SQLite and this driver, with what it costs in memory
