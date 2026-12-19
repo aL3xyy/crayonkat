@@ -5,9 +5,6 @@
 <body>
 {{template "top" .Nav}}
 <main class="wrap">
-  {{with .Newer}}
-  <p class="card notice" role="status">CrayonKat {{.Version}} is out. <a class="btn btn-primary btn-sm" href="{{.URL}}" rel="noopener">Download</a></p>
-  {{end}}
   {{if .Rows}}
   <div class="page-h">
     <div><h1>Monitors</h1><p class="sub">{{len .Rows}} monitor{{if ne (len .Rows) 1}}s{{end}} · saved to monitors.json</p></div>
@@ -37,12 +34,6 @@
   </section>
   {{end}}
   <p class="foot about">CrayonKat {{.Nav.Version}} · saved in <code>{{.Folder}}</code></p>
-  {{if .Updates}}
-  <form class="foot about" method="post" action="/admin/updates">
-    <input type="hidden" name="on" value="{{if .UpdatesOn}}0{{else}}1{{end}}">
-    <button class="link">{{if .UpdatesOn}}Stop looking for updates{{else}}Look for updates every 6 hours{{end}}</button>
-  </form>
-  {{end}}
 </main>
 {{template "enter-script"}}
 {{template "theme-script"}}

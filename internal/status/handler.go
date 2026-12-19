@@ -2,6 +2,7 @@ package status
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"html/template"
 	"log/slog"
@@ -48,17 +49,17 @@ type Options struct {
 	History *history.DB
 	// Version and Folder, where everything is saved, show up in the dashboard.
 	Version, Folder string
-	// Updates shows a notice in the dashboard when a newer release is out,
-	// and a switch to stop looking. Nil for a build between tags, which
+	// Updates fills the gear menu: the switch, Check now, and the popup
+	// when a newer release is out. Nil for a build between tags, which
 	// never looks.
 	Updates Updates
 }
 
 // Updates is what the dashboard needs from update.Watcher.
 type Updates interface {
-	Found() (update.Release, bool)
-	On() bool
+	Status() update.Status
 	SetOn(on bool) error
+	CheckNow(ctx context.Context) error
 }
 
 // nav is what the top bar needs: which tab is open, and whether the
@@ -69,6 +70,8 @@ type nav struct {
 	// Version goes in the footer of dashboard pages, for bug reports. Public
 	// pages leave it empty: a version tells strangers which bugs to try.
 	Version string
+	// Settings is the gear menu, on dashboard pages only.
+	Settings *settingsMenu
 }
 
 // Handler serves the status page at GET /, each monitor's details at

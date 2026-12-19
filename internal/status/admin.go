@@ -14,7 +14,6 @@ import (
 
 	"github.com/aL3xyy/crayonkat/internal/alert"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
-	"github.com/aL3xyy/crayonkat/internal/update"
 )
 
 // This file is the dashboard: add, edit and delete monitors in the browser.
@@ -48,6 +47,7 @@ func adminHandler(store *Store, opts Options) http.Handler {
 	mux.HandleFunc("POST /admin/alerts/test", a.testAlerts)
 	mux.HandleFunc("POST /admin/alerts/chat", a.findChat)
 	mux.HandleFunc("POST /admin/updates", a.switchUpdates)
+	mux.HandleFunc("POST /admin/updates/check", a.checkUpdates)
 	// Even on localhost, any website open in the browser could post a form
 	// to 127.0.0.1 (cross-site request forgery). CrossOriginProtection
 	// refuses POSTs that come from another site.
@@ -115,10 +115,6 @@ type adminPage struct {
 	Cat  template.HTML // shown when there are no monitors yet
 
 	Folder string
-	// Updates is false for a build that never looks, which then has no
-	// switch either. Newer is set when there's a release to download.
-	Updates, UpdatesOn bool
-	Newer              *update.Release
 }
 
 func (a *admin) list(w http.ResponseWriter, r *http.Request) {
@@ -129,13 +125,7 @@ func (a *admin) list(w http.ResponseWriter, r *http.Request) {
 			latest[m.Name] = c
 		}
 	}
-	p := adminPage{Nav: a.nav("admin"), Cat: cats["invite"], Folder: a.folder}
-	if a.updates != nil {
-		p.Updates, p.UpdatesOn = true, a.updates.On()
-		if r, ok := a.updates.Found(); ok {
-			p.Newer = &r
-		}
-	}
+	p := adminPage{Nav: a.nav(r, "admin"), Cat: cats["invite"], Folder: a.folder}
 	for _, m := range a.monitors.List() {
 		row := adminRow{Name: m.Name, Picture: m.Picture, Kind: kindOf(m.Target), Target: m.Target, Every: every(m.Interval), State: "waiting", Word: "Waiting"}
 		if c, ok := latest[m.Name]; ok {
@@ -148,7 +138,7 @@ func (a *admin) list(w http.ResponseWriter, r *http.Request) {
 
 func (a *admin) newForm(w http.ResponseWriter, r *http.Request) {
 	f := monitorForm{Kind: "website", Interval: scheduler.FormatInterval(defaultFormInterval)}
-	a.renderForm(w, f, http.StatusOK)
+	a.renderForm(w, r, f, http.StatusOK)
 }
 
 func (a *admin) editForm(w http.ResponseWriter, r *http.Request) {
@@ -159,7 +149,7 @@ func (a *admin) editForm(w http.ResponseWriter, r *http.Request) {
 	}
 	f := monitorForm{Editing: m.Name, Name: m.Name, Picture: m.Picture, Interval: scheduler.FormatInterval(m.Interval)}
 	f.Kind, f.Address = splitTarget(m.Target)
-	a.renderForm(w, f, http.StatusOK)
+	a.renderForm(w, r, f, http.StatusOK)
 }
 
 func (a *admin) create(w http.ResponseWriter, r *http.Request) {
@@ -197,20 +187,6 @@ func (a *admin) remove(w http.ResponseWriter, r *http.Request) {
 	err := a.monitors.Delete(r.PathValue("name"))
 	a.dropPicture(m.Picture)
 	finish(w, r, err)
-}
-
-// switchUpdates turns the look for a new version every 6 hours on or off.
-func (a *admin) switchUpdates(w http.ResponseWriter, r *http.Request) {
-	if a.updates == nil {
-		http.NotFound(w, r)
-		return
-	}
-	if err := a.updates.SetOn(r.PostFormValue("on") == "1"); err != nil {
-		slog.Error("save update setting", "err", err)
-		http.Error(w, "couldn't save the change: "+err.Error(), http.StatusInternalServerError)
-		return
-	}
-	http.Redirect(w, r, "/admin", http.StatusSeeOther)
 }
 
 // finish answers a change that has no form to show an error in.
@@ -257,19 +233,19 @@ func (a *admin) save(w http.ResponseWriter, r *http.Request, f monitorForm, appl
 	}
 	if err != nil {
 		code := f.setError(err)
-		a.renderForm(w, f, code)
+		a.renderForm(w, r, f, code)
 		return
 	}
 	http.Redirect(w, r, "/admin", http.StatusSeeOther)
 }
 
 // nav is the header and footer data every dashboard page shares.
-func (a *admin) nav(active string) nav {
-	return nav{Active: active, Admin: true, Version: a.version}
+func (a *admin) nav(r *http.Request, active string) nav {
+	return nav{Active: active, Admin: true, Version: a.version, Settings: a.settings(r)}
 }
 
-func (a *admin) renderForm(w http.ResponseWriter, f monitorForm, code int) {
-	f.Nav = a.nav("admin")
+func (a *admin) renderForm(w http.ResponseWriter, r *http.Request, f monitorForm, code int) {
+	f.Nav = a.nav(r, "admin")
 	f.Kinds = kindOptions(f.Kind)
 	f.Intervals = intervalOptions(f.Interval)
 	if list := a.monitors.List(); f.Editing != "" && len(list) > 0 {

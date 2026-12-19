@@ -50,7 +50,7 @@ func TestWatcherCheck(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			w := newTestWatcher(t, filepath.Join(t.TempDir(), "updates.json"), tt.current, serve(t, tt.sig))
-			err := w.check(t.Context())
+			err := w.check(t.Context(), 0)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, want error: %v", err, tt.wantErr)
 			}
@@ -74,11 +74,11 @@ func TestWatcherKeepsWhatItFound(t *testing.T) {
 		}
 		return serve(t, "release.json.sig")(ctx, name)
 	})
-	if err := w.check(t.Context()); err != nil {
+	if err := w.check(t.Context(), 0); err != nil {
 		t.Fatal(err)
 	}
 	fail = true
-	if err := w.check(t.Context()); err == nil {
+	if err := w.check(t.Context(), 0); err == nil {
 		t.Fatal("want an error")
 	}
 	if _, ok := w.Found(); !ok {
@@ -91,7 +91,7 @@ func TestWatcherKeepsWhatItFound(t *testing.T) {
 func TestWatcherNeverGoesBack(t *testing.T) {
 	w := newTestWatcher(t, filepath.Join(t.TempDir(), "updates.json"), "v0.1.0", serve(t, "release.json.sig"))
 	w.found = Release{Version: "v0.2.0", URL: repo + "/releases/tag/v0.2.0"}
-	if err := w.check(t.Context()); err != nil {
+	if err := w.check(t.Context(), 0); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := w.Found(); got.Version != "v0.2.0" {
@@ -116,14 +116,14 @@ func TestWatcherSwitch(t *testing.T) {
 	if !w.On() {
 		t.Fatal("should be on until someone turns it off")
 	}
-	if err := w.check(t.Context()); err != nil {
+	if err := w.check(t.Context(), 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.SetOn(false); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := w.Found(); ok {
-		t.Error("turned off but still shows the notice")
+	if s := w.Status(); s.Found.Version != "" || !s.Checked.IsZero() {
+		t.Errorf("turned off but still shows the notice or the last look: %+v", s)
 	}
 	// The choice is still there after a restart.
 	if again := newTestWatcher(t, path, "v0.1.0", nil); again.On() {
@@ -170,6 +170,162 @@ func TestWatcherRun(t *testing.T) {
 		}
 		cancel()
 		<-done
+	})
+}
+
+// Check now looks right away and says what it found. Pressing it again and
+// again asks GitHub at most once a minute.
+func TestWatcherCheckNow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var gets atomic.Int32
+		w := newTestWatcher(t, filepath.Join(t.TempDir(), "updates.json"), "v0.1.0", func(ctx context.Context, name string) ([]byte, error) {
+			gets.Add(1)
+			return serve(t, "release.json.sig")(ctx, name)
+		})
+		if s := w.Status(); !s.Checked.IsZero() || s.Found.Version != "" {
+			t.Fatalf("before any look: %+v", s)
+		}
+		start := time.Now()
+		if err := w.CheckNow(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		s := w.Status()
+		if s.Found.Version != "v0.1.1" || !s.Checked.Equal(start) || s.Err != nil {
+			t.Fatalf("after a look: %+v", s)
+		}
+		time.Sleep(30 * time.Second)
+		if err := w.CheckNow(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if n := gets.Load() / 2; n != 1 {
+			t.Fatalf("looks after pressing twice in a minute = %d, want 1", n)
+		}
+		time.Sleep(31 * time.Second)
+		if err := w.CheckNow(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if n := gets.Load() / 2; n != 2 {
+			t.Fatalf("looks a minute later = %d, want 2", n)
+		}
+	})
+}
+
+// Off only stops the look every 6 hours. Pressing Check now is asking.
+func TestWatcherCheckNowWhileOff(t *testing.T) {
+	w := newTestWatcher(t, filepath.Join(t.TempDir(), "updates.json"), "v0.1.0", serve(t, "release.json.sig"))
+	if err := w.SetOn(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.CheckNow(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if s := w.Status(); s.On || s.Found.Version != "v0.1.1" {
+		t.Errorf("status = %+v, want off with v0.1.1 found", s)
+	}
+}
+
+// The menu says when a look failed, and stops saying it once one works.
+func TestWatcherStatusKeepsTheError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fail := true
+		w := newTestWatcher(t, filepath.Join(t.TempDir(), "updates.json"), "v0.1.0", func(ctx context.Context, name string) ([]byte, error) {
+			if fail {
+				return nil, errors.New("no internet")
+			}
+			return serve(t, "release.json.sig")(ctx, name)
+		})
+		if err := w.CheckNow(t.Context()); err == nil {
+			t.Fatal("want an error")
+		}
+		if s := w.Status(); s.Err == nil || s.Checked.IsZero() {
+			t.Fatalf("after a failed look: %+v", s)
+		}
+		// Within the minute, the same answer comes back without a new look.
+		if err := w.CheckNow(t.Context()); err == nil {
+			t.Fatal("the error went away without a new look")
+		}
+		fail = false
+		time.Sleep(time.Minute)
+		if err := w.CheckNow(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if s := w.Status(); s.Err != nil {
+			t.Errorf("still shows the old error: %v", s.Err)
+		}
+	})
+}
+
+// A look cut short because CrayonKat is stopping or the page was closed isn't
+// a failed look, and shouldn't show up as one.
+func TestWatcherCanceledLookNotKept(t *testing.T) {
+	w := newTestWatcher(t, filepath.Join(t.TempDir(), "updates.json"), "v0.1.0", func(ctx context.Context, name string) ([]byte, error) {
+		return nil, ctx.Err()
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	w.CheckNow(ctx)
+	if s := w.Status(); !s.Checked.IsZero() || s.Err != nil {
+		t.Errorf("a canceled look was kept: %+v", s)
+	}
+}
+
+// The server gives up on an answer after 10 s, and a look at a slow GitHub
+// can take a minute. Check now stops in time to say it couldn't, also when
+// it waits behind a look that's stuck.
+func TestWatcherCheckNowGivesUpInTime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newTestWatcher(t, filepath.Join(t.TempDir(), "updates.json"), "v0.1.0", func(ctx context.Context, name string) ([]byte, error) {
+			<-ctx.Done() // GitHub never answers
+			return nil, ctx.Err()
+		})
+		stuck, stop := context.WithCancel(context.Background())
+		go w.look(stuck, stuck, false) // the look every 6 hours, hanging
+		synctest.Wait()
+
+		start := time.Now()
+		if err := w.CheckNow(context.Background()); err == nil {
+			t.Fatal("want an error")
+		}
+		if took := time.Since(start); took > 8*time.Second {
+			t.Errorf("Check now took %v while another look hung, want at most 8s", took)
+		}
+		stop()
+		synctest.Wait()
+
+		// Its own look hanging: the menu says it couldn't check.
+		start = time.Now()
+		if err := w.CheckNow(context.Background()); err == nil {
+			t.Fatal("want an error")
+		}
+		if took := time.Since(start); took > 8*time.Second {
+			t.Errorf("Check now took %v, want at most 8s", took)
+		}
+		if s := w.Status(); s.Err == nil || s.Checked.IsZero() {
+			t.Errorf("a look that ran out of time isn't shown as failed: %+v", s)
+		}
+	})
+}
+
+// A look that was already running when looking was turned off doesn't bring
+// the notice back when it finishes.
+func TestWatcherOffDuringLook(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		w := newTestWatcher(t, filepath.Join(t.TempDir(), "updates.json"), "v0.1.0", func(ctx context.Context, name string) ([]byte, error) {
+			<-release
+			return serve(t, "release.json.sig")(ctx, name)
+		})
+		done := make(chan struct{})
+		go func() { w.CheckNow(context.Background()); close(done) }()
+		synctest.Wait()
+		if err := w.SetOn(false); err != nil {
+			t.Fatal(err)
+		}
+		close(release)
+		<-done
+		if s := w.Status(); s.Found.Version != "" || !s.Checked.IsZero() {
+			t.Errorf("the look from before turning off came back: %+v", s)
+		}
 	})
 }
 

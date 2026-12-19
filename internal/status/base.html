@@ -76,7 +76,37 @@ main.wrap{padding-top:36px;padding-bottom:64px}
 .tab.on:hover{background:none}
 .tab.on::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--accent)}
 .tab:focus-visible{border-radius:var(--r-pill)}
-.top-r{grid-column:3;justify-self:end}
+.top-r{grid-column:3;justify-self:end;display:flex;align-items:center;gap:10px}
+
+/* gear menu: the browser's popover closes it on a click outside or Esc */
+.gear{position:relative;width:44px;height:44px;display:grid;place-items:center;padding:0;border:1px solid var(--line);border-radius:50%;
+  background:var(--surface);color:var(--text-3);cursor:pointer;transition:color .2s}
+.gear:hover,.gear:has(+ :popover-open){color:var(--text)}
+.gear svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.4;transition:transform .6s var(--ease)}
+.gear:hover svg,.gear:has(+ :popover-open) svg{transform:rotate(45deg)}
+.gear .gear-teeth{stroke-width:2.2;stroke-dasharray:1.85 2.78}
+.gear-dot{position:absolute;top:5px;right:5px;width:10px;height:10px;border-radius:50%;background:var(--accent);border:1px solid var(--up-edge);box-shadow:0 0 0 2px var(--surface)}
+.gear:focus-visible{border-radius:50%}
+.settings{position:fixed;inset:auto;top:76px;right:max(32px,calc((100vw - 1120px)/2 + 32px));margin:0;width:360px;max-width:calc(100vw - 28px);
+  padding:22px 22px 8px;color:var(--text);box-shadow:0 18px 50px rgb(0 0 0/.18);
+  opacity:0;translate:0 -6px;transition:opacity .2s,translate .25s var(--ease),overlay .25s allow-discrete,display .25s allow-discrete}
+.settings:popover-open{opacity:1;translate:0}
+@starting-style{.settings:popover-open{opacity:0;translate:0 -6px}}
+.settings h2{margin-bottom:6px}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0;padding:14px 0;border-top:1px solid var(--line)}
+.set-row b{display:block;font-weight:500}
+.set-row .dim{display:block}
+.set-new span{font-weight:500}
+
+/* the new-version popup: the browser's dialog keeps Tab inside it and closes on Esc */
+.popup{width:440px;max-width:calc(100vw - 28px);padding:30px;color:var(--text);box-shadow:0 24px 70px rgb(0 0 0/.3)}
+.popup::backdrop{background:rgb(0 0 0/.45)}
+.popup h2{font:300 26px/1.25 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:-.04em}
+.popup .sub{margin-top:10px}
+.popup-act{display:flex;justify-content:flex-end;gap:10px;margin-top:26px}
+.popup[open]{animation:popup-in .35s var(--ease)}
+@keyframes popup-in{from{opacity:0;transform:translateY(10px) scale(.97)}}
+@media (prefers-reduced-motion:reduce){.settings,.gear svg{transition:none}.popup[open]{animation:none}}
 
 /* theme switch: hidden without JavaScript, where it couldn't do anything */
 html:not(.js) .theme{display:none}
@@ -220,7 +250,6 @@ html:not(.js) .js-only{display:none}
 .about{margin-top:8px;overflow-wrap:anywhere}
 .empty+.about{margin-top:56px}
 /* "v0.1.1 is out": the button carries the lime, lime text on white is hard to read */
-.notice{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:16px;padding:12px 20px;margin-bottom:28px;font-size:15px}
 /* a form button that reads like a link, for small settings in the footer */
 .link{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .link:hover{color:var(--text)}
@@ -312,8 +341,8 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 .alerts [hidden]{display:none}
 .alerts>#remove{display:none}
 .power{padding:22px 28px;display:flex;align-items:center;justify-content:space-between;gap:24px}
-.switch{flex:none;width:60px;height:34px;padding:4px;border:1px solid var(--edge);border-radius:var(--r-pill);background:var(--tile);cursor:pointer;transition:background .2s,border-color .2s}
-.switch i{display:block;width:24px;height:24px;border-radius:50%;background:var(--unknown);transition:transform .3s var(--ease),background .2s}
+.switch{flex:none;width:60px;height:34px;padding:4px;border:1px solid var(--edge);border-radius:var(--r-pill);background:var(--tile);cursor:pointer;transition:background .35s var(--ease),border-color .35s var(--ease)}
+.switch i{display:block;width:24px;height:24px;border-radius:50%;background:var(--unknown);transition:transform .35s var(--ease),background .35s var(--ease)}
 .switch[aria-checked=true]{background:var(--accent);border-color:var(--up-edge)}
 .switch[aria-checked=true] i{transform:translateX(26px);background:var(--on-accent)}
 .switch:focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:var(--r-pill)}
@@ -529,6 +558,23 @@ pages have no version, so nothing shows there. */}}
   })();
   </script>{{end}}
   <div class="top-r">
+    {{with .Settings}}
+    <button type="button" class="gear" popovertarget="settings" aria-label="Settings{{if .Newer}}, a new version is out{{end}}">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle class="gear-teeth" cx="8" cy="8" r="5.9"/><circle cx="8" cy="8" r="4.3"/><circle cx="8" cy="8" r="1.7"/></svg>
+      {{if .Newer}}<span class="gear-dot" aria-hidden="true"></span>{{end}}
+    </button>
+    <div id="settings" class="settings card" popover>{{template "settings-body" .}}</div>
+    {{with .Newer}}
+    <dialog class="card popup" data-version="{{.Version}}" aria-labelledby="popup-h">
+      <h2 id="popup-h">CrayonKat {{.Version}} is out</h2>
+      <p class="sub">{{with $.Version}}You have {{.}}. {{end}}Download the new version to get the latest fixes.</p>
+      <form method="dialog" class="popup-act">
+        <button class="btn btn-ghost">Close</button>
+        <a class="btn btn-primary" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Download</a>
+      </form>
+    </dialog>
+    {{end}}
+    {{end}}
     <div class="theme" role="radiogroup" aria-label="Theme">
       <span class="theme-thumb" aria-hidden="true"></span>
       <button type="button" role="radio" data-theme="system" aria-label="Match system"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 14h4M8 11v3"/></svg></button>
@@ -536,7 +582,83 @@ pages have no version, so nothing shows there. */}}
       <button type="button" role="radio" data-theme="dark" aria-label="Dark"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z"/></svg></button>
     </div>
   </div>
-</div></header>{{end}}
+</div></header>{{if .Settings}}{{template "settings-script"}}{{end}}{{end}}
+
+{{/* Inside the gear menu. Plain forms, so they work without scripts too;
+settings-script then sends them without leaving the page. */}}
+{{define "settings-body"}}<h2>Settings</h2>
+  {{if .Updates}}
+  <form method="post" action="/admin/updates" class="set-row">
+    <input type="hidden" name="back" value="{{.Back}}">
+    <span><b>Look for updates</b><span class="dim">Every 6 hours</span></span>
+    <button type="submit" class="switch" role="switch" aria-checked="{{.On}}" aria-label="Look for updates every 6 hours" name="on" value="{{if .On}}0{{else}}1{{end}}"><i></i></button>
+  </form>
+  {{with .Newer}}
+  <p class="set-row set-new"><span>CrayonKat {{.Version}} is out</span><a class="btn btn-primary btn-sm" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Download</a></p>
+  {{end}}
+  <form method="post" action="/admin/updates/check" class="set-row">
+    <input type="hidden" name="back" value="{{.Back}}">
+    <span class="dim" role="status">{{.Said}}</span>
+    <button class="btn btn-ghost btn-sm">Check now</button>
+  </form>
+  {{else}}
+  <p class="set-row dim">This version doesn't look for updates.</p>
+  {{end}}
+{{end}}
+
+{{/* Sends the gear menu's forms in the background and puts the menu the
+server sends back in place, so the menu stays open with the answer in it.
+Also opens the popup once for each new version. */}}
+{{define "settings-script"}}<script>
+(function(){
+  var menu=document.getElementById("settings"),gear=document.querySelector(".gear"),pop=document.querySelector(".popup");
+  if(pop){
+    // Remembered in this browser: another browser shows it once more.
+    var v=pop.dataset.version,key="ck-update-closed",closed=null;
+    try{closed=localStorage.getItem(key)}catch(e){}
+    if(closed!==v)pop.showModal();
+    pop.addEventListener("close",function(){try{localStorage.setItem(key,v)}catch(e){}});
+    pop.querySelector("a").addEventListener("click",function(){pop.close()});
+  }
+  menu.addEventListener("submit",function(e){
+    var form=e.target,btn=e.submitter,say=menu.querySelector("[role=status]");
+    e.preventDefault();
+    // The switch says on or off with its own name and value.
+    var body=new URLSearchParams(new FormData(form,btn)),flip=btn&&btn.getAttribute("role")==="switch";
+    if(btn)btn.disabled=true;
+    // The switch slides on the click, not when the answer comes.
+    if(flip)btn.setAttribute("aria-checked",btn.getAttribute("aria-checked")==="true"?"false":"true");
+    if(say&&/\/check$/.test(form.action))say.textContent="Checking…";
+    fetch(form.action,{method:"POST",body:body}).then(function(r){
+      if(!r.ok)throw new Error(r.status);
+      return r.text();
+    }).then(function(html){
+      var page=new DOMParser().parseFromString(html,"text/html"),fresh=page.getElementById("settings");
+      if(!fresh)throw new Error("no menu");
+      // Everything but the switch is swapped for the new menu. The switch
+      // stays the same element, or its slide would be cut off halfway.
+      var live=menu.querySelector(".switch"),next=fresh.querySelector(".switch"),keep=live&&live.form,
+        kids=Array.from(fresh.children),at=next?kids.indexOf(next.form):-1;
+      if(keep&&at>=0){
+        live.setAttribute("aria-checked",next.getAttribute("aria-checked"));
+        live.value=next.value;live.disabled=false;
+        Array.from(menu.children).forEach(function(c){if(c!==keep)c.remove()});
+        keep.before.apply(keep,kids.slice(0,at));
+        keep.after.apply(keep,kids.slice(at+1));
+      }else menu.innerHTML=fresh.innerHTML;
+      var dot=page.querySelector(".gear-dot"),old=gear.querySelector(".gear-dot");
+      if(dot&&!old)gear.appendChild(dot);
+      if(!dot&&old)old.remove();
+      gear.setAttribute("aria-label",page.querySelector(".gear").getAttribute("aria-label"));
+    }).catch(function(){
+      if(btn)btn.disabled=false;
+      if(flip)btn.setAttribute("aria-checked",btn.getAttribute("aria-checked")==="true"?"false":"true");
+      say=menu.querySelector("[role=status]");
+      if(say)say.textContent="Couldn't reach CrayonKat. Is it still running?";
+    });
+  });
+})();
+</script>{{end}}
 
 {{/* The opening animations CSS can't do alone. */}}
 {{define "enter-script"}}<script>
