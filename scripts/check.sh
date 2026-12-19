@@ -2,11 +2,17 @@
 # Run every check CI runs, plus go vet for the other system and the tests without -race.
 # A passing step prints one line, a failing one prints its whole output.
 #
-# On Windows run it from Git Bash. The race tests need a C compiler there (e.g. MinGW-w64).
+# When everything passes it writes a "verified" stamp of the working copy (see hooks/lib.sh);
+# Claude Code's commit hook won't commit Go or script changes without a matching stamp.
+#
+# On Windows run it from Git Bash. The race tests need cgo, so a C compiler (e.g. MinGW-w64).
+# Without one they are skipped with a warning and CI's -race run is the real check.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
+. scripts/hooks/lib.sh
 
 failed=0
+before="$(worktree_tree)"
 
 step() {
 	local name="$1" out
@@ -32,6 +38,19 @@ step "go vet (windows)" env GOOS=windows go vet ./...
 # Same version as .github/workflows/ci.yml.
 step "staticcheck" go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
 step "go test" go test ./...
-step "go test -race" go test -race ./...
+# Go turns cgo off by itself when it finds no C compiler, and -race can't run without cgo.
+if [ "$(go env CGO_ENABLED)" = 1 ]; then
+	step "go test -race" go test -race ./...
+else
+	echo "SKIP  go test -race (no C compiler here, CI runs it)"
+fi
 
+if [ "$failed" = 0 ]; then
+	# A file changed while the checks ran: what passed isn't what's on disk now.
+	if [ "$(worktree_tree)" != "$before" ]; then
+		echo "FAIL  files changed while the checks ran, run it again"
+		exit 1
+	fi
+	echo "$before" >"$(stamp_dir)/verified"
+fi
 exit "$failed"

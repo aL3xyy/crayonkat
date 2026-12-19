@@ -1,5 +1,6 @@
 # Windows checkouts would turn these into CRLF, which breaks bash and gofmt.
 *.sh text eol=lf
 *.go text eol=lf
+scripts/githooks/* text eol=lf
 # Signed files: changing even a line ending breaks the signature.
 internal/update/testdata/* -text
