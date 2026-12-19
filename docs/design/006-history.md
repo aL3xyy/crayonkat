@@ -1,6 +1,6 @@
 # 006 — History that survives a restart
 
-Status: In progress · tasks 1–3 done · written before the code
+Status: In progress · tasks 1–4 done · written before the code
 
 ## Problem
 
@@ -161,7 +161,7 @@ That code is a pure function over the results, kept apart from the database. It 
 
 ## Reading
 
-- **At startup:** the last 60 checks of each monitor go into the in-memory store. After that, the status page never touches the database.
+- **At startup:** the last 60 checks of each monitor go into the in-memory store. After that, the status page never touches the database. With 10,000 monitors this makes the start about 0.9s slower (1.2s instead of 0.3s on the laptop), and about the same with five times as many stored checks.
 - **Details page:** the uptime numbers add up at most 721 hourly rows. The chart groups 24 hours of checks into a fixed number of points, so a 10 second monitor (8,640 checks) doesn't send a huge page. A group with a failure in it is always shown as one, never averaged away.
 - **Main status page:** no 30-day numbers, because that would add up every hour of every monitor on each visit. It can come later if people ask.
 
@@ -169,6 +169,7 @@ That code is a pure function over the results, kept apart from the database. It 
 
 - Uptime is "checks that passed", not "minutes up". While CrayonKat is off nothing is checked, so that time counts as neither.
 - With 3 days of history, the 30-day number says "3 days so far", not a confident 100%.
+- After a restart, the old checks fill the bars but don't count as the current state. A site whose last check is older than two intervals (plus the 15 seconds a check can take) shows "Waiting" until the next one.
 - The windows start on a full hour, so "24 hours" can include up to an hour more.
 
 ## Renaming and removing
@@ -214,7 +215,7 @@ The small differences in lateness are noise between runs, not a speedup. On stop
 1. ✅ Open the file, create the tables, run upgrades. Measure memory and program size. [ADR 0002](../adr/0002-sqlite-for-history.md): SQLite and the driver.
 2. ✅ The writer: queue, batches, hourly totals.
 3. ✅ Wire it in and save on stop. Run the load test now, so a problem with the driver shows up before more is built on it.
-4. Fill the status page at startup.
+4. ✅ Fill the status page at startup.
 5. List changes: renames that keep history, removed sites.
 6. Cleanup.
 7. Outage rules as a pure function.
@@ -230,5 +231,5 @@ Alerts (003) start after task 8, and don't need to wait for the rest.
 - **The file is on one disk.** If the disk dies, the history is gone. The usage guide will say how to copy it safely: stop CrayonKat first, or the newest data may still be in the `-wal` file next to it.
 - **Network drives.** SQLite's WAL mode doesn't work on them. The usage guide will say so.
 - **Two CrayonKats on one file** would count every check twice. Not prevented, only documented.
-- **Outages span the time CrayonKat was off.** If it stops during an outage and finds the site up three days later, the outage shows three days, because nobody saw when it really ended.
+- **Outages span the time CrayonKat was off.** If it stops during an outage and finds the site up three days later, the outage shows three days, because nobody saw when it really ended. The status page does the same: "Up for over 3 days" can include time nobody checked.
 - **The clock jumping** (a Pi without a battery clock starts with a wrong time until it syncs) can put checks in the wrong hour. Accepted.

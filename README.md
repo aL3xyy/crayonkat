@@ -73,7 +73,7 @@ Open <http://127.0.0.1:8080/admin> and add your first site. The status page is a
 
 ### What's next
 
-CrayonKat is early, but it works today. History is kept in memory (the last 60 checks per site), so it resets on restart. Coming next:
+CrayonKat is early, but it works today. The status page shows the last 60 checks per site, also after a restart. Coming next:
 
 - Alerts by Telegram, email and webhook
 - Longer history (24 h, 7 d and 30 d uptime) and incidents
