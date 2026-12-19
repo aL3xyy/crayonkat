@@ -29,7 +29,7 @@ Checks that a domain still resolves, so an expired domain or broken DNS is caugh
 
 #### Certificates
 
-Warns 14 days before a certificate expires, and flags ones that are expired, untrusted or for the wrong name.
+Shows a warning on the page 14 days before a certificate expires, and flags ones that are expired, untrusted or for the wrong name. Alerts for expiring certificates are coming next.
 
 ### What you get
 

@@ -1,6 +1,17 @@
 # 000 — Requirements
 
-Status: Draft · Phase 0
+Status: Written in Phase 0, brought up to date 2026-12-20 · what changed is listed below
+
+## What changed since the first draft
+
+- **SQLite instead of Postgres** ([ADR 0002](../adr/0002-sqlite-for-history.md)). CrayonKat is one program on one machine, and a file next to it needs nothing extra installed or running.
+- **A web UI is in.** A dashboard adds monitors and sets up alerts, and a status page shows them. Friends without a terminal couldn't use CrayonKat otherwise.
+- **Download and run instead of `docker compose up`.** One file per system, a double-click on Windows ([design note 007](007-releases-and-updates.md)). A Docker image for servers is planned.
+- **Alerts on Discord and Telegram.** Discord was easier to set up for friends. Email isn't built yet.
+- **Only DOWN sends a message so far.** DEGRADED and certificate expiry show on the pages but don't alert yet. Certificate warnings are next on the list.
+- **Checks every minute by default**, not every 5. A check is cheap, and 5 minutes made an outage take 10 to alert.
+- **Expected status codes per monitor aren't built yet**, so every 4xx is DOWN. Planned, together with a keyword check.
+- **Multi-region hasn't started** (Phase 4).
 
 ## Problem
 
@@ -16,7 +27,7 @@ CrayonKat is something I'm building for me and my friends to keep an eye on our 
 
 | Mode | Who | How |
 |---|---|---|
-| **Single-node** | Friends, anyone who downloads it | One command (`docker compose up`) + one config file |
+| **Single-node** | Friends, anyone who downloads it | Download one file and run it; everything else is set up in the dashboard |
 | **Multi-region HA** | My own deployment | 3 regions, control plane with no single point of failure |
 
 Single-node gets built first. Multi-region builds on top of it.
@@ -36,7 +47,7 @@ Single-node gets built first. Multi-region builds on top of it.
 | No response within 15s (total timeout) | **DOWN**, reason `TIMEOUT` |
 | DNS failure, connection refused | **DOWN** |
 | HTTP 5xx | **DOWN** |
-| HTTP 4xx | **DOWN** by default; a monitor can list expected codes (e.g. `401` for an auth-protected API) |
+| HTTP 4xx | **DOWN** by default; a monitor can list expected codes (e.g. `401` for an auth-protected API) *(planned: today every 4xx is DOWN)* |
 | HTTP 429 | **UNKNOWN**, reason `RATE_LIMITED`. The server responded, so it's alive; it is rejecting *our monitor*. |
 | Redirects | Follow them (max 10, Go's default). If the final host isn't the same domain → **DOWN**, reason `UNEXPECTED_REDIRECT` |
 
@@ -57,17 +68,17 @@ Regional failures stay visible on their own, even when the overall status is UP.
 
 ## Alerting
 
-- **Primary:** Telegram bot (free, a simple HTTPS API, no approval process)
-- **Secondary:** Email (an independent channel, so alerts still arrive if Telegram is down)
-- **Check interval:** 5 min by default, configurable per monitor (shorter for important ones)
-- **Confirm before alerting:** 2 failures in a row → about 5–10 min from an outage to the alert
+- **Discord or Telegram** (both free, a simple HTTPS API, no approval process). One channel at a time.
+- **Email** as a second, independent channel, so alerts still arrive if the first is down *(planned)*
+- **Check interval:** 1 min by default, configurable per monitor (10 s at the shortest)
+- **Confirm before alerting:** 2 failures in a row → about 1–2 min from an outage to the alert
 - **Notify on state transitions only**, not on every check
-- DEGRADED → warning · DOWN → critical
+- DOWN → a message, and another when it's back · DEGRADED → shown on the page *(a warning message is planned)*
 
 ### SSL certificate expiry
 
-- Warn at **14, 7, 3, 1** days before expiry
-- Store sent warnings in Postgres, unique on `(monitor_id, cert_fingerprint, threshold)`. That gives no duplicate alerts, and a renewed certificate has a new fingerprint, so its schedule starts fresh.
+- Warn at **14, 7, 3, 1** days before expiry *(planned: today the warning only shows on the pages)*
+- Store sent warnings in the SQLite history, unique on `(monitor_id, cert_fingerprint, threshold)`. That gives no duplicate alerts, and a renewed certificate has a new fingerprint, so its schedule starts fresh.
 
 ## Non-goals (v1)
 
@@ -75,7 +86,6 @@ Regional failures stay visible on their own, even when the overall status is UP.
 - WhatsApp (needs Meta business verification, templates and per-message cost)
 - Configurable redirect allowlists (the same-domain rule is enough for v1)
 - Non-HTTP checks in the multi-region verdict (TCP/DNS/TLS come in Phase 1 as probe primitives only)
-- A web UI
 
 ## Open questions
 

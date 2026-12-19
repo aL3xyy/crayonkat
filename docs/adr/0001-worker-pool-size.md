@@ -20,7 +20,7 @@ The pool size also decides what overload looks like. Too few workers and checks 
 ## Decision
 A fixed pool, set with `-workers`, default **100**. That's Little's Law for 5,000 monitors at 30s with 0.5s checks (about 84), plus headroom.
 
-Measured on 2026-12-16 (one laptop, test server answering in exactly 500ms; full table in the README):
+Measured on 2026-12-16 (one laptop, test server answering in exactly 500ms; full table in [docs/development.md](../development.md#performance)):
 
 | Monitors | Workers | Checks per minute (planned) | p99 lateness |
 |---|---|---|---|
