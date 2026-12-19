@@ -43,9 +43,9 @@ func (m MonitorStatus) current(now time.Time) (Check, bool) {
 	return last, scheduler.Monitor{Interval: m.Interval}.Recent(last.At, now)
 }
 
-// history is a ring buffer: a fixed array where the newest check overwrites
+// ring is a ring buffer: a fixed array where the newest check overwrites
 // the oldest one, so memory stays the same however long the program runs.
-type history struct {
+type ring struct {
 	checks [HistorySize]Check
 	next   int // the slot the next check goes into
 	count  int // how many slots are filled, up to HistorySize
@@ -56,7 +56,7 @@ type history struct {
 type Store struct {
 	mu       sync.Mutex
 	config   []scheduler.Monitor // file order, which is the order on the page
-	monitors map[string]*history
+	monitors map[string]*ring
 }
 
 // NewStore makes a store for the given monitors. Every monitor gets an entry
@@ -64,9 +64,9 @@ type Store struct {
 func NewStore(monitors []scheduler.Monitor) *Store {
 	// Cloned so the caller changing its slice later can't change the page
 	// behind the lock's back.
-	s := &Store{config: slices.Clone(monitors), monitors: make(map[string]*history, len(monitors))}
+	s := &Store{config: slices.Clone(monitors), monitors: make(map[string]*ring, len(monitors))}
 	for _, m := range monitors {
-		s.monitors[m.Name] = &history{}
+		s.monitors[m.Name] = &ring{}
 	}
 	return s
 }
@@ -82,7 +82,7 @@ func (s *Store) SetMonitors(monitors []scheduler.Monitor, renamed scheduler.Rena
 	for _, m := range s.config {
 		old[m.Name] = m.Target
 	}
-	histories := make(map[string]*history, len(monitors))
+	histories := make(map[string]*ring, len(monitors))
 	for _, m := range monitors {
 		name := m.Name
 		if name == renamed.To {
@@ -90,7 +90,7 @@ func (s *Store) SetMonitors(monitors []scheduler.Monitor, renamed scheduler.Rena
 		}
 		h, ok := s.monitors[name]
 		if !ok || old[name] != m.Target {
-			h = &history{}
+			h = &ring{}
 		}
 		histories[m.Name] = h
 	}

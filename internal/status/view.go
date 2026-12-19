@@ -176,9 +176,14 @@ func uptime(checks []Check) string {
 	if counted == 0 {
 		return "–"
 	}
-	pct := 100 * float64(answered) / float64(counted)
-	// Rounded down to one decimal, so one failure never shows as 100%.
-	return strconv.FormatFloat(math.Floor(pct*10)/10, 'f', -1, 64) + "%"
+	return percent(answered, counted, 1)
+}
+
+// percent shows part of total, rounded down, so one failure never shows as
+// 100%.
+func percent(part, total, decimals int) string {
+	scale := math.Pow10(decimals)
+	return strconv.FormatFloat(math.Floor(100*scale*float64(part)/float64(total))/scale, 'f', -1, 64) + "%"
 }
 
 // since returns when the current state started: the finish time of the

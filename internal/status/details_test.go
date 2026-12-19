@@ -211,6 +211,7 @@ func TestClock(t *testing.T) {
 		// Minutes ago, but already yesterday.
 		{now.Add(-6 * time.Minute), "18 Dec 23:59"},
 		{now.AddDate(0, -1, 0), "19 Nov 00:05"},
+		{now.AddDate(-1, 0, 0), "19 Dec 2025 00:05"},
 	}
 	for _, tt := range tests {
 		if got := clock(tt.at, now, "15:04"); got != tt.want {

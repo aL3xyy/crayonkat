@@ -124,7 +124,7 @@ func run() error {
 	}
 	// No login yet, so the dashboard is only on when nothing but this
 	// machine can reach the server.
-	opts := status.Options{ShowLinks: *showLinks}
+	opts := status.Options{ShowLinks: *showLinks, History: db}
 	local := ln.Addr().(*net.TCPAddr).IP.IsLoopback()
 	if local {
 		opts.Monitors = status.NewMonitors(file, monitors, func(list []scheduler.Monitor, renamed scheduler.Rename) error {

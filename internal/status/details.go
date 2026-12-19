@@ -48,9 +48,12 @@ func humanSpan(d time.Duration) string {
 }
 
 // clock shows a time of day, with the date in front when it isn't from today.
-// Checks from before a restart can be days old.
+// Checks from before a restart can be days old, and outages years.
 func clock(t, now time.Time, layout string) string {
-	if t.Format(time.DateOnly) != now.Format(time.DateOnly) {
+	switch {
+	case t.Year() != now.Year():
+		layout = "2 Jan 2006 " + layout
+	case t.YearDay() != now.YearDay():
 		layout = "2 Jan " + layout
 	}
 	return t.Format(layout)

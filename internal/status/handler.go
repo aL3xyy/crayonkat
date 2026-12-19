@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/aL3xyy/crayonkat/internal/history"
 )
 
 //go:embed *.html
@@ -28,6 +30,9 @@ type Options struct {
 	// Monitors turns the dashboard on. There's no login yet, so only set it
 	// when the server listens on loopback, where only this machine can reach it.
 	Monitors *Monitors
+	// History adds long-term uptime, outages and a 24-hour chart to the
+	// details pages.
+	History *history.DB
 }
 
 // nav is what the top bar needs: which tab is open, and whether the
@@ -38,8 +43,8 @@ type nav struct {
 }
 
 // Handler serves the status page at GET /, each monitor's details at
-// GET /m/{name}, and the dashboard under /admin when it's on. Anything else is a 404 (or 405 for other methods), so the
-// pages don't show up on random paths.
+// GET /m/{name}, and the dashboard under /admin when it's on. Anything else is
+// a 404 (or 405 for other methods), so the pages don't show up on random paths.
 func Handler(store *Store, opts Options) http.Handler {
 	admin := opts.Monitors != nil
 	mux := http.NewServeMux()

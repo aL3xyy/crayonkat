@@ -11,12 +11,11 @@ import (
 // The chart is drawn in its own coordinate space and stretched to fit by
 // the SVG. 590 wide makes the 60 slots exactly 10 apart.
 const (
-	chartW    = 590
-	chartH    = 80
-	chartStep = chartW / (HistorySize - 1)
+	chartW = 590
+	chartH = 80
 )
 
-// chart is the response-time chart of an open row, as SVG point lists.
+// chart is the response-time chart, as SVG point lists.
 type chart struct {
 	Max  string // the label at the top of the y axis
 	Runs []run  // one line per stretch of answered checks
@@ -34,16 +33,35 @@ type gap struct {
 	X, W string
 }
 
-// buildChart plots the latency of every answered check (UP or DEGRADED).
-// Slots line up with the history bar: padded on the left, newest at the
-// right. DOWN checks break the line and are shaded; UNKNOWN checks only
-// break it, since they say nothing about the site. ok is false when no check
-// answered, so there's nothing to plot.
+// slot is one place along the chart, for one check or a group of them. The
+// zero value is a place without data.
+type slot struct {
+	answered bool // latency is a real response time
+	down     bool
+	latency  time.Duration
+}
+
+// buildChart plots the last checks. Slots line up with the history bar:
+// padded on the left, newest at the right. UNKNOWN checks say nothing about
+// the site, so they're left empty.
 func buildChart(checks []Check) (chart, bool) {
+	slots := make([]slot, HistorySize)
+	pad := HistorySize - len(checks)
+	for i, c := range checks {
+		slots[pad+i] = slot{answered: answered(c), down: c.Status == probe.StatusDown, latency: c.Latency}
+	}
+	return drawChart(slots)
+}
+
+// drawChart draws a line through the slots with an answer, broken where
+// there's none, and shades the ones with a failure. A slot can be both. ok is
+// false when nothing answered, so there's no line to draw. It needs at least
+// two slots.
+func drawChart(slots []slot) (c chart, ok bool) {
 	var slowest time.Duration
-	for _, c := range checks {
-		if answered(c) {
-			slowest = max(slowest, c.Latency)
+	for _, s := range slots {
+		if s.answered {
+			slowest = max(slowest, s.latency)
 		}
 	}
 	if slowest == 0 {
@@ -52,39 +70,42 @@ func buildChart(checks []Check) (chart, bool) {
 	// 25% headroom, so the slowest point doesn't touch the top edge.
 	top := slowest + slowest/4
 
-	ch := chart{Max: fmtLatency(top)}
-	pad := HistorySize - len(checks)
-	x := func(i int) float64 { return float64((pad + i) * chartStep) }
-	y := func(i int) float64 { return chartH - float64(checks[i].Latency)/float64(top)*chartH }
+	c.Max = fmtLatency(top)
+	step := float64(chartW) / float64(len(slots)-1)
+	x := func(i int) float64 { return float64(i) * step }
+	y := func(i int) float64 { return chartH - float64(slots[i].latency)/float64(top)*chartH }
+	// Half a slot either side, kept inside the chart.
+	left := func(i int) float64 { return max(x(i)-step/2, 0) }
+	right := func(i int) float64 { return min(x(i)+step/2, chartW) }
 
-	for _, s := range stretches(checks, answered) {
+	for _, s := range stretches(slots, func(s slot) bool { return s.answered }) {
 		var points []string
 		for i := s.from; i <= s.to; i++ {
 			points = append(points, fmt.Sprintf("%.1f,%.1f", x(i), y(i)))
 		}
 		if s.from == s.to {
 			// One point draws nothing, so stretch it over its slot.
-			points = []string{fmt.Sprintf("%.1f,%.1f", lo(x(s.from)), y(s.from)), fmt.Sprintf("%.1f,%.1f", hi(x(s.from)), y(s.from))}
+			points = []string{fmt.Sprintf("%.1f,%.1f", left(s.from), y(s.from)), fmt.Sprintf("%.1f,%.1f", right(s.from), y(s.from))}
 		}
-		ch.Runs = append(ch.Runs, newRun(points))
+		c.Runs = append(c.Runs, newRun(points))
 	}
-	for _, s := range stretches(checks, isDown) {
-		from, to := lo(x(s.from)), hi(x(s.to))
-		ch.Gaps = append(ch.Gaps, gap{X: fmt.Sprintf("%.1f", from), W: fmt.Sprintf("%.1f", to-from)})
+	for _, s := range stretches(slots, func(s slot) bool { return s.down }) {
+		from, to := left(s.from), right(s.to)
+		c.Gaps = append(c.Gaps, gap{X: fmt.Sprintf("%.1f", from), W: fmt.Sprintf("%.1f", to-from)})
 	}
-	return ch, true
+	return c, true
 }
 
-// stretch is a run of neighbouring checks, from and to included.
+// stretch is a run of neighbouring slots, from and to included.
 type stretch struct{ from, to int }
 
-// stretches finds every run of neighbouring checks that match.
-func stretches(checks []Check, match func(Check) bool) []stretch {
+// stretches finds every run of neighbouring slots that match.
+func stretches(slots []slot, match func(slot) bool) []stretch {
 	var out []stretch
-	for i, c := range checks {
+	for i, s := range slots {
 		switch {
-		case !match(c):
-		case i > 0 && match(checks[i-1]):
+		case !match(s):
+		case i > 0 && match(slots[i-1]):
 			out[len(out)-1].to = i
 		default:
 			out = append(out, stretch{i, i})
@@ -93,17 +114,11 @@ func stretches(checks []Check, match func(Check) bool) []stretch {
 	return out
 }
 
-func isDown(c Check) bool { return c.Status == probe.StatusDown }
-
 // answered reports whether the site answered, so the latency is its real
 // response time and not how long it took to give up.
 func answered(c Check) bool {
 	return c.Status == probe.StatusUp || c.Status == probe.StatusDegraded
 }
-
-// lo and hi are half a slot either side of x, kept inside the chart.
-func lo(x float64) float64 { return max(x-chartStep/2, 0) }
-func hi(x float64) float64 { return min(x+chartStep/2, chartW) }
 
 // newRun closes the line into an area by dropping down to the bottom edge
 // at both ends.

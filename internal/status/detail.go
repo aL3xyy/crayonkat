@@ -2,13 +2,14 @@ package status
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 )
 
-// This file is the full details page of one monitor, at /m/{name}. Only the
-// last HistorySize checks are kept in memory, so everything on it covers
-// those; longer history (24 hours, incidents) needs the database.
+// This file is the full details page of one monitor, at /m/{name}. It covers
+// the last HistorySize checks, which are in memory. Everything older comes from
+// the history file, see long.go.
 
 // recentRows is how many of the newest checks the table lists.
 const recentRows = 20
@@ -21,6 +22,7 @@ type detailPage struct {
 	Min, Max string
 	Span     string // "last 12 checks · 6 min"
 	Recent   []recentCheck
+	Long     longView
 }
 
 // recentCheck is one line of the recent checks table.
@@ -36,7 +38,19 @@ func detailHandler(store *Store, opts Options) http.HandlerFunc {
 			if m.Name != name {
 				continue
 			}
-			render(w, "detail", buildDetail(m, time.Now(), opts, fromThisMachine(r)), http.StatusOK)
+			now := time.Now()
+			p := buildDetail(m, now, opts, fromThisMachine(r))
+			if opts.History != nil {
+				long, err := readLong(r.Context(), opts.History, m, now)
+				// Without it the page still has the recent checks. A
+				// visitor who left isn't an error.
+				if err != nil && r.Context().Err() == nil {
+					slog.Error("read history for the details page", "err", err)
+				}
+				long.Failed = err != nil
+				p.Long = long
+			}
+			render(w, "detail", p, http.StatusOK)
 			return
 		}
 		http.NotFound(w, r)
