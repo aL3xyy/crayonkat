@@ -1,0 +1,41 @@
+# Builds CrayonKat for every system and uploads it as a draft GitHub release.
+# Run by scripts/release.sh, which then adds the signed release.json and
+# publishes. Try it without uploading: goreleaser release --snapshot --clean
+version: 2
+
+builds:
+  - main: ./cmd/crayonkat
+    binary: crayonkat
+    env:
+      # Pure Go, so one laptop can build for every system.
+      - CGO_ENABLED=0
+    goos: [windows, linux, darwin]
+    goarch: [amd64, arm64]
+    ignore:
+      # Too few machines to test it on.
+      - goos: windows
+        goarch: arm64
+    flags:
+      # No paths from this laptop inside the program.
+      - -trimpath
+    ldflags:
+      # Smaller file. No -X version flag: Go puts the git tag in on its own.
+      - -s -w
+    # The same commit always gives the same file dates.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  # Plain programs, not zips. The names are what update.Make expects:
+  # crayonkat-windows-amd64.exe, crayonkat-linux-arm64, ...
+  - formats: [binary]
+    name_template: "{{ .ProjectName }}-{{ .Os }}-{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+
+release:
+  # Stays hidden until release.sh has added the signed list.
+  draft: true
+
+changelog:
+  sort: asc

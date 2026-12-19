@@ -49,3 +49,6 @@ docs/ROADMAP.md
 
 # Where alerts go, with secrets in it
 /crayonkat-alerts.json
+
+# GoReleaser output
+/dist/
