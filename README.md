@@ -41,6 +41,10 @@ Uptime bars for the last 60 checks, response times and a clear headline that nam
   <img src="docs/assets/screens/status-details-down.png" width="900" alt="A row opened: connection refused, down since 22:27, and a response-time chart where the line stops">
 </p>
 
+#### A history that survives restarts
+
+Uptime over 24 hours, 7 days and 30 days, every outage with its length and reason, and a 24-hour response-time chart. It's all in one file next to your settings.
+
 #### A dashboard to manage your sites
 
 Add, edit and remove sites from the browser. Changes apply right away, no restart.
@@ -51,8 +55,8 @@ Add, edit and remove sites from the browser. Changes apply right away, no restar
 
 ### Why CrayonKat
 
-1. **One program, nothing else.** No database, no Docker, no account to create.
-2. **Light.** About 18 MB of memory with 4 sites, about 32 MB with 1,000.
+1. **One program, nothing else.** No database to set up, no Docker, no account to create.
+2. **Light.** About 18 MB of memory with 4 sites, about 37 MB with 1,000.
 3. **Tells you why, not just "down".** Timeout, connection refused, DNS failure, bad certificate or an HTTP error code.
 4. **Keeps up.** Check every 10 seconds or once a day. In a load test it kept 10,000 sites on schedule ([numbers](docs/development.md#performance)).
 
@@ -73,10 +77,9 @@ Open <http://127.0.0.1:8080/admin> and add your first site. The status page is a
 
 ### What's next
 
-CrayonKat is early, but it works today. The status page shows the last 60 checks per site, also after a restart. Coming next:
+CrayonKat is early, but it works today. Coming next:
 
 - Alerts by Telegram, email and webhook
-- Longer history (24 h, 7 d and 30 d uptime) and incidents
 - Prebuilt downloads
 
 ## License

@@ -28,7 +28,7 @@ level=INFO msg=check name="example site" status=UP reason="" latency=608ms laten
 level=INFO msg=lateness count=6 skipped_late=0 skipped_overrun=0 p50=7.4ms p99=8.9ms max=8.9ms
 ```
 
-It also serves a **status page** at <http://127.0.0.1:8080>. The headline says what matters first ("shop is down", "All 5 monitors up"), and each monitor gets a row with its status, a bar of its last 60 checks, the uptime % over them and its latency. Click a row to open its details: what went wrong and since when, the response (like `200 OK` or `Port open`), average and p95 response time, certificate expiry, the last outage and a response-time chart. There's a light, dark and system theme. The page refreshes itself every 30 seconds, but waits while a row is open. "Show all details" opens a page per monitor with its recent checks, min/max/avg/p95 response time and a larger chart. The last 60 checks per monitor come back after a restart. If CrayonKat was off for a while, a site shows "Waiting" until its next check, because the old result says nothing about now.
+It also serves a **status page** at <http://127.0.0.1:8080>. The headline says what matters first ("shop is down", "All 5 monitors up"), and each monitor gets a row with its status, a bar of its last 60 checks, the uptime % over them and its latency. Click a row to open its details: what went wrong and since when, the response (like `200 OK` or `Port open`), average and p95 response time, certificate expiry, the last outage and a response-time chart. There's a light, dark and system theme. The page refreshes itself every 30 seconds, but waits while a row is open. "Show all details" opens a page per monitor with its uptime over 24 hours, 7 days and 30 days, a list of its outages, a chart of the last 24 hours, its recent checks and min/max/avg/p95 response time. The last 60 checks per monitor come back after a restart. If CrayonKat was off for a while, a site shows "Waiting" until its next check, because the old result says nothing about now.
 
 Targets are never shown by default, only names, so the page is safe to share. `-show-links` adds a "Visit site" link for `http(s)` monitors (without any password or query string in the address); `tcp://`, `dns://` and `tls://` targets stay hidden even then.
 
@@ -37,6 +37,21 @@ Flags: `-monitors` (default `monitors.json`), `-workers` (default `100`), `-show
 **The dashboard only works on the machine CrayonKat runs on**, because there's no login yet. It's turned off with `-addr :8080`, and then monitors are edited in the file. Even on localhost, requests that name another host (DNS rebinding), requests marked by a proxy or tunnel, and forms posted from other websites (cross-site request forgery) are refused. Don't point a reverse proxy or tunnel at the default `127.0.0.1:8080`: use `-addr :8080` for that, which turns the dashboard off.
 
 **Seeing it from anywhere:** [Tailscale](https://tailscale.com) puts your phone and the machine on one private network, so `http://<machine>:8080` works from anywhere without opening a port. [Cloudflare Tunnel](https://www.cloudflare.com/products/tunnel/) gives the status page a public link. Either way, run with `-addr :8080` so the page is reachable, and think before adding `-show-links` to a public page. Ctrl+C or `SIGTERM` stops it: no new checks start, running ones get 5 seconds to finish before they're cancelled, and the page stops at the same time.
+
+## History
+
+Results are saved in `crayonkat.db`, next to the monitors file, or wherever `-db` points. It's an SQLite database built into CrayonKat, so there's nothing to install.
+
+- **What's kept:** every check for 48 hours (at least the last 60 per site), hourly totals for 90 days, and outages for as long as the site is listed. Older data is deleted on its own.
+- **Outages:** two failed checks in a row. A single failure shows up red in the bars, but isn't an outage.
+- **Uptime** is the share of checks that got an answer. Time when CrayonKat wasn't running doesn't count either way. A site that's newer than the 24 hours, 7 days or 30 days says since when it's been watched.
+- **Renaming a site** in the dashboard keeps its history. A new address starts over, and so does a rename in the file.
+- **Removing a site** keeps its history until it's too old. Add the same name and address again to get it back.
+- **Backup:** stop CrayonKat, then copy `crayonkat.db`. While it runs, the newest data can still be in the `crayonkat.db-wal` file next to it.
+- **Docker:** mount the folder, not only the `crayonkat.db` file, because of that second file.
+- **Where not to put it:** on a network drive, where SQLite can't work safely. And don't let two CrayonKats use the same file, or every check counts twice.
+- **If the file can't be opened,** CrayonKat stops with the reason. It never deletes or replaces the file. To start over, move it away yourself.
+- **If the disk is full,** the checks and the status page keep running, and the log says how many checks weren't saved.
 
 ## Checking one target from the terminal
 

@@ -1,6 +1,6 @@
 # 006 — History that survives a restart
 
-Status: In progress · tasks 1–5 done · written before the code
+Status: Done · written before the code, then brought up to date with it
 
 ## Problem
 
@@ -126,7 +126,9 @@ Keeping every check for 30 days isn't needed for an uptime number, and it adds u
 
 These are calculated, not measured. In the load test, 62,079 checks with their hourly totals took 2.8 MB, about 46 bytes a check. At that size, 48 hours is about 3 MB for 20 monitors and 2.6 GB for 10,000 every 30 seconds.
 
-The cleanup runs once an hour on the writer, in small batches, so it never holds up new results for long.
+The cleanup runs on the writer, once an hour and right after a start, in small steps between the saves, so it never holds up new results for long. It's skipped after a failed save, because the list in the file may be out of date then.
+
+Deleted rows leave space that SQLite fills again. So the file stops growing after a while, but it doesn't get smaller.
 
 ## Writing
 
@@ -150,11 +152,11 @@ dashboard → list changes ↗
 
 ## Outages
 
-An outage starts after **2 failed checks in a row** and ends on the first UP or DEGRADED. UNKNOWN changes nothing. These are exactly the alert rules in 003, so there is one piece of code for both: an outage on the page and an alert on the phone can never disagree.
+An outage starts after **2 failed checks in a row**, counted from the first of them, and ends on the first UP or DEGRADED. UNKNOWN changes nothing. These are exactly the alert rules in 003, so there is one piece of code for both: an outage on the page and an alert on the phone can never disagree. "Last outage" on the status page follows them too, so a single failed check turns a site red but isn't an outage.
 
 That code is a pure function over the results, kept apart from the database. It doesn't wait for a save, so alerts will still go out when the disk is full.
 
-**After a restart** it picks up from the database: which outages are still open, and the last checks, so one failure before the restart and one after still count as two. An open outage isn't opened again.
+**After a restart** it picks up from the database: which outages are still open, and the last checks, so one failure before the restart and one after still count as two. Not if CrayonKat was off for longer than two intervals, because nobody knows what happened in between. An open outage isn't opened again.
 
 **An open outage doesn't prove anyone was told.** The program can die between saving the outage and sending the message. So when alerts are built, they add their own "DOWN sent" and "RECOVERED sent" times to `incidents`, set only after a message went out. At startup, an open outage with no "DOWN sent" time gets its alert. If the program dies right after sending but before saving that, the alert goes out twice. Twice is better than never.
 
@@ -163,13 +165,13 @@ That code is a pure function over the results, kept apart from the database. It 
 ## Reading
 
 - **At startup:** the last 60 checks of each monitor go into the in-memory store. After that, the status page never touches the database. With 10,000 monitors this makes the start about 0.9s slower (1.2s instead of 0.3s on the laptop), and about the same with five times as many stored checks.
-- **Details page:** the uptime numbers add up at most 721 hourly rows. The chart groups 24 hours of checks into a fixed number of points, so a 10 second monitor (8,640 checks) doesn't send a huge page. A group with a failure in it is always shown as one, never averaged away.
+- **Details page:** the uptime numbers add up at most 721 hourly rows. The chart groups 24 hours of checks into a fixed number of points, so a 10 second monitor (8,640 checks) doesn't send a huge page. A point covers 10 minutes, or two intervals if that's longer. Monitors checked less than about every 2 hours get no chart, because only a few points would be left. A group with a failure in it is always shown as one, never averaged away.
 - **Main status page:** no 30-day numbers, because that would add up every hour of every monitor on each visit. It can come later if people ask.
 
 **Being honest about gaps:**
 
 - Uptime is "checks that passed", not "minutes up". While CrayonKat is off nothing is checked, so that time counts as neither.
-- With 3 days of history, the 30-day number says "3 days so far", not a confident 100%.
+- With 3 days of history, the 30-day number says since when ("since 16 Dec 10:42"), not a confident 100%.
 - After a restart, the old checks fill the bars but don't count as the current state. A site whose last check is older than two intervals (plus the 15 seconds a check can take) shows "Waiting" until the next one.
 - The windows start on a full hour, so "24 hours" can include up to an hour more.
 
@@ -211,6 +213,12 @@ A damaged file, no permission or a newer version stops the program at startup wi
 
 The small differences in lateness are noise between runs, not a speedup. On stop, all 62,079 checks in the log were in the file. The laptop has a fast SSD, so a slow SD card is still untested.
 
+**With everything built, on the same laptop and day:**
+
+- **Memory after 55 seconds, HTTP checks every 30s:** 17.6 MB with 4 sites, 37.2 MB with 1,000. The stripped program is 13.8 MB.
+- **Cleanup under load:** 10,000 monitors every 30s, starting with 3 million checks that were 3 days old. In the first 66 seconds it deleted 261,000 of them, p99 lateness stayed at 1.07ms (max 16ms), nothing was skipped, and all 21,611 new checks were in the file. Memory was 200 MB at the end of that run.
+- **Details page:** 2 to 4ms with a month of history at a 1-minute interval.
+
 ## Tasks
 
 1. ✅ Open the file, create the tables, run upgrades. Measure memory and program size. [ADR 0002](../adr/0002-sqlite-for-history.md): SQLite and the driver.
@@ -218,12 +226,12 @@ The small differences in lateness are noise between runs, not a speedup. On stop
 3. ✅ Wire it in and save on stop. Run the load test now, so a problem with the driver shows up before more is built on it.
 4. ✅ Fill the status page at startup.
 5. ✅ List changes: renames that keep history, removed sites.
-6. Cleanup.
-7. Outage rules as a pure function.
-8. Store outages and pick them up after a restart.
-9. Details page: uptime over 24h / 7d / 30d, and the outage list.
-10. Details page: the 24-hour chart.
-11. Update the README and usage guide with the measured numbers.
+6. ✅ Cleanup.
+7. ✅ Outage rules as a pure function.
+8. ✅ Store outages and pick them up after a restart.
+9. ✅ Details page: uptime over 24h / 7d / 30d, and the outage list.
+10. ✅ Details page: the 24-hour chart.
+11. ✅ Update the README and usage guide with the measured numbers.
 
 Alerts (003) start after task 8, and don't need to wait for the rest.
 
