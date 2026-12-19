@@ -23,13 +23,13 @@ A single small Go binary that anyone can run on their own hardware, no account, 
 - The binary serves its own pages. The status page is read-only; the dashboard (add, edit, remove monitors) only works on the machine itself (localhost).
 - Other devices view the status page over the LAN, or remotely through Tailscale or Cloudflare Tunnel.
 - Check kinds: HTTP(S) URL, `tcp://host:port`, `dns://host`, `tls://host:port`.
-- Statuses: UP (green), DEGRADED (slow, counts as up, yellow), DOWN (red), UNKNOWN (grey, left out of uptime, e.g. rate-limited or cancelled), and "waiting" before the first check.
+- Statuses: UP (lime, a darker green for thin shapes in light mode), DEGRADED (slow, counts as up, amber), DOWN (red), UNKNOWN (grey, left out of uptime, e.g. rate-limited or cancelled), and "waiting" before the first check.
 - History today: the last 60 checks per monitor, in memory.
 - Telegram alerts are planned next (DOWN after 2 failures in a row, RECOVERED on the first UP).
 
 ## Capabilities and Constraints
 - Server-rendered Go `html/template` pages, embedded in the binary. No JS framework. Small amounts of plain JS only where they earn it.
-- Must stay light on low-end devices: small pages, no web fonts required, CSS animations, SVG charts drawn on the server.
+- Must stay light on low-end devices: small pages, one small font for titles, served by the program itself, CSS animations, SVG charts drawn on the server.
 - Works with no JS for core reading (status page). Dashboard forms use POST-redirect-GET.
 - Respect `prefers-color-scheme` (light and dark) and `prefers-reduced-motion`.
 - Targets (URLs, hosts) are hidden on the public status page; only names show.

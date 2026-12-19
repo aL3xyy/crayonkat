@@ -38,7 +38,7 @@ Warns 14 days before a certificate expires, and flags ones that are expired, unt
 Uptime bars for the last 60 checks, response times and a clear headline that names what's broken. Only names are shown, never addresses.
 
 <p align="center">
-  <img src="docs/assets/screens/status-details-down.png" width="900" alt="A row opened: connection refused, down since 22:27, and a response-time chart where the line stops">
+  <img src="docs/assets/screens/status-details-down.png" width="900" alt="A row opened: connection refused, down since 14:05, and a response-time chart where the line stops">
 </p>
 
 #### Alerts on Telegram
