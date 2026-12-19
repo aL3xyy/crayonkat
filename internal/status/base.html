@@ -25,7 +25,8 @@ d.classList.add("enter");
   --bg:light-dark(#e9eaec,#1a1c20);
   --surface:light-dark(#ffffff,#23262b);
   --tile:light-dark(#f1f2f4,#2c3036);
-  --inset:light-dark(#f1f2f4,#1a1c20);     /* an open row, inside the list */
+  --inset:light-dark(#d9dce1,#1a1c20);     /* an open row, inside the list */
+  --hover:light-dark(#e6e8ec,#2c3036);     /* a row under the mouse */
   --line:light-dark(rgb(0 0 0/.1),rgb(255 255 255/.08));
   --edge:light-dark(#868c95,#7a8089);      /* around inputs, has to be easy to see */
   --text:light-dark(#17191c,#f5f5f5);
@@ -33,9 +34,10 @@ d.classList.add("enter");
   --text-3:light-dark(#434850,#999ea7);
   --accent:#b5f23d;--accent-2:#c6f76a;--on-accent:#101204;
   --up:var(--accent);--slow:#f5b93d;--down:#ff5c5c;--unknown:light-dark(#7f858e,#8a8f98);
-  --up-t:light-dark(#3f6212,#b5f23d);--slow-t:light-dark(#854d0e,#f5b93d);--down-t:light-dark(#b91c1c,#ff7a7a);
-  /* lime and amber are too pale for thin shapes on white */
-  --up-b:light-dark(#5c960b,#b5f23d);--slow-b:light-dark(#c27c07,#f5b93d);--down-b:light-dark(#dc2626,#ff5c5c);
+  --slow-t:light-dark(#854d0e,#f5b93d);--down-t:light-dark(#b91c1c,#ff7a7a);
+  --up-edge:light-dark(#5c960b,#b5f23d);   /* around lime, which is pale on white */
+  /* amber is too pale for thin shapes on white */
+  --slow-b:light-dark(#c27c07,#f5b93d);--down-b:light-dark(#dc2626,#ff5c5c);
   --bar-empty:light-dark(#cfd3d8,#454a52);
   --r-card:24px;--r-tile:16px;--r-pill:999px;
   --ease:cubic-bezier(.2,.8,.2,1);
@@ -61,7 +63,7 @@ main.wrap{padding-top:36px;padding-bottom:64px}
 
 /* These stay dark in light mode too. The text colour has to be set again,
    it was inherited already worked out. */
-.spark.big .spark-body,.btn-ghost{color-scheme:dark;color:var(--text)}
+.spark-body,.detail .spark,.strip,.btn-ghost{color-scheme:dark;color:var(--text)}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card)}
 
 /* top bar */
@@ -117,7 +119,9 @@ html:not(.js) .theme{display:none}
 .kt{fill:color-mix(in srgb,var(--crayon) 40%,#000)}.kl{fill:#f5f5f4}.kll{fill:#d6d3d1}
 .kr{fill:#ff3b3b}.krr{fill:#7f1d1d}.ka{fill:#52525b}.kz{fill:#999ea7}.ky{fill:#facc15}
 .kq{fill:#f472b6}.kqq{fill:#fbcfe8}
-.kw-up{color:var(--up-t)}.kw-down{color:var(--down-t)}
+/* lime letters can't be read on white, so light mode marks the word instead */
+.kw-up,.chan-st.on{color:light-dark(var(--on-accent),var(--accent));background:light-dark(var(--accent),transparent);margin:0 .14em;border-radius:.3em;box-shadow:0 0 0 .14em light-dark(var(--accent),transparent)}
+.kw-down{color:var(--down-t)}
 .kw-degraded,.kw-waiting{color:var(--slow-t)}.kw-unknown{color:var(--text-3)}
 
 /* list */
@@ -129,7 +133,7 @@ html:not(.js) .theme{display:none}
 .row{border-radius:20px;overflow:clip;transition:background .28s,margin .28s var(--ease)}
 .row>summary{min-height:68px;cursor:pointer;list-style:none;border-radius:20px;transition:background .15s}
 .row>summary::-webkit-details-marker{display:none}
-.row>summary:hover{background:var(--tile)}
+.row>summary:hover{background:var(--hover)}
 .row>summary:focus-visible{border-radius:20px;outline-offset:-2px}
 .row[open]:not(.closing){background:var(--inset);margin:4px 0}
 .row[open]>summary:hover{background:none}
@@ -139,6 +143,8 @@ html:not(.js) .theme{display:none}
 .pic{position:relative;flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;overflow:hidden;
   background:light-dark(#e1e3e7,#3d424a);color:var(--text-2);font-size:15px;font-weight:500;user-select:none}
 .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:var(--surface)}
+/* its own grey would disappear on a grey row */
+:is(.row[open]:not(.closing),.row>summary:hover,.drow:hover) .pic{background:light-dark(#fff,#3d424a)}
 .pic .new{animation:pic-in .45s var(--ease)}
 @keyframes pic-in{from{opacity:0;transform:scale(.6)}}
 html:not(.js) .js-only{display:none}
@@ -149,7 +155,7 @@ html:not(.js) .js-only{display:none}
 
 /* status tag */
 .st{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 12px 0 10px;border-radius:var(--r-pill);font-size:13.5px;font-weight:500;
-  background:light-dark(#e1e3e7,#3d424a);color:var(--text);white-space:nowrap}
+  background:light-dark(#cdd1d7,#3d424a);color:var(--text);white-space:nowrap}
 .st i{width:6px;height:6px;border-radius:50%;background:currentColor}
 .st-up,.st-degraded,.st-down{color:var(--on-accent)}
 .st-up{background:var(--up)}
@@ -160,14 +166,15 @@ html:not(.js) .js-only{display:none}
 
 /* history bars: the height shows the state too, so a failure stands out
    without its colour. The width is fixed, or some end up a pixel wider. */
-.bars{display:flex;align-items:center;justify-content:space-between;height:34px}
+.bars{display:flex;align-items:center;justify-content:space-between;height:46px}
+.strip{padding:0 10px;border-radius:14px;background:#15171a}
 .bars i{flex:none;width:4px;height:4px;border-radius:var(--r-pill);background:var(--bar-empty);transition:transform .18s var(--ease)}
 .bars i:hover{transform:scaleY(1.2)}
-.bars .b-up{background:var(--up-b);height:20px}.bars .b-degraded{background:var(--slow-b);height:27px}
+.bars .b-up{background:var(--up);height:20px}.bars .b-degraded{background:var(--slow-b);height:27px}
 .bars .b-down{background:var(--down-b);height:34px}.bars .b-unknown{background:var(--unknown);height:12px}
 
 /* open row */
-.detail{padding:8px 20px 20px;display:grid;grid-template-columns:minmax(420px,1.15fr) 1fr;gap:16px 24px;align-items:start}
+.detail{padding:8px 20px 20px;display:grid;grid-template-columns:minmax(420px,1.15fr) 1fr;gap:16px 8px}
 .detail>*{min-width:0}
 /* the row slides open with a script, the content follows it down */
 .row[open] .detail{animation:detail-in .38s var(--ease)}
@@ -179,22 +186,30 @@ html:not(.js) .js-only{display:none}
 .facts{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .facts>div{background:var(--surface);border-radius:var(--r-tile);padding:12px 16px}
 .facts .wide{grid-column:1/-1}
+/* a last one that's alone in its line fills it */
+.facts:not(:has(.wide))>:last-child:nth-child(odd),.facts:has(.wide)>:last-child:nth-child(even){grid-column:1/-1}
 .facts dt{font-size:13.5px;color:var(--text-3)}
 .facts dd{margin:2px 0 0}
 .cert-warn{color:var(--slow-t)}
 
 /* charts: the line is lime, what failed is a red block */
-.spark{margin:0;--line-c:var(--up-b)}
+.spark{margin:0;--line-c:var(--up)}
 .sp-unknown,.sp-waiting{--line-c:var(--unknown)}
 .spark figcaption{display:flex;justify-content:space-between;font-size:13.5px;color:var(--text-3);margin-bottom:8px}
 .gap-l{display:inline-flex;align-items:center;gap:6px;color:var(--down-t)}
 .gap-l::before{content:"";width:10px;height:10px;border-radius:3px;background:var(--down-b)}
-.spark-body{display:flex;gap:10px;min-width:0;padding:16px;border-radius:var(--r-tile);background:var(--surface)}
-.spark.big .spark-body{background:#15171a}
-.spark-y{display:flex;flex-direction:column;justify-content:space-between;font-size:12.5px;color:var(--text-3);text-align:right;min-width:40px}
+.spark-body{display:flex;gap:10px;min-width:0;padding:16px;border-radius:var(--r-tile);background:#15171a}
+.spark-y{display:flex;flex-direction:column;justify-content:space-between;font-size:12.5px;color:var(--text-3);text-align:right;min-width:40px;
+  line-height:1;margin:-.5em 0} /* each number is level with its line */
 .spark svg{flex:1;width:100%;min-width:0;height:96px;overflow:visible;
   background:linear-gradient(var(--line) 1px,transparent 1px) 0 0/100% 25%}
 .spark polyline{fill:none;stroke:var(--line-c);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+/* in an open row the chart is one more tile, as tall as the others together */
+.detail .spark{display:flex;flex-direction:column;padding:12px 16px 20px;border-radius:var(--r-tile);background:#15171a}
+.detail .spark figcaption{margin-bottom:16px}
+.detail .spark-body{flex:1;padding:0}
+.detail .spark-y{text-align:left}
+.detail .spark svg{height:auto;min-height:96px}
 .spark .area{fill:color-mix(in srgb,var(--line-c) 10%,transparent)}
 .spark .axis{stroke:var(--line);vector-effect:non-scaling-stroke}
 .spark .gap{fill:color-mix(in srgb,var(--down-b) 28%,transparent)}
@@ -226,7 +241,7 @@ html:not(.js) .js-only{display:none}
 .page-h{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:28px}
 .dhead,.drow{display:grid;grid-template-columns:24px minmax(190px,1.1fr) minmax(200px,1.6fr) 64px 124px 72px;gap:20px;align-items:center;padding:0 20px 0 12px}
 .drow{position:relative;min-height:68px;border-radius:20px;transition:background .15s,scale .3s var(--ease),box-shadow .3s var(--ease),z-index 0s .3s}
-.drow:hover{background:var(--tile)}
+.drow:hover{background:var(--hover)}
 .grip{display:grid;place-items:center;width:32px;height:44px;margin:0 -4px;padding:0;border:0;border-radius:12px;background:none;color:var(--text-3);cursor:grab;touch-action:none}
 .grip:hover{color:var(--text)}
 .grip svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
@@ -260,7 +275,7 @@ select{appearance:none;padding-right:44px;background-repeat:no-repeat;background
 /* lighter than other grey text, or it looks like something already typed */
 input::placeholder{color:light-dark(#5f646c,#999ea7);opacity:1}
 /* the see-through outline shows up in Windows high contrast mode, where shadows are gone */
-input:focus,select:focus{outline:2px solid transparent;border-color:var(--up-t);box-shadow:0 0 0 3px color-mix(in srgb,var(--up-t) 25%,transparent)}
+input:focus,select:focus{outline:2px solid transparent;border-radius:var(--r-pill);border-color:var(--up-edge);box-shadow:0 0 0 3px light-dark(var(--accent),color-mix(in srgb,var(--accent) 25%,transparent))}
 .pick{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .pick .pic{width:64px;height:64px;font-size:22px}
 .pick input[type=file]{height:auto;padding:10px 14px;max-width:100%}
@@ -268,7 +283,7 @@ input:focus,select:focus{outline:2px solid transparent;border-color:var(--up-t);
 .js .pick input[type=file]{position:absolute;width:1px;height:1px;padding:0;border:0;opacity:0}
 .pick input[type=file]:focus-visible+.btn{outline:2px solid var(--text);outline-offset:2px}
 .rm{display:inline-flex;align-items:center;gap:8px;min-height:34px;font-weight:400;color:var(--text-2);cursor:pointer}
-.rm input{width:18px;height:18px;margin:0;padding:0;accent-color:var(--up-t)}
+.rm input{width:18px;height:18px;margin:0;padding:0;accent-color:var(--up-edge)}
 .pick:not(:has(img)) .rm{display:none}
 .pick .pic img{transition:opacity .25s,transform .3s var(--ease)}
 .pick:has(.rm :checked) .pic img{opacity:0;transform:scale(.6)}
@@ -306,13 +321,13 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 /* waiting for the first message to the bot */
 .find{display:flex;align-items:center;gap:12px;padding:14px 18px;border-radius:var(--r-tile);background:var(--tile);animation:detail-in .4s var(--ease)}
 .find i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--slow);animation:wait 1.2s ease-in-out infinite alternate}
-.find.found i{background:var(--up-b);animation:pop .4s var(--ease)}
+.find.found i{background:var(--up);animation:pop .4s var(--ease)}
 .find.failed i{background:var(--down-b);animation:none}
 @keyframes wait{to{opacity:.3;transform:scale(.7)}}
 .find[hidden],.result[hidden]{display:none}
 .result{margin:0;padding:14px 18px 14px 40px;position:relative;border-radius:var(--r-tile);background:var(--tile);overflow-wrap:anywhere;animation:detail-in .4s var(--ease)}
 .result::before{content:"";position:absolute;left:18px;top:20px;width:10px;height:10px;border-radius:50%;background:var(--down-b);animation:pop .4s var(--ease)}
-.result.ok::before{background:var(--up-b)}
+.result.ok::before{background:var(--up)}
 .btn:disabled{opacity:.6;cursor:default;transform:none}
 
 /* empty states */
@@ -338,7 +353,7 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 .band .dim{font-size:13.5px}
 /* an uptime as a thin line; without a number it stays empty */
 .meter{height:5px;margin:6px 0 4px;border-radius:var(--r-pill);background:light-dark(#dfe2e6,#3d424a);overflow:hidden}
-.meter i{display:block;width:0;height:100%;border-radius:inherit;background:var(--up-b)}
+.meter i{display:block;width:0;height:100%;border-radius:inherit;background:var(--up)}
 .block{padding:22px 24px 24px}
 .block .bars i{width:7px}
 .block-h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
@@ -365,12 +380,14 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 .kv dd{margin:0;text-align:right}
 .kv .mono{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
 
+@media (max-width:1080px){
+  .row .bars i{width:3px}
+}
 @media (max-width:960px){
   .band{grid-template-columns:repeat(2,1fr)}
   .mp-cols{grid-template-columns:1fr}
   .thead,.row>summary{grid-template-columns:minmax(170px,1.2fr) 118px minmax(240px,2.6fr) 64px 72px 16px;gap:12px;padding:0 16px}
   .dhead,.drow{gap:12px}
-  .row .bars i{width:3px}
 }
 @media (max-width:860px){
   .wrap{padding:0 14px}
@@ -421,12 +438,17 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 @keyframes rise{from{opacity:0;transform:translateY(16px)}}
 .enter .cat{animation:cat-in .6s var(--ease) backwards}
 @keyframes cat-in{from{opacity:0;transform:scale(.8) rotate(-6deg)}}
-.enter .row:nth-child(-n+14) .bars{animation:draw .9s .15s var(--ease) backwards}
+/* First the dark strip, then a dot for every check, then each bar grows out
+   of its dot, one after the other. The script sets --wait. */
+.enter :is(.row:nth-child(-n+14),.block.seen) .strip{animation:strip-in .6s .1s var(--ease) backwards}
+.enter :is(.row:nth-child(-n+14),.block.seen) .bars{animation:draw .8s .5s ease-in-out backwards}
+.enter :is(.row:nth-child(-n+14),.block.seen) .bars i:not(.b-empty){animation:grow .8s calc(1.2s + var(--wait,0ms)) cubic-bezier(.4,0,.2,1) backwards}
+@keyframes grow{from{clip-path:inset(calc(50% - 2px) 0 round 2px);background:var(--bar-empty)}to{clip-path:inset(0 round 2px)}}
+@keyframes strip-in{from{opacity:0;clip-path:inset(0 100% 0 0 round 14px)}to{clip-path:inset(0 round 14px)}}
 .enter .meter i{animation:fill 1.1s .2s var(--ease) backwards}
 @keyframes fill{from{width:0}}
-.block.unseen :is(.spark svg,.bars){clip-path:inset(0 100% 0 0)}
+.block.unseen :is(.spark svg,.strip){clip-path:inset(0 100% 0 0)}
 .enter .block.seen .spark svg{animation:draw 1.2s var(--ease) backwards}
-.enter .block.seen .bars{animation:draw .9s var(--ease) backwards}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
@@ -490,6 +512,12 @@ and a Picture. */}}
     }
     return function(){requestAnimationFrame(step);};
   }
+  // The bars grow from left to right. However many there are, the last one
+  // starts within a second.
+  document.querySelectorAll(".row:nth-child(-n+14) .bars,.block .bars").forEach(function(bars){
+    var all=bars.querySelectorAll("i:not(.b-empty)"),step=Math.min(60,1000/all.length);
+    all.forEach(function(bar,i){bar.style.setProperty("--wait",i*step+"ms");});
+  });
   var counters=new Map();
   var seen=new IntersectionObserver(function(entries){
     entries.forEach(function(e){

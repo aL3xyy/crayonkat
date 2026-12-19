@@ -52,7 +52,7 @@ everything else covers the checks kept in memory. */}}
   {{if .Checked}}
   <section class="card block">
     <div class="block-h"><h2>Last {{len .Bars}} checks</h2><span class="dim">{{.Kind}} every {{.Every}}</span></div>
-    <div class="bars">{{range .Bars}}<i class="b-{{.State}}" title="{{.Title}}"></i>{{end}}</div>
+    <div class="strip"><div class="bars">{{range .Bars}}<i class="b-{{.State}}" title="{{.Title}}"></i>{{end}}</div></div>
     <div class="axis"><span>older</span><span>newer</span></div>
   </section>
 

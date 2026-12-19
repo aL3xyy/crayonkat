@@ -23,7 +23,7 @@
     <details class="row"><summary>
       <span class="c-name">{{template "pic" .}}<span class="c-text"><span class="nm">{{.Name}}</span><span class="kind">{{.Kind}}</span></span></span>
       <span class="c-status"><span class="st st-{{.State}}"><i></i>{{.Word}}</span></span>
-      <span class="c-bars"><span class="bars">{{range .Bars}}<i class="b-{{.State}}" title="{{.Title}}"></i>{{end}}</span></span>
+      <span class="c-bars strip"><span class="bars">{{range .Bars}}<i class="b-{{.State}}" title="{{.Title}}"></i>{{end}}</span></span>
       <span class="c-num c-up" data-l="Uptime">{{units .Uptime}}</span>
       <span class="c-num c-lat" data-l="Latency">{{units .Latency}}</span>
       <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
