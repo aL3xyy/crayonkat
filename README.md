@@ -13,14 +13,13 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/screens/status.png" width="900" alt="The status page in light and dark: nine monitors, the headline says the shop is down, each row has a bar of its last 60 checks, uptime and response time">
+  <img src="docs/assets/demo.gif" width="900" alt="Opening a down site on the status page, zooming into what went wrong, then Show all details: uptime, charts and outages">
 </p>
 
 CrayonKat is an open-source, self-hosted uptime monitor. Run one program on a laptop, an old PC or a Raspberry Pi, add your sites from the browser, and get a status page that shows what's up, what's down and why.
 
 <p align="center">
-  <a href="docs/assets/demo.mp4"><img src="docs/assets/demo-poster.png" width="900" alt="Watch the demo video: the status page, a monitor's details, adding a site, alerts and updates"></a>
-  <br><sub>▶ <a href="docs/assets/demo.mp4">Watch the demo</a></sub>
+  <img src="docs/assets/screens/status.png" width="900" alt="The status page in light and dark: nine monitors, the headline says the shop is down, each row has a bar of its last 60 checks, uptime and response time">
 </p>
 
 ### What can you monitor?
@@ -48,7 +47,8 @@ Shows a warning on the page 14 days before a certificate expires, and flags ones
 Uptime bars for the last 60 checks, response times and a clear headline that names what's broken. Click a row to see what went wrong, since when, and how fast it answered. Only names are shown, never addresses.
 
 <p align="center">
-  <img src="docs/assets/demo.gif" width="900" alt="Opening rows on the status page: a down site with connection refused, a slow one, and one that's up">
+  <a href="docs/assets/demo.mp4"><img src="docs/assets/demo-poster.png" width="900" alt="Watch the demo video: the status page, a monitor's details, adding a site, alerts and updates"></a>
+  <br><sub>▶ <a href="docs/assets/demo.mp4">Watch the demo</a></sub>
 </p>
 
 <p align="center">
