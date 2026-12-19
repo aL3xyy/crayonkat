@@ -24,6 +24,7 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
 	"github.com/aL3xyy/crayonkat/internal/status"
+	"github.com/aL3xyy/crayonkat/internal/update"
 )
 
 func main() {
@@ -161,6 +162,17 @@ func run(clicked bool) error {
 		Version:   version(),
 		Folder:    filepath.Dir(file),
 		Pictures:  status.Pictures(filepath.Join(filepath.Dir(file), "crayonkat-pictures")),
+	}
+	// Only a plain release looks for a newer one. A build between tags would
+	// always find one "newer" and nag whoever is working on CrayonKat. It
+	// runs on servers too, where the log is the only place that says so.
+	if v := version(); update.IsRelease(v) {
+		w, err := update.NewWatcher(v, filepath.Join(filepath.Dir(file), "crayonkat-updates.json"))
+		if err != nil {
+			return err
+		}
+		go w.Run(ctx)
+		opts.Updates = w
 	}
 	local := ln.Addr().(*net.TCPAddr).IP.IsLoopback()
 	if local {

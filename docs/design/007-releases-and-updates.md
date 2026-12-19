@@ -13,7 +13,7 @@ Trying CrayonKat needs Go, git and a terminal. Most people have none of them. An
 - A version number
 - Downloads for Windows, macOS and Linux, on x86-64 and (except Windows) ARM64
 - A start that works with a double-click on Windows
-- A daily look for a new version, which can be turned off
+- A look for a new version every 6 hours, which can be turned off
 - A notice in the dashboard with a download link when there is one
 
 **Out, for now:**
@@ -77,7 +77,7 @@ This has limits. A copy that already installed something the thief signed can't 
 
 ## Looking for updates
 
-Once at the start and then once a day, CrayonKat gets the signed list from the newest GitHub release. GitHub sees the IP address, like for any visit. Nothing else is sent. A switch in the dashboard turns it off.
+Once at the start and then every 6 hours, CrayonKat gets the signed list from the newest GitHub release. GitHub sees the IP address, like for any visit. Nothing else is sent. A switch in the dashboard turns it off.
 
 If the list is signed and newer, the dashboard shows the new version and a link to its GitHub page. A list that fails the check shows nothing: a fake notice could send people to a fake download.
 

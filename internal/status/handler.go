@@ -11,6 +11,7 @@ import (
 
 	"github.com/aL3xyy/crayonkat/internal/alert"
 	"github.com/aL3xyy/crayonkat/internal/history"
+	"github.com/aL3xyy/crayonkat/internal/update"
 )
 
 //go:embed *.html
@@ -47,6 +48,17 @@ type Options struct {
 	History *history.DB
 	// Version and Folder, where everything is saved, show up in the dashboard.
 	Version, Folder string
+	// Updates shows a notice in the dashboard when a newer release is out,
+	// and a switch to stop looking. Nil for a build between tags, which
+	// never looks.
+	Updates Updates
+}
+
+// Updates is what the dashboard needs from update.Watcher.
+type Updates interface {
+	Found() (update.Release, bool)
+	On() bool
+	SetOn(on bool) error
 }
 
 // nav is what the top bar needs: which tab is open, and whether the

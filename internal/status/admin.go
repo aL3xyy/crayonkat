@@ -14,6 +14,7 @@ import (
 
 	"github.com/aL3xyy/crayonkat/internal/alert"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
+	"github.com/aL3xyy/crayonkat/internal/update"
 )
 
 // This file is the dashboard: add, edit and delete monitors in the browser.
@@ -25,12 +26,13 @@ type admin struct {
 	monitors *Monitors
 	pictures Pictures
 	alerts   *alert.Control
+	updates  Updates
 
 	version, folder string
 }
 
 func adminHandler(store *Store, opts Options) http.Handler {
-	a := &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, version: opts.Version, folder: opts.Folder}
+	a := &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, version: opts.Version, folder: opts.Folder}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /admin", a.list)
 	mux.HandleFunc("GET /admin/new", a.newForm)
@@ -45,6 +47,7 @@ func adminHandler(store *Store, opts Options) http.Handler {
 	mux.HandleFunc("POST /admin/alerts/remove", a.removeAlerts)
 	mux.HandleFunc("POST /admin/alerts/test", a.testAlerts)
 	mux.HandleFunc("POST /admin/alerts/chat", a.findChat)
+	mux.HandleFunc("POST /admin/updates", a.switchUpdates)
 	// Even on localhost, any website open in the browser could post a form
 	// to 127.0.0.1 (cross-site request forgery). CrossOriginProtection
 	// refuses POSTs that come from another site.
@@ -112,6 +115,10 @@ type adminPage struct {
 	Cat  template.HTML // shown when there are no monitors yet
 
 	Version, Folder string
+	// Updates is false for a build that never looks, which then has no
+	// switch either. Newer is set when there's a release to download.
+	Updates, UpdatesOn bool
+	Newer              *update.Release
 }
 
 func (a *admin) list(w http.ResponseWriter, r *http.Request) {
@@ -123,6 +130,12 @@ func (a *admin) list(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p := adminPage{Nav: nav{Active: "admin", Admin: true}, Cat: cats["invite"], Version: a.version, Folder: a.folder}
+	if a.updates != nil {
+		p.Updates, p.UpdatesOn = true, a.updates.On()
+		if r, ok := a.updates.Found(); ok {
+			p.Newer = &r
+		}
+	}
 	for _, m := range a.monitors.List() {
 		row := adminRow{Name: m.Name, Picture: m.Picture, Kind: kindOf(m.Target), Target: m.Target, Every: every(m.Interval), State: "waiting", Word: "Waiting"}
 		if c, ok := latest[m.Name]; ok {
@@ -184,6 +197,20 @@ func (a *admin) remove(w http.ResponseWriter, r *http.Request) {
 	err := a.monitors.Delete(r.PathValue("name"))
 	a.dropPicture(m.Picture)
 	finish(w, r, err)
+}
+
+// switchUpdates turns the look for a new version every 6 hours on or off.
+func (a *admin) switchUpdates(w http.ResponseWriter, r *http.Request) {
+	if a.updates == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := a.updates.SetOn(r.PostFormValue("on") == "1"); err != nil {
+		slog.Error("save update setting", "err", err)
+		http.Error(w, "couldn't save the change: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/admin", http.StatusSeeOther)
 }
 
 // finish answers a change that has no form to show an error in.
