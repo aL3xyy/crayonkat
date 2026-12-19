@@ -59,9 +59,11 @@ func TestHandler(t *testing.T) {
 // neither claims that the site is down now.
 func TestHandlerOldChecks(t *testing.T) {
 	s := NewStore(monitors("shop"))
-	old := time.Now().Add(-72 * time.Hour)
+	old := time.Now().Add(-73 * time.Hour)
 	s.Record("shop", probe.Result{Status: probe.StatusUp, Latency: time.Second}, old.Add(-time.Minute))
-	s.Record("shop", probe.Result{Status: probe.StatusDown, Reason: probe.ReasonRefused}, old)
+	for i := range 2 {
+		s.Record("shop", probe.Result{Status: probe.StatusDown, Reason: probe.ReasonRefused}, old.Add(time.Duration(i)*time.Second))
+	}
 	for _, path := range []string{"/", "/m/shop"} {
 		rec := httptest.NewRecorder()
 		Handler(s, Options{}).ServeHTTP(rec, httptest.NewRequest("GET", path, nil))

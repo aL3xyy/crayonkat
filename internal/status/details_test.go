@@ -266,10 +266,10 @@ func TestOutageText(t *testing.T) {
 		})
 	}
 	tomorrow := now.AddDate(0, 0, 1)
-	if got, want := outageText(timed(up, down), tomorrow, true), "Now, since 18 Dec 14:00:30"; got != want {
+	if got, want := outageText(timed(up, down, down), tomorrow, true), "Now, since 18 Dec 14:00:30"; got != want {
 		t.Errorf("outageText() a day later = %q, want %q", got, want)
 	}
-	if got, want := outageText(withReason(timed(down, up), 0, probe.ReasonDNS), tomorrow, true), "18 Dec 14:00:00, for 30 s (DNS)"; got != want {
+	if got, want := outageText(withReason(timed(down, down, up), 0, probe.ReasonDNS), tomorrow, true), "18 Dec 14:00:00, for 1 min (DNS)"; got != want {
 		t.Errorf("outageText() a day later = %q, want %q", got, want)
 	}
 }

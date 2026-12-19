@@ -170,12 +170,12 @@ func TestBuildRow(t *testing.T) {
 // After CrayonKat was off, the row keeps its history but doesn't pass the old
 // state off as the current one.
 func TestBuildRowOldChecks(t *testing.T) {
-	m := MonitorStatus{Name: "api", Target: "https://api.example", Interval: 30 * time.Second, Checks: timed(up, down)}
+	m := MonitorStatus{Name: "api", Target: "https://api.example", Interval: 30 * time.Second, Checks: timed(up, down, down)}
 	m.Checks[0].Latency = 200 * time.Millisecond
 	r := buildRow(m, sinceBase.Add(24*time.Hour), false)
 	got := []string{r.State, r.Word, r.Latency, r.What, r.Since, r.Response, r.Checked, r.Uptime, r.ResponseTime, r.LastOutage, r.Bars[HistorySize-1].Title}
 	want := []string{"waiting", "Waiting", "–", "No recent check, so its state isn't known yet.", "", "–",
-		"23h ago", "50%", "200 ms", "18 Dec 14:00:30, still down at the last check", "18 Dec 14:00:30 · Down"}
+		"23h ago", "33.3%", "200 ms", "18 Dec 14:00:30, still down at the last check", "18 Dec 14:01:00 · Down"}
 	if !slices.Equal(got, want) {
 		t.Errorf("row =\n%q\nwant\n%q", got, want)
 	}
@@ -303,21 +303,24 @@ func TestLastOutage(t *testing.T) {
 	tests := []struct {
 		name   string
 		checks []Check
-		want   outage
+		want   downtime
 		wantOK bool
 	}{
-		{"no checks yet", nil, outage{}, false},
-		{"never down", timed(up, degraded, unknown, up), outage{}, false},
+		{"no checks yet", nil, downtime{}, false},
+		{"never down", timed(up, degraded, unknown, up), downtime{}, false},
 		{"over", withReason(timed(up, down, down, up, up), 1, probe.ReasonTimeout),
-			outage{Start: at(1), End: at(3), Reason: probe.ReasonTimeout}, true},
+			downtime{Start: at(1), End: at(3), Reason: probe.ReasonTimeout}, true},
 		{"still down", withReason(timed(up, up, down, down), 2, probe.ReasonRefused),
-			outage{Start: at(2), Reason: probe.ReasonRefused}, true},
+			downtime{Start: at(2), Reason: probe.ReasonRefused}, true},
 		// The newest of two outages is the one shown.
-		{"newest wins", withReason(timed(down, up, down, up), 2, probe.ReasonDNS),
-			outage{Start: at(2), End: at(3), Reason: probe.ReasonDNS}, true},
+		{"newest wins", withReason(timed(down, down, up, down, down, up), 3, probe.ReasonDNS),
+			downtime{Start: at(3), End: at(5), Reason: probe.ReasonDNS}, true},
 		// UNKNOWN neither ends an outage nor counts as recovery.
-		{"unknown inside", timed(up, down, unknown, down, up), outage{Start: at(1), End: at(4)}, true},
-		{"unknown after", timed(down, unknown, up), outage{Start: at(0), End: at(2)}, true},
+		{"unknown inside", timed(up, down, unknown, down, up), downtime{Start: at(1), End: at(4)}, true},
+		{"unknown after", timed(down, down, unknown, up), downtime{Start: at(0), End: at(3)}, true},
+		// One failed check is a blip, not an outage.
+		{"a blip", timed(up, down, up), downtime{}, false},
+		{"a blip after one", timed(down, down, up, down, up), downtime{Start: at(0), End: at(2)}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

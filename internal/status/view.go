@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/aL3xyy/crayonkat/internal/outage"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/stats"
 )
@@ -222,38 +223,28 @@ func responseTime(checks []Check) (avg, p95 time.Duration, ok bool) {
 	return sum / time.Duration(len(latencies)), stats.Percentile(latencies, 95), true
 }
 
-// outage is one run of DOWN checks. The times are check finish times, so
-// they're accurate to one interval.
-type outage struct {
+// downtime is one outage. The times are check finish times, so they're
+// accurate to one interval.
+type downtime struct {
 	Start  time.Time    // the first failing check
 	End    time.Time    // the first check that answered again; zero while still down
 	Reason probe.Reason // why the first failing check failed
 }
 
-// lastOutage finds the newest run of DOWN checks. UNKNOWN checks neither end
-// an outage nor count as recovery, since they say nothing about the site.
-func lastOutage(checks []Check) (outage, bool) {
-	var o outage
-	found := false
-	for i := len(checks) - 1; i >= 0; i-- {
-		c := checks[i]
-		switch {
-		case c.Status == probe.StatusUnknown:
-			continue
-		case c.Status == probe.StatusDown:
-			o.Start, o.Reason, found = c.At, c.Reason, true
-		case found:
-			// An answer before the run: the outage started after it.
-			return o, true
-		default:
-			// Walking back, so this ends up as the first answer after the outage.
-			o.End = c.At
+// lastOutage finds the newest outage, by the same rules as the outage list.
+func lastOutage(checks []Check) (last downtime, found bool) {
+	var site outage.State
+	for _, c := range checks {
+		next, ev := site.Next(c.Status, c.Reason, c.At)
+		switch ev {
+		case outage.Started:
+			last, found = downtime{Start: next.Since, Reason: next.Reason}, true
+		case outage.Ended:
+			last.End = c.At
 		}
+		site = next
 	}
-	if !found {
-		return outage{}, false
-	}
-	return o, true
+	return last, found
 }
 
 // daysLeft is how many whole days remain until expiry, negative once it has
