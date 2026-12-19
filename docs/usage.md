@@ -59,7 +59,7 @@ Results are saved in `crayonkat.db`, next to the monitors file, or wherever `-db
 - **Uptime** is the share of checks that got an answer. Time when CrayonKat wasn't running doesn't count either way. A site that's newer than the 24 hours, 7 days or 30 days says since when it's been watched.
 - **Renaming a site** in the dashboard keeps its history. A new address starts over, and so does a rename in the file.
 - **Removing a site** keeps its history until it's too old. Add the same name and address again to get it back.
-- **Backup:** stop CrayonKat, then copy `crayonkat.db`, `monitors.json`, `crayonkat-alerts.json` and the `crayonkat-pictures` folder. While it runs, the newest data can still be in the `crayonkat.db-wal` file next to it.
+- **Backup:** stop CrayonKat, then copy `crayonkat.db`, `monitors.json`, `crayonkat-alerts.json`, `crayonkat-updates.json` and the `crayonkat-pictures` folder. While it runs, the newest data can still be in the `crayonkat.db-wal` file next to it.
 - **Docker:** mount the folder, not only the `crayonkat.db` file, because of that second file.
 - **Where not to put it:** on a network drive, where SQLite can't work safely. And don't let two CrayonKats use the same file, or every check counts twice.
 - **If the file can't be opened,** CrayonKat stops with the reason. It never deletes or replaces the file. To start over, move it away yourself.
@@ -112,6 +112,25 @@ The log says `alerts on` when the channel answers. Settings that can't be right 
 - If Discord or Telegram can't be reached, CrayonKat tries again until it works, and the Alerts page says why it didn't. If the site is back by then, you get one message that says it was down.
 - A restart doesn't repeat an alert. After a crash, one can arrive twice.
 - If the machine or its internet is off, no alert can get out. CrayonKat can't report its own outage.
+
+## Updates
+
+When it starts and then every 6 hours, CrayonKat looks for a newer version on GitHub. If there is one, the dashboard shows it with a **Download** link, and the log says so too. It doesn't install anything itself yet: download the new file and start it in place of the old one. Your monitors and history stay where they are.
+
+- **What's sent:** two plain downloads from GitHub, `release.json` and `release.json.sig`. GitHub sees your IP address, like for any visit. No version, ID or anything about your monitors is sent.
+- **Turning it off:** "Stop looking for updates" at the bottom of the dashboard. The choice is saved in `crayonkat-updates.json`, next to the monitors file.
+- **Only real releases look.** A build from source between versions never does.
+- **Every release is signed** with a key that's never on GitHub, and CrayonKat only shows a version it can check the signature of. Someone who took over the GitHub account couldn't make it show a fake one.
+
+**Checking a download yourself:** get `release.json` and `release.json.sig` from the same release as your file. Then check the signature, and compare the SHA-256 of your file with the one in `release.json`:
+
+```bash
+echo 'crayonkat ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAMva2VchPSaBC9YjEs7DsvkDS1DXK/Sems6W8qm67ln' > allowed
+ssh-keygen -Y verify -f allowed -I crayonkat -n crayonkat-release -s release.json.sig < release.json
+sha256sum crayonkat-linux-amd64
+```
+
+The first command must print `Good "crayonkat-release" signature`. The key is the release key; the spare one, used only if the first is ever lost, is `AAAAC3NzaC1lZDI1NTE5AAAAIKIz7iM0s0xzGG8yceLSy8he9as3wsVbzgZNEMM3B20u`.
 
 ## Checking one target from the terminal
 

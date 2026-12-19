@@ -66,7 +66,15 @@ Add, edit and remove sites from the browser. Changes apply right away, no restar
 
 ### Getting started
 
-Prebuilt downloads are coming. For now, build it (needs [Go](https://go.dev/dl/) 1.26+):
+Download the file for your system from the [newest release](https://github.com/aL3xyy/crayonkat/releases/latest): Windows, macOS or Linux, on x86-64 or ARM64.
+
+- **Windows:** double-click `crayonkat-windows-amd64.exe`. Windows may warn that it doesn't know the program, because it isn't signed with a paid certificate. Click **More info**, then **Run anyway**. The dashboard opens in your browser.
+- **macOS:** in a terminal, `chmod +x crayonkat-darwin-arm64`, then `./crayonkat-darwin-arm64`. If macOS blocks it, allow it under **System Settings → Privacy & Security**. Use `darwin-amd64` on an Intel Mac.
+- **Linux:** `chmod +x crayonkat-linux-amd64`, then `./crayonkat-linux-amd64`. Use `linux-arm64` on a Raspberry Pi with a 64-bit system.
+
+Open <http://127.0.0.1:8080/admin> and add your first site. The status page is at <http://127.0.0.1:8080>. When a newer version is out, the dashboard says so and links to it ([what that sends](docs/usage.md#updates)).
+
+Or build it yourself (needs [Go](https://go.dev/dl/) 1.26+):
 
 ```bash
 git clone https://github.com/aL3xyy/crayonkat
@@ -75,8 +83,6 @@ go build -o crayonkat ./cmd/crayonkat
 ./crayonkat
 ```
 
-Open <http://127.0.0.1:8080/admin> and add your first site. The status page is at <http://127.0.0.1:8080>.
-
 **[Usage guide](docs/usage.md)** · **[Open it from your phone](docs/usage.md#running-crayonkat)**
 
 ### What's next
@@ -84,7 +90,7 @@ Open <http://127.0.0.1:8080/admin> and add your first site. The status page is a
 CrayonKat is early, but it works today. Coming next:
 
 - Alerts by email and webhook
-- Prebuilt downloads
+- Installing a new version from the dashboard with one click
 
 ## License
 

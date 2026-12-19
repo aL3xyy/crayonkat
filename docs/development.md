@@ -49,6 +49,20 @@ go test -race ./...
 
 The tests don't need internet. They start real servers on `127.0.0.1` and cause each failure on purpose: a closed port for `REFUSED`, a reserved `.invalid` name for `DNS`, an untrusted self-signed cert for `TLS`, a connection closed with RST for `RESET`, and so on. They're table-driven and run with the race detector.
 
+## Making a release
+
+Only on the laptop with the release key (`~/.crayonkat-keys/release`, or set `CRAYONKAT_KEY`). Needs [GoReleaser](https://goreleaser.com/) and the [GitHub CLI](https://cli.github.com/), logged in. On Windows, run it from Git Bash.
+
+```bash
+scripts/release.sh v0.1.1
+```
+
+It refuses to start unless `main` is clean, pushed and green in CI. Then it tags the commit, lets GoReleaser build every system into a draft release, checks that the built program says exactly that version, writes `release.json` with `cmd/makelist`, signs it (`ssh-keygen` asks for the key's password) and uploads it. It publishes only after you say yes. Running it again after a failure is fine.
+
+To try the build without tagging or uploading anything: `goreleaser release --snapshot --clean`. The files end up in `dist/`.
+
+Why it works this way, and what to do if a key is ever stolen: [design note 007](design/007-releases-and-updates.md).
+
 ## Design notes
 
 - [Requirements](design/000-requirements.md): what CrayonKat must do and why
@@ -58,5 +72,6 @@ The tests don't need internet. They start real servers on `127.0.0.1` and cause 
 - [Dashboard design](design/004-dashboard.md): adding and editing monitors in the browser, live changes to the scheduler, and the localhost-only security rules
 - [UI design](design/005-ui.md): the status page, its details, the theme switch and the cat
 - [History design](design/006-history.md): keeping results across restarts, uptime over days and outages
+- [Downloads and updates](design/007-releases-and-updates.md): the version, the data folder, signed releases and the update notice
 - [ADR 0001: worker pool size](adr/0001-worker-pool-size.md): why the pool is fixed at 100 workers by default, with the measured limits
 - [ADR 0002: SQLite for history](adr/0002-sqlite-for-history.md): why SQLite and this driver, with what it costs in memory
