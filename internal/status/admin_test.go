@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
 )
 
@@ -287,5 +288,21 @@ func TestAdminOff(t *testing.T) {
 	}
 	if rec := do(h, "GET", "/", nil); strings.Contains(rec.Body.String(), `href="/admin"`) {
 		t.Error("status page links to a dashboard that's off")
+	}
+}
+
+// Like the status page, the dashboard must not show a check from before
+// CrayonKat was off as the current state.
+func TestAdminListState(t *testing.T) {
+	ms := monitors("old", "fresh")
+	s := NewStore(ms)
+	res := probe.Result{Status: probe.StatusDown, Reason: probe.ReasonRefused}
+	s.Record("old", res, time.Now().Add(-time.Hour))
+	s.Record("fresh", res, time.Now())
+	body := do(Handler(s, Options{Monitors: NewMonitors("", ms, nil)}), "GET", "/admin", nil).Body.String()
+	for _, want := range []string{"</i>Waiting</span>", "</i>Down</span>"} {
+		if n := strings.Count(body, want); n != 1 {
+			t.Errorf("list has %q %d times, want once", want, n)
+		}
 	}
 }

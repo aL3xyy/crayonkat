@@ -99,9 +99,10 @@ type adminPage struct {
 
 func (a *admin) list(w http.ResponseWriter, r *http.Request) {
 	latest := make(map[string]Check)
+	now := time.Now()
 	for _, m := range a.store.Snapshot() {
-		if len(m.Checks) > 0 {
-			latest[m.Name] = m.Checks[len(m.Checks)-1]
+		if c, ok := m.current(now); ok {
+			latest[m.Name] = c
 		}
 	}
 	p := adminPage{Nav: nav{Active: "admin", Admin: true}, Cat: cats["invite"]}
