@@ -1,5 +1,6 @@
 // Command crayonkat checks every monitor in a JSON file on its own interval,
-// forever, logs each result and serves a status page with the recent ones.
+// forever, logs each result, saves it to a history file and serves a status
+// page with the recent ones.
 // Ctrl+C or SIGTERM stops it cleanly.
 package main
 
@@ -18,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
 	"github.com/aL3xyy/crayonkat/internal/status"
@@ -33,6 +35,7 @@ func main() {
 // run holds the real work, so every failure comes back as one error for main to print.
 func run() error {
 	path := flag.String("monitors", "monitors.json", "file with the monitors to check")
+	dbPath := flag.String("db", "", "file that keeps the history (default crayonkat.db next to the monitors file)")
 	workers := flag.Int("workers", 100, "how many checks can run at once")
 	// Localhost by default, so the page is only public when someone chooses
 	// that, e.g. -addr :8080.
@@ -52,6 +55,15 @@ func run() error {
 		return err
 	}
 	monitors, err := scheduler.LoadFile(file)
+	if err != nil {
+		return err
+	}
+	// Next to the monitors file, so one folder holds everything there is to
+	// back up.
+	if *dbPath == "" {
+		*dbPath = filepath.Join(filepath.Dir(file), "crayonkat.db")
+	}
+	dbFile, err := filepath.Abs(*dbPath)
 	if err != nil {
 		return err
 	}
@@ -78,11 +90,21 @@ func run() error {
 	// The store keeps recent results for the status page. Record only takes a
 	// mutex for a moment, so it's safe to call from the scheduler's loop.
 	store := status.NewStore(monitors)
+	db, err := history.Open(ctx, dbFile)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	writer, err := db.StartWriter(ctx, monitors)
+	if err != nil {
+		return err
+	}
 	// Dashboard saves reach the scheduler through this channel. A small
 	// buffer so a save rarely waits for the loop at all.
 	changes := make(chan []scheduler.Monitor, 8)
 	onResult := func(m scheduler.Monitor, res probe.Result, finishedAt time.Time) {
 		store.Record(m.Name, res, finishedAt)
+		writer.Record(m, res, finishedAt)
 	}
 
 	// Open the port before any check runs, so a taken port is a plain startup
@@ -137,8 +159,15 @@ func run() error {
 		}
 	}()
 
-	logStart(ln.Addr().(*net.TCPAddr), file, len(monitors), *workers, local)
+	logStart(ln.Addr().(*net.TCPAddr), file, dbFile, len(monitors), *workers, local)
 	scheduler.Run(ctx, monitors, *workers, check, onResult, changes)
+	// Run handed over its last result, so nothing calls Record anymore. With
+	// the scheduler's 5s before this, the whole stop stays under Docker's 10s.
+	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
+	if err := writer.Stop(saveCtx); err != nil {
+		slog.Error("stop history", "err", err)
+	}
 	<-serverStopped
 	slog.Info("stopped")
 	return nil
@@ -147,8 +176,8 @@ func run() error {
 // logStart says where to open the pages. On a wildcard address like :8080 it
 // lists the machine's network addresses too, so opening the page from a phone
 // on the same WiFi needs no lookup.
-func logStart(addr *net.TCPAddr, file string, monitors, workers int, local bool) {
-	slog.Info("started", "monitors", monitors, "workers", workers, "file", file)
+func logStart(addr *net.TCPAddr, file, dbFile string, monitors, workers int, local bool) {
+	slog.Info("started", "monitors", monitors, "workers", workers, "file", file, "history", dbFile)
 	port := strconv.Itoa(addr.Port)
 	if !addr.IP.IsUnspecified() {
 		slog.Info("status page", "url", "http://"+net.JoinHostPort(addr.IP.String(), port))

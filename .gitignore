@@ -29,6 +29,11 @@ docs/ROADMAP.md
 # Your own monitors list (copy monitors.example.json to start)
 /monitors.json
 
+# The history file, with the -wal and -shm files SQLite keeps next to it
+/*.db
+/*.db-wal
+/*.db-shm
+
 # Generated load-test monitor files (cmd/genmonitors)
 /load*.json
 
