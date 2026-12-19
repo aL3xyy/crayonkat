@@ -171,3 +171,35 @@ func TestWriterCleansWithItsList(t *testing.T) {
 	}
 	wantRows(t, db, `SELECT m.name, (SELECT count(*) FROM checks WHERE monitor_id = m.id) FROM monitors m ORDER BY 1`, "blog 1", "shop 0")
 }
+
+// After a failed save the list in the file is out of date, so deleting by it
+// could hit a site that was just added back.
+func TestNoCleaningAfterAFailedSave(t *testing.T) {
+	captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		disk := &cleanDisk{start: time.Now()}
+		broken := true
+		disk.save = func(context.Context) error {
+			if broken {
+				return errors.New("disk full")
+			}
+			return nil
+		}
+		w := startFake(t, t.Context(), disk)
+		w.Record(shop, up, time.Now())
+		time.Sleep(saveEvery + time.Second)
+		synctest.Wait()
+		if len(disk.calls) != 0 {
+			t.Errorf("cleaned at %v after a failed save", disk.calls)
+		}
+		broken = false
+		w.Record(shop, up, time.Now())
+		time.Sleep(saveEvery)
+		if err := w.Stop(t.Context()); err != nil {
+			t.Error(err)
+		}
+		if len(disk.calls) != 1 {
+			t.Errorf("cleaned %d times once saving works, want 1", len(disk.calls))
+		}
+	})
+}

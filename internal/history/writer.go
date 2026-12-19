@@ -129,8 +129,8 @@ func (w *Writer) resume(ctx context.Context, monitors []scheduler.Monitor, now t
 
 // SetMonitors switches to a new list. renamed says which monitor, if any, is
 // an old one under a new name; it keeps its history. A removed monitor's
-// history stays in the file, but its open outage ends. Call it before the scheduler gets the list, or
-// the first results of a new monitor are left out.
+// history stays in the file, but its open outage ends. Call it before the
+// scheduler gets the list, or the first results of a new monitor are left out.
 //
 // It only notes the change and never waits for the disk. The change is saved
 // with the next checks, and tried again until that works.
@@ -225,13 +225,15 @@ func (w *Writer) run(ctx context.Context) {
 	var lost losses
 	var cleaned int64       // The last monitor this round of cleaning got to.
 	nextClean := time.Now() // Right away: the program may not run for an hour.
-	flush := func() {
-		if err := w.flush(ctx, batch); err != nil {
+	flush := func() (ok bool) {
+		err := w.flush(ctx, batch)
+		if err != nil {
 			lost.failed += int64(len(batch))
 			lost.err = err
 		}
 		batch = batch[:0]
 		lost.full += w.full.Swap(0)
+		return err == nil
 	}
 	for {
 		select {
@@ -243,8 +245,9 @@ func (w *Writer) run(ctx context.Context) {
 			}
 			batch = append(batch, c)
 		case <-tick.C:
-			flush()
-			if !time.Now().Before(nextClean) {
+			// Not after a failed save: a site that was just added back may not be
+			// known by its id yet, and its history would count as a removed one's.
+			if flush() && !time.Now().Before(nextClean) {
 				var err error
 				if cleaned, err = w.disk.clean(ctx, time.Now(), w.listed(), cleaned); err != nil {
 					lost.err = fmt.Errorf("delete old history: %w", err)
