@@ -124,7 +124,7 @@ html:not(.js) .theme{display:none}
 
 /* list */
 .list{padding:8px}
-.thead,.row>summary{display:grid;grid-template-columns:minmax(150px,1fr) 124px minmax(260px,2.6fr) 72px 80px 16px;gap:20px;align-items:center;padding:0 20px}
+.thead,.row>summary{display:grid;grid-template-columns:minmax(190px,1.2fr) 124px minmax(260px,2.6fr) 72px 80px 16px;gap:20px;align-items:center;padding:0 20px}
 .thead,.dhead{height:44px;color:var(--text-3);font-size:12px}
 .r,.c-num{text-align:right}
 .c-num{font-size:16px}
@@ -135,7 +135,15 @@ html:not(.js) .theme{display:none}
 .row>summary:focus-visible{border-radius:20px;outline-offset:-2px}
 .row[open]:not(.closing){background:var(--inset);margin:4px 0}
 .row[open]>summary:hover{background:none}
-.c-name{display:flex;flex-direction:column;min-width:0}
+.c-name{display:flex;align-items:center;gap:12px;min-width:0}
+.c-text{display:flex;flex-direction:column;min-width:0}
+/* the round picture, with the first letter under it */
+.pic{position:relative;flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;overflow:hidden;
+  background:light-dark(#e1e3e7,#3d424a);color:var(--text-2);font-size:15px;font-weight:500;user-select:none}
+.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:var(--surface)}
+.pic .new{animation:pic-in .45s var(--ease)}
+@keyframes pic-in{from{opacity:0;transform:scale(.6)}}
+html:not(.js) .js-only{display:none}
 .nm{font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kind{font-size:12px;color:var(--text-3)}
 .chev{width:16px;height:16px;fill:none;stroke:var(--text-3);stroke-width:1.5;transition:transform .2s var(--ease)}
@@ -218,9 +226,22 @@ html:not(.js) .theme{display:none}
 
 /* dashboard */
 .page-h{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:28px}
-.dhead,.drow{display:grid;grid-template-columns:minmax(150px,1fr) minmax(200px,1.6fr) 64px 124px 72px;gap:20px;align-items:center;padding:0 20px}
-.drow{min-height:68px;border-radius:20px;transition:background .15s}
+.dhead,.drow{display:grid;grid-template-columns:24px minmax(190px,1.1fr) minmax(200px,1.6fr) 64px 124px 72px;gap:20px;align-items:center;padding:0 20px 0 12px}
+.drow{position:relative;min-height:68px;border-radius:20px;transition:background .15s,scale .3s var(--ease),box-shadow .3s var(--ease),z-index 0s .3s}
 .drow:hover{background:var(--tile)}
+.grip{display:grid;place-items:center;width:32px;height:44px;margin:0 -4px;padding:0;border:0;border-radius:12px;background:none;color:var(--text-3);cursor:grab;touch-action:none}
+.grip:hover{color:var(--text)}
+.grip svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+html:not(.js) .grip{visibility:hidden}
+/* a lifted row floats over the others, which glide aside */
+.sorting{user-select:none}
+.sorting *{cursor:grabbing}
+.sorting .drow:not(.lift){background:none;transition:translate .35s var(--ease)}
+.drow.lift{z-index:2;scale:1.02;background:var(--tile);box-shadow:0 0 0 1px var(--line),0 14px 34px rgb(0 0 0/.28);transition:scale .25s var(--ease),box-shadow .25s var(--ease)}
+/* only a failed save is shown, the rest is for screen readers */
+.toast{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.toast.show{position:fixed;left:50%;bottom:24px;width:max-content;max-width:calc(100vw - 28px);height:auto;padding:12px 20px;transform:translateX(-50%);
+  clip-path:none;white-space:normal;border-radius:var(--r-pill);background:var(--down);color:var(--on-accent);font-weight:500;animation:rise .4s var(--ease)}
 .c-target{font:12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .c-int{color:var(--text-2)}
 .c-act{text-align:right}
@@ -241,6 +262,17 @@ select{appearance:none;padding-right:44px;background-repeat:no-repeat;background
 input::placeholder{color:var(--text-3);opacity:1}
 /* the see-through outline shows up in Windows high contrast mode, where shadows are gone */
 input:focus,select:focus{outline:2px solid transparent;border-color:var(--up-t);box-shadow:0 0 0 3px color-mix(in srgb,var(--up-t) 25%,transparent)}
+.pick{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.pick .pic{width:64px;height:64px;font-size:22px}
+.pick input[type=file]{height:auto;padding:10px 14px;max-width:100%}
+/* with the script the button stands in for the browser's own file field */
+.js .pick input[type=file]{position:absolute;width:1px;height:1px;padding:0;border:0;opacity:0}
+.pick input[type=file]:focus-visible+.btn{outline:2px solid var(--text);outline-offset:2px}
+.rm{display:inline-flex;align-items:center;gap:8px;min-height:34px;font-weight:400;color:var(--text-2);cursor:pointer}
+.rm input{width:18px;height:18px;margin:0;padding:0;accent-color:var(--up-t)}
+.pick:not(:has(img)) .rm{display:none}
+.pick .pic img{transition:opacity .25s,transform .3s var(--ease)}
+.pick:has(.rm :checked) .pic img{opacity:0;transform:scale(.6)}
 .hint{margin:0;font-size:12.5px;color:var(--text-3)}
 code{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--tile);color:var(--text-2);padding:2px 7px;border-radius:8px}
 .bad input,.bad select{border-color:var(--down-t)}
@@ -260,6 +292,7 @@ code{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:v
 .mp-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .mp-title{display:flex;align-items:center;gap:14px;flex-wrap:wrap;min-width:0}
 .mp-title .kind{font-size:13px}
+.mp-title .pic{width:56px;height:56px;font-size:20px}
 .mp-actions{display:flex;gap:8px}
 .mp-state{margin:-8px 0 8px;font-size:15px}
 .band{display:grid;grid-template-columns:repeat(4,1fr);padding:8px}
@@ -301,8 +334,11 @@ code{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:v
 @media (max-width:960px){
   .band{grid-template-columns:repeat(2,1fr)}
   .mp-cols{grid-template-columns:1fr}
+  .thead,.row>summary{grid-template-columns:minmax(170px,1.2fr) 118px minmax(240px,2.6fr) 64px 72px 16px;gap:12px;padding:0 16px}
+  .dhead,.drow{gap:12px}
+  .row .bars i{width:3px}
 }
-@media (max-width:760px){
+@media (max-width:860px){
   .wrap{padding:0 14px}
   main.wrap{padding-top:16px}
   h1{font-size:27px}
@@ -321,7 +357,7 @@ code{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:v
   .detail{grid-template-columns:1fr;padding:4px 12px 16px}
   .facts{grid-template-columns:1fr}
   .d-head{flex-wrap:wrap}
-  .drow{grid-template-columns:1fr auto auto;gap:12px;padding:0 12px}
+  .drow{grid-template-columns:24px 1fr auto auto;gap:10px;padding:0 10px 0 4px}
   .c-target,.c-int{display:none}
   .page-h,.danger{flex-wrap:wrap}
   .band b{font-size:22px}
@@ -366,6 +402,11 @@ code{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:v
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
 </style>{{end}}
+
+{{/* A monitor's round picture, or its first letter. The letter is under the
+picture, so it also shows when the file is gone. Takes anything with a Name
+and a Picture. */}}
+{{define "pic"}}<span class="pic" aria-hidden="true">{{initial .Name}}{{with .Picture}}<img src="/pictures/{{.}}" alt="" loading="lazy" onerror="this.remove()">{{end}}</span>{{end}}
 
 {{/* The top bar. Takes a nav. */}}
 {{define "top"}}<header class="top"><div class="wrap top-in">

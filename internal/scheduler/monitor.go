@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -26,6 +27,7 @@ type Monitor struct {
 	Name     string
 	Target   string // Anything probe check takes, like https://… or tcp://host:port.
 	Interval time.Duration
+	Picture  string // File name of its round picture, or empty. Only the pages use it.
 }
 
 // Recent reports whether a check that finished at that time still says how the
@@ -45,7 +47,7 @@ type Rename struct{ From, To string }
 const MaxMonitors = 10_000
 
 // InvalidError says which field of a monitor is wrong, so the dashboard can
-// show the message next to that field. Field is "name", "target" or
+// show the message next to that field. Field is "name", "target", "picture" or
 // "interval", or "" when the problem is the list as a whole.
 type InvalidError struct {
 	Field string
@@ -67,6 +69,7 @@ type fileMonitor struct {
 	Name     string `json:"name"`
 	Target   string `json:"target"`
 	Interval string `json:"interval,omitempty"`
+	Picture  string `json:"picture,omitempty"`
 }
 
 // Load reads a JSON list of monitors and checks every field, so a bad file
@@ -87,7 +90,7 @@ func Load(r io.Reader) ([]Monitor, error) {
 		if err != nil {
 			return nil, fmt.Errorf("monitor %d %q: %w", i+1, m.Name, &InvalidError{"interval", err})
 		}
-		monitors = append(monitors, Monitor{Name: m.Name, Target: m.Target, Interval: interval})
+		monitors = append(monitors, Monitor{Name: m.Name, Target: m.Target, Interval: interval, Picture: m.Picture})
 	}
 	if err := Validate(monitors); err != nil {
 		return nil, err
@@ -153,8 +156,19 @@ func validateMonitor(m Monitor) error {
 	if m.Interval < minInterval {
 		return &InvalidError{"interval", fmt.Errorf("%s is under the %s minimum", m.Interval, minInterval)}
 	}
+	if m.Picture != "" && !ValidPicture(m.Picture) {
+		return &InvalidError{"picture", fmt.Errorf("%q isn't a picture saved by the dashboard", m.Picture)}
+	}
 	return nil
 }
+
+// pictureName is what the dashboard calls its picture files: rand.Text plus
+// the extension.
+var pictureName = regexp.MustCompile(`^[A-Z2-7]{26}\.png$`)
+
+// ValidPicture reports whether name can be a monitor's picture file. Being
+// this strict keeps paths like ../crayonkat.db out.
+func ValidPicture(name string) bool { return pictureName.MatchString(name) }
 
 // Save writes the monitors to path so a crash can't leave half a file. The
 // list goes to a temporary file in the same folder, is flushed to disk, and
@@ -164,7 +178,7 @@ func validateMonitor(m Monitor) error {
 func Save(path string, monitors []Monitor) error {
 	raw := make([]fileMonitor, len(monitors))
 	for i, m := range monitors {
-		raw[i] = fileMonitor{Name: m.Name, Target: m.Target, Interval: FormatInterval(m.Interval)}
+		raw[i] = fileMonitor{Name: m.Name, Target: m.Target, Interval: FormatInterval(m.Interval), Picture: m.Picture}
 	}
 	b, err := json.MarshalIndent(raw, "", "  ")
 	if err != nil {

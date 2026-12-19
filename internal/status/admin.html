@@ -11,10 +11,11 @@
     <a class="btn btn-primary" href="/admin/new"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add monitor</a>
   </div>
   <div class="card list">
-    <div class="dhead"><span>Name</span><span>Target</span><span>Every</span><span>Status</span><span></span></div>
+    <div class="dhead"><span></span><span>Name</span><span>Target</span><span>Every</span><span>Status</span><span></span></div>
     {{range .Rows}}
-    <div class="drow">
-      <span class="c-name"><span class="nm">{{.Name}}</span><span class="kind">{{.Kind}}</span></span>
+    <div class="drow" data-name="{{.Name}}" data-move="/admin/monitors/{{path .Name}}/move">
+      <button type="button" class="grip" aria-label="Move {{.Name}}" aria-describedby="order-help"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01"/></svg></button>
+      <span class="c-name">{{template "pic" .}}<span class="c-text"><span class="nm">{{.Name}}</span><span class="kind">{{.Kind}}</span></span></span>
       <span class="c-target">{{.Target}}</span>
       <span class="c-int">{{.Every}}</span>
       <span class="c-status"><span class="st st-{{.State}}"><i></i>{{.Word}}</span></span>
@@ -22,7 +23,8 @@
     </div>
     {{end}}
   </div>
-  <p class="foot">Changes apply right away. No restart needed.</p>
+  <p class="foot"><span class="js-only" id="order-help">Drag the dots or use the arrow keys to change the order.</span> Changes apply right away.</p>
+  <p class="toast" id="order-say" role="status"></p>
   {{else}}
   <section class="empty s-empty">
     {{.Cat}}
@@ -34,8 +36,111 @@
 </main>
 {{template "enter-script"}}
 {{template "theme-script"}}
+{{if .Rows}}{{template "order-script"}}{{end}}
 </body>
 </html>{{end}}
+
+{{/* Dragging rows. The other rows glide out of the way, and the dropped one
+glides into its place from wherever it was let go. */}}
+{{define "order-script"}}<script>
+(function(){
+  var list=document.querySelector(".list"),say=document.getElementById("order-say"),
+    reduce=matchMedia("(prefers-reduced-motion: reduce)"),drag=null,saving=Promise.resolve();
+  function rows(){return Array.from(list.querySelectorAll(".drow"));}
+  function middle(row){var b=row.getBoundingClientRect();return b.top+b.height/2;}
+
+  // Moves a row in the page. Everything glides from where it's seen now, so
+  // it can also start in the middle of a drag or of the last glide. The
+  // neighbours are moved around the row, because taking the row itself out
+  // would lose its focus and its shadow.
+  function place(row,from,to){
+    var all=rows(),seen=all.map(middle);
+    all.forEach(function(r){r.getAnimations().forEach(function(a){if(a.id==="glide")a.cancel();});r.style.translate="";});
+    if(to>from)row.before.apply(row,all.slice(from+1,to+1));
+    if(to<from)row.after.apply(row,all.slice(to,from));
+    if(reduce.matches)return;
+    all.forEach(function(r,i){
+      var now=middle(r),by=seen[i]-now;
+      if(Math.abs(by)<.5||(Math.max(now,seen[i])<0)||(Math.min(now,seen[i])>innerHeight))return;
+      r.animate({translate:["0 "+by+"px","0 0"]},{id:"glide",duration:420,easing:"cubic-bezier(.2,.9,.25,1)"});
+    });
+  }
+  // One save at a time, or two quick moves could arrive in the wrong order.
+  function save(row){
+    var above=row.previousElementSibling.dataset.name||"",place=rows().indexOf(row)+1;
+    saving=saving.then(function(){
+      return fetch(row.dataset.move,{method:"POST",body:new URLSearchParams({after:above})});
+    }).then(function(res){
+      if(!res.ok)throw new Error(res.status);
+      say.className="toast";say.textContent=row.dataset.name+" is now number "+place;
+    }).catch(function(){
+      say.className="toast bad show";say.textContent="Couldn't save the new order. Reload the page to see the saved one.";
+    });
+  }
+  // The opening animation would play again on every row that gets moved.
+  function settleIn(){document.documentElement.classList.remove("enter");}
+
+  list.addEventListener("pointerdown",function(e){
+    var grip=e.target.closest(".grip");
+    if(!grip||drag||e.button!==0)return;
+    settleIn();
+    var row=grip.closest(".drow"),all=rows(),from=all.indexOf(row);
+    all.forEach(function(r){r.getAnimations().forEach(function(a){if(a.id==="glide")a.finish();});});
+    drag={row:row,from:from,to:from,all:all,height:row.offsetHeight,
+      mids:all.map(function(r){return r.offsetTop+r.offsetHeight/2;}),
+      id:e.pointerId,y:e.clientY,start:e.clientY+scrollY};
+    grip.setPointerCapture(e.pointerId);
+    list.classList.add("sorting");row.classList.add("lift");
+    requestAnimationFrame(follow);
+  });
+  list.addEventListener("pointermove",function(e){if(drag&&e.pointerId===drag.id)drag.y=e.clientY;});
+  // Runs every frame while dragging, so it also goes on when the page
+  // scrolls under a pointer that doesn't move.
+  function follow(){
+    if(!drag)return;
+    var d=drag,edge=80,down=d.y-(innerHeight-edge),up=edge-d.y;
+    if(down>0)scrollBy(0,Math.min(down,edge)/5);else if(up>0)scrollBy(0,-Math.min(up,edge)/5);
+    update();
+    requestAnimationFrame(follow);
+  }
+  function update(){
+    var d=drag,mids=d.mids,last=mids.length-1,mid=mids[d.from],half=d.height/2,
+      by=Math.max(mids[0]-mid,Math.min(mids[last]-mid,d.y+scrollY-d.start)),to=d.from;
+    d.row.style.translate="0 "+by+"px";
+    while(to<last&&mid+by+half>mids[to+1])to++;
+    while(to>0&&to<=d.from&&mid+by-half<mids[to-1])to--;
+    if(to===d.to)return;
+    // Only the rows between the old and the new spot have to move.
+    for(var i=Math.min(d.to,to,d.from);i<=Math.max(d.to,to,d.from);i++){
+      if(i===d.from)continue;
+      d.all[i].style.translate=i>d.from&&i<=to?"0 "+-d.height+"px":i<d.from&&i>=to?"0 "+d.height+"px":"";
+    }
+    d.to=to;
+  }
+  function drop(keep){
+    if(!drag)return;
+    if(keep)update();
+    var d=drag;drag=null;
+    list.classList.remove("sorting");
+    place(d.row,d.from,keep?d.to:d.from);
+    d.row.classList.remove("lift");
+    if(keep&&d.to!==d.from)save(d.row);
+  }
+  list.addEventListener("pointerup",function(e){if(drag&&e.pointerId===drag.id){drag.y=e.clientY;drop(true);}});
+  list.addEventListener("pointercancel",function(e){if(drag&&e.pointerId===drag.id)drop(false);});
+  document.addEventListener("keydown",function(e){
+    if(drag){if(e.key==="Escape")drop(false);return;}
+    var grip=e.target.closest(".grip"),step={ArrowUp:-1,ArrowDown:1}[e.key];
+    if(!grip||!step)return;
+    e.preventDefault();settleIn();
+    var row=grip.closest(".drow"),from=rows().indexOf(row),to=from+step;
+    if(to<0||to>=rows().length)return;
+    place(row,from,to);
+    row.scrollIntoView({block:"nearest"});
+    save(row);
+  });
+})();
+</script>{{end}}
 
 {{define "form"}}<!DOCTYPE html>
 <html lang="en">
@@ -45,13 +150,25 @@
 <main class="wrap narrow">
   <a class="back" href="/admin"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 4L6 8l4 4"/></svg>Monitors</a>
   <h1>{{if .Editing}}Edit {{.Editing}}{{else}}Add monitor{{end}}</h1>
-  <form class="card form" method="post" action="{{if .Editing}}/admin/monitors/{{path .Editing}}{{else}}/admin/monitors{{end}}">
+  <form class="card form" method="post" enctype="multipart/form-data" action="{{if .Editing}}/admin/monitors/{{path .Editing}}{{else}}/admin/monitors{{end}}">
     {{with .Err}}<p class="err" role="alert">{{.}}</p>{{end}}
     <div class="field{{if .NameErr}} bad{{end}}">
       <label for="name">Name</label>
       <input id="name" name="name" value="{{.Name}}" placeholder="My website" autocomplete="off" required{{if .NameErr}} aria-invalid="true" aria-describedby="name-err"{{end}}>
       {{with .NameErr}}<p class="err" id="name-err">{{.}}</p>{{end}}
       <p class="hint">Shown on the status page.</p>
+    </div>
+    <div class="field{{if .PictureErr}} bad{{end}}">
+      <label for="picture">Picture</label>
+      <div class="pick">
+        <span class="pic" aria-hidden="true">{{initial .Name}}{{with .PictureURL}}<img src="{{.}}" alt="">{{end}}</span>
+        <input type="file" id="picture" name="picture" accept="image/*" aria-describedby="picture-hint{{if .PictureErr}} picture-err{{end}}"{{if .PictureErr}} aria-invalid="true"{{end}}>
+        <label for="picture" class="btn btn-ghost btn-sm js-only" aria-hidden="true">Choose picture</label>
+        <label class="rm"><input type="checkbox" name="remove-picture" value="1">Remove</label>
+      </div>
+      <p class="err" id="picture-err" role="alert"{{if not .PictureErr}} hidden{{end}}>{{.PictureErr}}</p>
+      <p class="hint" id="picture-hint">Optional. Everyone who can open the status page sees it.<noscript> PNG, JPEG or GIF, at most 512 × 512 pixels.</noscript></p>
+      {{if .Upload}}<input type="hidden" name="picked" value="{{.UploadBase64}}">{{end}}
     </div>
     <div class="field">
       <label for="kind">Type</label>
@@ -74,6 +191,12 @@
     </div>
   </form>
   {{if .Editing}}
+  {{if not .First}}
+  <section class="card danger">
+    <div><h2>Move to top</h2><p class="sub">Shows {{.Editing}} first on both pages.</p></div>
+    <form method="post" action="/admin/monitors/{{path .Editing}}/move"><button type="submit" class="btn btn-ghost">Move to top</button></form>
+  </section>
+  {{end}}
   <section class="card danger">
     <div><h2>Remove monitor</h2><p class="sub">Stops checking {{.Editing}}. Its history is kept until it's too old.</p></div>
     <form method="post" action="/admin/monitors/{{path .Editing}}/delete"><button type="submit" class="btn btn-danger">Remove {{.Editing}}</button></form>
@@ -82,5 +205,51 @@
 </main>
 {{template "enter-script"}}
 {{template "theme-script"}}
+<script>
+// Cuts the picked picture to a small square right here, so any size and any
+// type the browser can show works, and it's seen before saving.
+(function(){
+  var side=192,file=document.getElementById("picture"),circle=document.querySelector(".pick .pic"),
+    remove=document.querySelector(".rm input"),err=document.getElementById("picture-err"),
+    form=file.form,submit=form.querySelector("[type=submit]"),name=document.getElementById("name");
+  function show(blob){
+    var old=circle.querySelector("img"),img=new Image();
+    img.alt="";img.className="new";img.src=URL.createObjectURL(blob);
+    if(old)old.remove();
+    circle.append(img);
+  }
+  function fail(){
+    file.value="";submit.disabled=false;
+    err.textContent="This file can't be opened as a picture.";err.hidden=false;
+  }
+  file.addEventListener("change",function(){
+    var picked=file.files[0];if(!picked)return;
+    err.hidden=true;submit.disabled=true;
+    var img=new Image(),url=URL.createObjectURL(picked);
+    img.onerror=function(){URL.revokeObjectURL(url);fail();};
+    img.onload=function(){
+      // An SVG can come without a size of its own.
+      var w=img.naturalWidth||side,h=img.naturalHeight||side,by=side/Math.min(w,h),c=document.createElement("canvas");
+      c.width=c.height=side;
+      var g=c.getContext("2d");g.imageSmoothingQuality="high";
+      g.drawImage(img,(side-w*by)/2,(side-h*by)/2,w*by,h*by);
+      URL.revokeObjectURL(url);
+      c.toBlob(function(blob){
+        if(!blob)return fail();
+        var box=new DataTransfer();box.items.add(new File([blob],"picture.png",{type:"image/png"}));
+        file.files=box.files;remove.checked=false;submit.disabled=false;
+        show(blob);
+      },"image/png");
+    };
+    img.src=url;
+  });
+  // The letter follows the name while there's no picture.
+  name.addEventListener("input",function(){
+    var first=Array.from(name.value.trim())[0]||"";
+    if(circle.firstChild&&circle.firstChild.nodeType===3)circle.firstChild.data=first.toUpperCase();
+    else circle.prepend(first.toUpperCase());
+  });
+})();
+</script>
 </body>
 </html>{{end}}

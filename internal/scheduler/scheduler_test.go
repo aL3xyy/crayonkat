@@ -339,3 +339,19 @@ func TestRunChangeWhileBusy(t *testing.T) {
 		}
 	})
 }
+
+// Dragging a monitor to another spot must not check anything again, or drop
+// the results of checks that are running.
+func TestRosterReorder(t *testing.T) {
+	a, b := Monitor{Name: "a", Interval: time.Minute}, Monitor{Name: "b", Interval: time.Minute}
+	var r roster
+	queued := r.update([]Monitor{a, b})
+	if fresh := r.update([]Monitor{b, a}); len(fresh) != 0 {
+		t.Errorf("a new order queued %v again", fresh)
+	}
+	for _, e := range queued {
+		if !r.current(e) {
+			t.Errorf("the running check of %s went stale", e.mon.Name)
+		}
+	}
+}

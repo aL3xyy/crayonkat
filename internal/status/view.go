@@ -50,6 +50,7 @@ var moodOf = map[string]string{
 // that open under it.
 type row struct {
 	Name    string
+	Picture string // file name, or empty
 	Kind    string // HTTPS, HTTP, TCP, DNS or TLS
 	State   string // CSS class: up, degraded, down, unknown or waiting
 	Word    string // the status as a word for people
@@ -101,6 +102,7 @@ func buildPage(snap []MonitorStatus, now time.Time, showLinks bool) page {
 func buildRow(m MonitorStatus, now time.Time, showLinks bool) row {
 	r := row{
 		Name:    m.Name,
+		Picture: m.Picture,
 		Kind:    kindOf(m.Target),
 		Bars:    bars(m.Checks, now),
 		Uptime:  uptime(m.Checks),

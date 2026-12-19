@@ -86,6 +86,7 @@ func TestValidate(t *testing.T) {
 		{"dot name", []Monitor{with(func(m *Monitor) { m.Name = ".." })}, "name", true},
 		{"bad target", []Monitor{with(func(m *Monitor) { m.Target = "example.com" })}, "target", true},
 		{"short interval", []Monitor{with(func(m *Monitor) { m.Interval = time.Second })}, "interval", true},
+		{"picture outside the folder", []Monitor{with(func(m *Monitor) { m.Picture = "../crayonkat.db" })}, "picture", true},
 		// done is sized to the maximum, so going past it could block workers.
 		{"too many", tooMany, "", true},
 	}
@@ -116,6 +117,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		{Name: "db", Target: "tcp://example.com:5432", Interval: 30 * time.Second},
 		{Name: "cert", Target: "tls://example.com:443", Interval: time.Hour},
 		{Name: "odd", Target: "dns://example.com", Interval: 90 * time.Second},
+		{Name: "pic", Target: "dns://example.org", Interval: time.Minute, Picture: "ABCDEFGHIJKLMNOPQRSTUVWXYZ.png"},
 	}
 	if err := Save(path, want); err != nil {
 		t.Fatal(err)

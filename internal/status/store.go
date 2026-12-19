@@ -30,6 +30,7 @@ type MonitorStatus struct {
 	Name     string
 	Target   string
 	Interval time.Duration
+	Picture  string // file name, or empty
 	Checks   []Check
 }
 
@@ -134,7 +135,7 @@ func (s *Store) Snapshot() []MonitorStatus {
 		for i := range h.count {
 			checks = append(checks, h.checks[(oldest+i)%HistorySize])
 		}
-		out = append(out, MonitorStatus{Name: m.Name, Target: m.Target, Interval: m.Interval, Checks: checks})
+		out = append(out, MonitorStatus{Name: m.Name, Target: m.Target, Interval: m.Interval, Picture: m.Picture, Checks: checks})
 	}
 	return out
 }

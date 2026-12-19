@@ -21,7 +21,7 @@
     <div class="thead"><span>Monitor</span><span>Status</span><span>Last 60 checks</span><span class="r">Uptime</span><span class="r">Latency</span><span></span></div>
     {{range .Rows}}
     <details class="row"><summary>
-      <span class="c-name"><span class="nm">{{.Name}}</span><span class="kind">{{.Kind}}</span></span>
+      <span class="c-name">{{template "pic" .}}<span class="c-text"><span class="nm">{{.Name}}</span><span class="kind">{{.Kind}}</span></span></span>
       <span class="c-status"><span class="st st-{{.State}}"><i></i>{{.Word}}</span></span>
       <span class="c-bars"><span class="bars">{{range .Bars}}<i class="b-{{.State}}" title="{{.Title}}"></i>{{end}}</span></span>
       <span class="c-num c-up" data-l="Uptime">{{units .Uptime}}</span>

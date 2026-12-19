@@ -129,7 +129,11 @@ func run() error {
 	}
 	// No login yet, so the dashboard is only on when nothing but this
 	// machine can reach the server.
-	opts := status.Options{ShowLinks: *showLinks, History: db}
+	opts := status.Options{
+		ShowLinks: *showLinks,
+		History:   db,
+		Pictures:  status.Pictures(filepath.Join(filepath.Dir(file), "crayonkat-pictures")),
+	}
 	local := ln.Addr().(*net.TCPAddr).IP.IsLoopback()
 	if local {
 		opts.Monitors = status.NewMonitors(file, monitors, func(list []scheduler.Monitor, renamed scheduler.Rename) error {

@@ -12,7 +12,7 @@ everything else covers the checks kept in memory. */}}
 <main class="wrap mpage">
   <a class="back" href="/"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 4L6 8l4 4"/></svg>All monitors</a>
   <header class="mp-head">
-    <div class="mp-title"><h1>{{.Name}}</h1><span class="st st-{{.State}}"><i></i>{{.Word}}</span><span class="kind">{{.Kind}}</span></div>
+    <div class="mp-title">{{template "pic" .}}<h1>{{.Name}}</h1><span class="st st-{{.State}}"><i></i>{{.Word}}</span><span class="kind">{{.Kind}}</span></div>
     <div class="mp-actions">
       {{with .Link}}<a class="btn btn-ghost" href="{{.}}" target="_blank" rel="noopener noreferrer">Visit site<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3h7v7M13 3L5 11"/></svg></a>{{end}}
       {{if $.Local}}<a class="btn btn-ghost" href="/admin/monitors/{{path .Name}}/edit">Edit</a>{{end}}

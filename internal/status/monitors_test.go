@@ -51,7 +51,7 @@ func TestMonitorsChanges(t *testing.T) {
 		change func(m *Monitors) error
 		want   []string
 	}{
-		{"add goes last", func(m *Monitors) error { return m.Add(mon("api")) }, []string{"blog", "shop", "api"}},
+		{"add goes first", func(m *Monitors) error { return m.Add(mon("api")) }, []string{"api", "blog", "shop"}},
 		// A rename keeps the monitor's place in the list.
 		{"edit in place", func(m *Monitors) error { return m.Edit("blog", renamed) }, []string{"shop2", "shop"}},
 		{"delete", func(m *Monitors) error { return m.Delete("blog") }, []string{"shop"}},
@@ -112,6 +112,34 @@ func TestMonitorsRename(t *testing.T) {
 	}
 }
 
+func TestMonitorsMove(t *testing.T) {
+	tests := []struct {
+		name, after string
+		want        []string
+	}{
+		{"c", "", []string{"c", "a", "b", "d"}},
+		{"a", "c", []string{"b", "c", "a", "d"}},
+		{"a", "d", []string{"b", "c", "d", "a"}},
+		{"d", "a", []string{"a", "d", "b", "c"}},
+		{"b", "a", []string{"a", "b", "c", "d"}}, // already there
+	}
+	for _, tt := range tests {
+		t.Run(tt.name+" after "+tt.after, func(t *testing.T) {
+			m, path, _ := newTestMonitors(t, mon("a"), mon("b"), mon("c"), mon("d"))
+			if err := m.Move(tt.name, tt.after); err != nil {
+				t.Fatal(err)
+			}
+			saved, err := scheduler.LoadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(names(saved), tt.want) || !slices.Equal(names(m.List()), tt.want) {
+				t.Errorf("file = %v, list = %v, want %v", names(saved), names(m.List()), tt.want)
+			}
+		})
+	}
+}
+
 func TestMonitorsRefused(t *testing.T) {
 	bad := mon("bad")
 	bad.Target = "example.com"
@@ -126,6 +154,9 @@ func TestMonitorsRefused(t *testing.T) {
 		{"rename onto another", func(m *Monitors) error { return m.Edit("blog", mon("shop")) }, "name", false},
 		{"edit missing", func(m *Monitors) error { return m.Edit("nope", mon("nope")) }, "", true},
 		{"delete missing", func(m *Monitors) error { return m.Delete("nope") }, "", true},
+		{"move missing", func(m *Monitors) error { return m.Move("nope", "blog") }, "", true},
+		// Removed in another tab since this page was opened.
+		{"move after missing", func(m *Monitors) error { return m.Move("blog", "nope") }, "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

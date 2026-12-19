@@ -1,11 +1,14 @@
 package status
 
 import (
+	"encoding/base64"
 	"errors"
 	"html/template"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,22 +16,24 @@ import (
 )
 
 // This file is the dashboard: add, edit and delete monitors in the browser.
-// Plain HTML forms, no JavaScript. After every successful POST the browser
+// Plain HTML forms; scripts only add dragging and shrink pictures. After every successful POST the browser
 // is sent back to the list, so a refresh never submits the same change twice.
 
 type admin struct {
 	store    *Store
 	monitors *Monitors
+	pictures Pictures
 }
 
-func adminHandler(store *Store, monitors *Monitors) http.Handler {
-	a := &admin{store: store, monitors: monitors}
+func adminHandler(store *Store, monitors *Monitors, pictures Pictures) http.Handler {
+	a := &admin{store: store, monitors: monitors, pictures: pictures}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /admin", a.list)
 	mux.HandleFunc("GET /admin/new", a.newForm)
 	mux.HandleFunc("POST /admin/monitors", a.create)
 	mux.HandleFunc("GET /admin/monitors/{name}/edit", a.editForm)
 	mux.HandleFunc("POST /admin/monitors/{name}", a.update)
+	mux.HandleFunc("POST /admin/monitors/{name}/move", a.move)
 	mux.HandleFunc("POST /admin/monitors/{name}/delete", a.remove)
 	// Even on localhost, any website open in the browser could post a form
 	// to 127.0.0.1 (cross-site request forgery). CrossOriginProtection
@@ -87,8 +92,8 @@ func isLoopback(hostport string) bool {
 
 // adminRow is one monitor in the dashboard list.
 type adminRow struct {
-	Name, Kind, Target, Every string
-	State, Word               string
+	Name, Picture, Kind, Target, Every string
+	State, Word                        string
 }
 
 type adminPage struct {
@@ -107,7 +112,7 @@ func (a *admin) list(w http.ResponseWriter, r *http.Request) {
 	}
 	p := adminPage{Nav: nav{Active: "admin", Admin: true}, Cat: cats["invite"]}
 	for _, m := range a.monitors.List() {
-		row := adminRow{Name: m.Name, Kind: kindOf(m.Target), Target: m.Target, Every: every(m.Interval), State: "waiting", Word: "Waiting"}
+		row := adminRow{Name: m.Name, Picture: m.Picture, Kind: kindOf(m.Target), Target: m.Target, Every: every(m.Interval), State: "waiting", Word: "Waiting"}
 		if c, ok := latest[m.Name]; ok {
 			row.State, row.Word = stateOf[c.Status], wordOf(c.Status, c.Reason)
 		}
@@ -127,32 +132,70 @@ func (a *admin) editForm(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	f := monitorForm{Editing: m.Name, Name: m.Name, Interval: scheduler.FormatInterval(m.Interval)}
+	f := monitorForm{Editing: m.Name, Name: m.Name, Picture: m.Picture, Interval: scheduler.FormatInterval(m.Interval)}
 	f.Kind, f.Address = splitTarget(m.Target)
 	a.renderForm(w, f, http.StatusOK)
 }
 
 func (a *admin) create(w http.ResponseWriter, r *http.Request) {
-	f := formFrom(r)
+	f, ok := readForm(w, r)
+	if !ok {
+		return
+	}
 	a.save(w, r, f, a.monitors.Add)
 }
 
 func (a *admin) update(w http.ResponseWriter, r *http.Request) {
-	f := formFrom(r)
+	f, ok := readForm(w, r)
+	if !ok {
+		return
+	}
 	f.Editing = r.PathValue("name")
+	// Without this, saving another field would lose the picture.
+	current, ok := a.monitors.Get(f.Editing)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	f.Picture = current.Picture
 	a.save(w, r, f, func(m scheduler.Monitor) error { return a.monitors.Edit(f.Editing, m) })
 }
 
+// move puts a monitor after the one named in the form, or at the top when
+// there's none.
+func (a *admin) move(w http.ResponseWriter, r *http.Request) {
+	finish(w, r, a.monitors.Move(r.PathValue("name"), r.FormValue("after")))
+}
+
 func (a *admin) remove(w http.ResponseWriter, r *http.Request) {
+	m, _ := a.monitors.Get(r.PathValue("name"))
 	err := a.monitors.Delete(r.PathValue("name"))
+	a.dropPicture(m.Picture)
+	finish(w, r, err)
+}
+
+// finish answers a change that has no form to show an error in.
+func finish(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, ErrNoMonitor):
 		http.NotFound(w, r)
 	case err != nil:
-		slog.Error("delete monitor", "err", err)
+		slog.Error("save monitors", "err", err)
 		http.Error(w, "couldn't save the change: "+err.Error(), http.StatusInternalServerError)
 	default:
 		http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	}
+}
+
+// dropPicture deletes a picture file if no monitor uses it anymore.
+func (a *admin) dropPicture(name string) {
+	used := func(m scheduler.Monitor) bool { return m.Picture == name }
+	if name == "" || slices.ContainsFunc(a.monitors.List(), used) {
+		return
+	}
+	// A file left behind only wastes a few KB, so it's not the user's problem.
+	if err := a.pictures.remove(name); err != nil {
+		slog.Warn("delete picture", "err", err)
 	}
 }
 
@@ -161,7 +204,13 @@ func (a *admin) remove(w http.ResponseWriter, r *http.Request) {
 func (a *admin) save(w http.ResponseWriter, r *http.Request, f monitorForm, apply func(scheduler.Monitor) error) {
 	m, err := f.monitor()
 	if err == nil {
+		m.Picture, err = f.savePicture(a.pictures)
+	}
+	if err == nil {
 		err = apply(m)
+		// If it worked the old picture isn't used anymore, else the new one.
+		a.dropPicture(f.Picture)
+		a.dropPicture(m.Picture)
 	}
 	if errors.Is(err, ErrNoMonitor) {
 		http.NotFound(w, r)
@@ -179,6 +228,9 @@ func (a *admin) renderForm(w http.ResponseWriter, f monitorForm, code int) {
 	f.Nav = nav{Active: "admin", Admin: true}
 	f.Kinds = kindOptions(f.Kind)
 	f.Intervals = intervalOptions(f.Interval)
+	if list := a.monitors.List(); f.Editing != "" && len(list) > 0 {
+		f.First = list[0].Name == f.Editing
+	}
 	render(w, "form", f, code)
 }
 
@@ -190,8 +242,29 @@ type monitorForm struct {
 	Name, Kind, Address, Interval string
 	Kinds, Intervals              []option
 
+	Picture       string // the file it has now, or empty
+	Upload        []byte // a newly picked picture, cleaned
+	RemovePicture bool
+	First         bool // already at the top of the list
+
 	// Errors, shown next to their field. Err is for the form as a whole.
-	NameErr, AddressErr, IntervalErr, Err string
+	NameErr, AddressErr, IntervalErr, PictureErr, Err string
+}
+
+// UploadBase64 goes into the page when the form comes back with an error.
+// Browsers don't refill a file field, so the picture would have to be picked
+// again.
+func (f monitorForm) UploadBase64() string { return base64.StdEncoding.EncodeToString(f.Upload) }
+
+// PictureURL is the picture to show in the form, or empty.
+func (f monitorForm) PictureURL() template.URL {
+	switch {
+	case f.Upload != nil:
+		return template.URL("data:image/png;base64," + f.UploadBase64())
+	case f.Picture != "":
+		return template.URL("/pictures/" + f.Picture)
+	}
+	return ""
 }
 
 type option struct {
@@ -199,13 +272,65 @@ type option struct {
 	Selected     bool
 }
 
-func formFrom(r *http.Request) monitorForm {
-	return monitorForm{
-		Name:     r.FormValue("name"),
-		Kind:     r.FormValue("kind"),
-		Address:  r.FormValue("address"),
-		Interval: r.FormValue("interval"),
+// maxForm is the largest form the dashboard reads. The page shrinks pictures
+// first, so this is only for browsers without JavaScript.
+const maxForm = 10 << 20
+
+// readForm reads a submitted form. When it can't be read at all it answers
+// the request itself and returns false.
+func readForm(w http.ResponseWriter, r *http.Request) (monitorForm, bool) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxForm)
+	err := r.ParseMultipartForm(maxForm)
+	var tooBig *http.MaxBytesError
+	if errors.As(err, &tooBig) {
+		http.Error(w, "that picture is too big, go back and pick one under 10 MB", http.StatusRequestEntityTooLarge)
+		return monitorForm{}, false
 	}
+	if err != nil && !errors.Is(err, http.ErrNotMultipart) {
+		http.Error(w, "couldn't read the form", http.StatusBadRequest)
+		return monitorForm{}, false
+	}
+	f := monitorForm{
+		Name:          r.FormValue("name"),
+		Kind:          r.FormValue("kind"),
+		Address:       r.FormValue("address"),
+		Interval:      r.FormValue("interval"),
+		RemovePicture: r.FormValue("remove-picture") != "",
+	}
+	raw, err := pickedPicture(r)
+	if err == nil && len(raw) > 0 && !f.RemovePicture {
+		f.Upload, err = cleanPicture(raw)
+	}
+	if err != nil {
+		f.PictureErr = err.Error()
+	}
+	return f, true
+}
+
+// pickedPicture returns the uploaded file, or the one from the last try when
+// the form came back with an error. It's empty when there's neither.
+func pickedPicture(r *http.Request) ([]byte, error) {
+	file, header, err := r.FormFile("picture")
+	// Browsers send an empty file when nothing was picked.
+	if err != nil || header.Size == 0 {
+		return base64.StdEncoding.DecodeString(r.FormValue("picked"))
+	}
+	defer file.Close()
+	return io.ReadAll(file)
+}
+
+// savePicture stores a newly picked picture and returns the file name the
+// monitor should have from now on.
+func (f monitorForm) savePicture(p Pictures) (string, error) {
+	switch {
+	case f.PictureErr != "":
+		return "", &scheduler.InvalidError{Field: "picture", Err: errors.New(f.PictureErr)}
+	case f.Upload != nil:
+		return p.save(f.Upload)
+	case f.RemovePicture:
+		return "", nil
+	}
+	return f.Picture, nil
 }
 
 // monitor turns the form into a monitor. Only the interval is checked here;
@@ -236,6 +361,8 @@ func (f *monitorForm) setError(err error) int {
 		f.AddressErr = msg
 	case "interval":
 		f.IntervalErr = msg
+	case "picture":
+		f.PictureErr = msg
 	default:
 		f.Err = msg
 	}

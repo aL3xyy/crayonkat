@@ -23,9 +23,9 @@ var fontFiles embed.FS
 // templates holds every page, parsed once at startup. html/template escapes
 // every value, so a monitor name can't inject HTML into a page. "path"
 // escapes a name for use inside a URL path, slashes included. "units" makes
-// the "ms" of "140 ms" small.
+// the "ms" of "140 ms" small. "initial" stands in for a missing picture.
 var templates = template.Must(template.New("").
-	Funcs(template.FuncMap{"path": url.PathEscape, "units": units}).
+	Funcs(template.FuncMap{"path": url.PathEscape, "units": units, "initial": initial}).
 	ParseFS(templateFiles, "*.html"))
 
 // Options changes what the pages offer.
@@ -36,6 +36,8 @@ type Options struct {
 	// Monitors turns the dashboard on. There's no login yet, so only set it
 	// when the server listens on loopback, where only this machine can reach it.
 	Monitors *Monitors
+	// Pictures is the folder with the monitors' pictures.
+	Pictures Pictures
 	// History adds long-term uptime, outages and a 24-hour chart to the
 	// details pages.
 	History *history.DB
@@ -66,8 +68,9 @@ func Handler(store *Store, opts Options) http.Handler {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		http.ServeFileFS(w, r, fontFiles, "fonts/"+r.PathValue("file"))
 	})
+	mux.HandleFunc("GET /pictures/{file}", opts.Pictures.serve)
 	if admin {
-		h := adminHandler(store, opts.Monitors)
+		h := adminHandler(store, opts.Monitors, opts.Pictures)
 		mux.Handle("/admin", h)
 		mux.Handle("/admin/", h)
 	}

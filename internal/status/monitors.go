@@ -51,10 +51,10 @@ func (m *Monitors) Get(name string) (scheduler.Monitor, bool) {
 	return m.list[i], true
 }
 
-// Add puts a new monitor at the end of the list.
+// Add puts a new monitor at the top of the list.
 func (m *Monitors) Add(mon scheduler.Monitor) error {
 	return m.change(func(list []scheduler.Monitor) ([]scheduler.Monitor, scheduler.Rename, error) {
-		return append(list, mon), scheduler.Rename{}, nil
+		return slices.Insert(list, 0, mon), scheduler.Rename{}, nil
 	})
 }
 
@@ -73,6 +73,29 @@ func (m *Monitors) Edit(name string, mon scheduler.Monitor) error {
 		}
 		list[i] = mon
 		return list, renamed, nil
+	})
+}
+
+// Move puts the monitor called name right after another one, or at the top
+// when after is empty. A neighbour instead of a position, because positions
+// shift when another tab adds or removes a monitor.
+func (m *Monitors) Move(name, after string) error {
+	return m.change(func(list []scheduler.Monitor) ([]scheduler.Monitor, scheduler.Rename, error) {
+		from := indexOf(list, name)
+		if from < 0 {
+			return nil, scheduler.Rename{}, ErrNoMonitor
+		}
+		mon := list[from]
+		list = slices.Delete(list, from, from+1)
+		to := 0
+		if after != "" {
+			i := indexOf(list, after)
+			if i < 0 {
+				return nil, scheduler.Rename{}, ErrNoMonitor
+			}
+			to = i + 1
+		}
+		return slices.Insert(list, to, mon), scheduler.Rename{}, nil
 	})
 }
 

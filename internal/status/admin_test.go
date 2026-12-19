@@ -171,11 +171,17 @@ func TestAdminForms(t *testing.T) {
 		wantInBody []string
 	}{
 		{"add", "POST", "/admin/monitors", form("api", "dns", "api.example", "1m"),
-			http.StatusSeeOther, []string{"blog", "shop", "api"}, nil},
+			http.StatusSeeOther, []string{"api", "blog", "shop"}, nil},
 		{"edit", "POST", "/admin/monitors/blog", form("blog2", "website", "blog.example", "30s"),
 			http.StatusSeeOther, []string{"blog2", "shop"}, nil},
 		{"delete", "POST", "/admin/monitors/shop/delete", nil,
 			http.StatusSeeOther, []string{"blog"}, nil},
+		{"move", "POST", "/admin/monitors/blog/move", url.Values{"after": {"shop"}},
+			http.StatusSeeOther, []string{"shop", "blog"}, nil},
+		{"move to top", "POST", "/admin/monitors/shop/move", nil,
+			http.StatusSeeOther, []string{"shop", "blog"}, nil},
+		{"move after missing", "POST", "/admin/monitors/blog/move", url.Values{"after": {"gone"}},
+			http.StatusNotFound, []string{"blog", "shop"}, nil},
 		// Bad input: the form comes back with the error next to the field
 		// and what was typed still in it.
 		{"bad address", "POST", "/admin/monitors", form("api", "port", "no-port-here", "1m"),
