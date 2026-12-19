@@ -1,6 +1,6 @@
 # 006 — History that survives a restart
 
-Status: In progress · tasks 1–2 done · written before the code
+Status: In progress · tasks 1–3 done · written before the code
 
 ## Problem
 
@@ -124,7 +124,7 @@ Keeping every check for 30 days isn't needed for an uptime number, and it adds u
 | 1,000 | 1m | 1.4 million | 2.9 million | 2.2 million |
 | 10,000 | 30s | 28.8 million | 57.6 million | 21.6 million |
 
-These are calculated, not measured. File sizes get measured in the load test.
+These are calculated, not measured. In the load test, 62,079 checks with their hourly totals took 2.8 MB, about 46 bytes a check. At that size, 48 hours is about 3 MB for 20 monitors and 2.6 GB for 10,000 every 30 seconds.
 
 The cleanup runs once an hour on the writer, in small batches, so it never holds up new results for long.
 
@@ -197,11 +197,23 @@ A damaged file, no permission or a newer version stops the program at startup wi
 
 **Measured before it counts as done:** memory and program size before and after, file size per 100,000 checks, and the load test from [002](002-scheduler.md) again, to prove that saving doesn't make checks start late.
 
+**Load test on 2026-12-19:** 10,000 monitors every 30s, 200 workers, 3 minutes per run, on the laptop and test server from [development.md](../development.md#performance). Both kept to 20,000 checks a minute with nothing skipped. Lateness is the range over the three one-minute summaries:
+
+| | Without history | With history |
+|---|---|---|
+| p50 lateness | 0.50–0.51ms | 0.50–0.51ms |
+| p99 lateness | 1.13–1.14ms | 1.09–1.10ms |
+| Max lateness | 41–42ms | 27–28ms |
+| Memory at the end | 152.5 MB | 166.2 MB |
+| CPU time | 30.8s | 32.2s |
+
+The small differences in lateness are noise between runs, not a speedup. On stop, all 62,079 checks in the log were in the file. The laptop has a fast SSD, so a slow SD card is still untested.
+
 ## Tasks
 
 1. ✅ Open the file, create the tables, run upgrades. Measure memory and program size. [ADR 0002](../adr/0002-sqlite-for-history.md): SQLite and the driver.
 2. ✅ The writer: queue, batches, hourly totals.
-3. Wire it in and save on stop. Run the load test now, so a problem with the driver shows up before more is built on it.
+3. ✅ Wire it in and save on stop. Run the load test now, so a problem with the driver shows up before more is built on it.
 4. Fill the status page at startup.
 5. List changes: renames that keep history, removed sites.
 6. Cleanup.
