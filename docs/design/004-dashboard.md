@@ -48,6 +48,8 @@ The scheduler's loop is the only goroutine that touches its queue, and that stay
 
 **Built:** the results channel isn't sized to the maximum after all. While the loop waits to hand a job to a busy pool it also takes results, so it never stops reading them, and a channel with one slot per worker is enough (each worker holds at most one result). That's smaller, and it can't jam however many monitors come and go.
 
+**Built:** the order of the file is the order on both pages. A new monitor goes first, and `POST /admin/monitors/{name}/move` puts one right after another. It names the neighbour instead of a position, because positions shift when another tab adds or removes a monitor. A new order keeps every generation, so nothing is checked again.
+
 The status page's store and the scheduler both learn about each change, so the page shows a new monitor right away (as "waiting for first check") and drops a deleted one.
 
 ## Pages
@@ -60,13 +62,24 @@ The status page's store and the scheduler both learn about each change, so the p
 | `POST /admin/monitors` | Create |
 | `GET /admin/monitors/{name}/edit` | The edit form |
 | `POST /admin/monitors/{name}` | Save an edit |
+| `POST /admin/monitors/{name}/move` | Change the order |
 | `POST /admin/monitors/{name}/delete` | Delete |
+| `GET /pictures/{file}` | A monitor's picture, also without the dashboard |
 
 **The form:** name, a type dropdown (Website, Port, DNS, Certificate), the address, and an interval dropdown (30s, 1m, 5m, 15m, 1h). When editing a monitor whose interval isn't in the list (say `45s` from a hand-edited file), that value is added as the selected option, so saving never changes it quietly. The type picks the scheme, so users never type `tcp://` themselves. Errors from the existing validation show next to the field, with what the user typed kept in the form.
 
-**No JavaScript.** Plain HTML forms. After every successful POST the browser is redirected back to `/admin`, so refreshing never submits the same change twice.
+**Works without JavaScript.** Plain HTML forms. Scripts only add dragging and shrink a picture before it's sent; without them there's a "Move to top" button, and pictures can be at most 512 × 512 pixels. After every successful POST the browser is redirected back to `/admin`, so refreshing never submits the same change twice.
 
 **Look:** the same style as the status page, with a header link between Status and Dashboard.
+
+## Pictures
+
+Added 2026-12-19. Each monitor can have a small round picture, or else it shows its first letter.
+
+- **Where:** PNG files in `crayonkat-pictures/`, next to `monitors.json`, which holds the file name. In the JSON itself they'd make it unreadable for people. In the history database they'd need their own rules for renames and deletes, which an entry in the file gets for free.
+- **Names are random** and a file is never changed, so browsers can keep it forever. A replaced picture is a new file, and the old one is deleted once no monitor uses it.
+- **The browser cuts the picture to 192 × 192** before sending it. That way any type it can show works (also WebP and SVG), and CrayonKat needs no image library.
+- **The server still trusts nothing.** It reads the size from the header before unpacking (a small file can hold gigabytes of pixels), then writes the pixels as a new PNG. Hidden data like a photo's GPS position is gone, and an SVG, which can carry scripts, is never served.
 
 ## Security
 

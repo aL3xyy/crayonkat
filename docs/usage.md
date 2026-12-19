@@ -12,6 +12,8 @@ go run ./cmd/crayonkat
 
 Then open the **dashboard** at <http://127.0.0.1:8080/admin> and add your sites: a website, a port, a domain or a certificate. Every change is saved to `monitors.json` and applied right away, no restart needed. The file is written safely (a temporary file, flushed to disk, then renamed over the old one), so a crash or a pulled plug never leaves half a file. Without a `monitors.json` it starts with an empty list; the startup log prints the full path it saves to.
 
+New monitors go to the top of the list. Drag the dots in front of a row to change the order, or use the arrow keys on them; the status page follows the same order. Each monitor can also have a **picture**, picked in its form. It's cut to a small square and saved as a new PNG without hidden data like the GPS position of a photo, in the `crayonkat-pictures` folder next to the monitors file. Everyone who can open the status page sees it.
+
 You can also write the file by hand, or start from the example with `cp monitors.example.json monitors.json`. Don't do both while it runs: the next dashboard save overwrites hand edits.
 
 ```json
@@ -47,7 +49,7 @@ Results are saved in `crayonkat.db`, next to the monitors file, or wherever `-db
 - **Uptime** is the share of checks that got an answer. Time when CrayonKat wasn't running doesn't count either way. A site that's newer than the 24 hours, 7 days or 30 days says since when it's been watched.
 - **Renaming a site** in the dashboard keeps its history. A new address starts over, and so does a rename in the file.
 - **Removing a site** keeps its history until it's too old. Add the same name and address again to get it back.
-- **Backup:** stop CrayonKat, then copy `crayonkat.db`. While it runs, the newest data can still be in the `crayonkat.db-wal` file next to it.
+- **Backup:** stop CrayonKat, then copy `crayonkat.db`, `monitors.json` and the `crayonkat-pictures` folder. While it runs, the newest data can still be in the `crayonkat.db-wal` file next to it.
 - **Docker:** mount the folder, not only the `crayonkat.db` file, because of that second file.
 - **Where not to put it:** on a network drive, where SQLite can't work safely. And don't let two CrayonKats use the same file, or every check counts twice.
 - **If the file can't be opened,** CrayonKat stops with the reason. It never deletes or replaces the file. To start over, move it away yourself.
