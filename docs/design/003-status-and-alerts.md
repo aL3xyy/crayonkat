@@ -106,7 +106,7 @@ If they aren't set, alerts are off, and the startup log says so.
 
 **A message** has the monitor's name, the status and reason, and for RECOVERED how long it was down. Never the target, for the same reason the page hides it.
 
-The alerter keeps its own small state per monitor: the failure count and whether a DOWN alert went out. The store stays a plain record of results, and the alert rules can be tested on their own.
+The rules are shared with the outage list, and what was already sent is stored in the database, so a restart neither repeats an alert nor loses one ([006](006-history.md)). The status store stays a plain record of results, and the rules can be tested on their own.
 
 **Sending:** a separate sender goroutine sends the messages, so a slow Telegram never reaches the scheduler or the alerter.
 
@@ -120,7 +120,7 @@ The alerter keeps its own small state per monitor: the failure count and whether
 1. `Run` returns, after the grace period has drained every result through `onResult`.
 2. The alerter's channel is closed. It's closed only now, because closing it earlier would make the drain send on a closed channel and panic.
 3. The alerter handles what's left, then closes the sender's channel.
-4. The sender flushes what's queued with a hard 3s deadline on its own context (`context.WithoutCancel`), since the signal context is already cancelled. Whatever can't go out in time is logged.
+4. The sender flushes what's queued, at the same time as the history writer ([006](006-history.md)), with a hard 3s deadline on its own context (`context.WithoutCancel`), since the signal context is already cancelled. Whatever can't go out in time is logged.
 
 ## Testing
 
@@ -133,7 +133,7 @@ The alerter keeps its own small state per monitor: the failure count and whether
 
 ## Risks
 
-- **A restart loses history and alert state.** A site that's down during a restart gets a second DOWN alert. Phase 3's database fixes both.
+- **A crash right after sending can repeat an alert.** The message went out, but the note that it did wasn't saved yet ([006](006-history.md)). Twice is better than never.
 - **One location still means false alarms.** If the server's own network has trouble, every monitor looks down. "2 failures in a row" softens it; the real fix is the multi-region vote.
 - **A public page shows monitor names.** Pick names you're fine with strangers seeing.
 - **Telegram can be blocked or down.** Alerts are then lost, only logged. Email as a second channel helps later.
