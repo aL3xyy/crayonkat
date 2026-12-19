@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/aL3xyy/crayonkat/internal/alert"
 	"github.com/aL3xyy/crayonkat/internal/history"
 )
 
@@ -33,9 +34,12 @@ type Options struct {
 	// ShowLinks turns on "Visit site" links for http(s) monitors. It's off by
 	// default because anyone who can see the page would see those addresses.
 	ShowLinks bool
-	// Monitors turns the dashboard on. There's no login yet, so only set it
-	// when the server listens on loopback, where only this machine can reach it.
+	// Monitors turns the dashboard on, and needs Alerts too. There's no login
+	// yet, so only set it when the server listens on loopback, where only this
+	// machine can reach it.
 	Monitors *Monitors
+	// Alerts is what the dashboard's Alerts page changes.
+	Alerts *alert.Control
 	// Pictures is the folder with the monitors' pictures.
 	Pictures Pictures
 	// History adds long-term uptime, outages and a 24-hour chart to the
@@ -46,7 +50,7 @@ type Options struct {
 // nav is what the top bar needs: which tab is open, and whether the
 // dashboard exists at all.
 type nav struct {
-	Active string // "status" or "admin"
+	Active string // "status", "admin" or "alerts"
 	Admin  bool
 }
 
@@ -70,7 +74,7 @@ func Handler(store *Store, opts Options) http.Handler {
 	})
 	mux.HandleFunc("GET /pictures/{file}", opts.Pictures.serve)
 	if admin {
-		h := adminHandler(store, opts.Monitors, opts.Pictures)
+		h := adminHandler(store, opts)
 		mux.Handle("/admin", h)
 		mux.Handle("/admin/", h)
 	}

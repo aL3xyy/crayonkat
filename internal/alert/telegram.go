@@ -1,15 +1,16 @@
 package alert
 
 import (
-	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -18,10 +19,7 @@ import (
 var telegramAPI = "https://api.telegram.org"
 
 // Telegram sends messages as a bot.
-type Telegram struct {
-	token, chat string
-	client      *http.Client
-}
+type Telegram struct{ token, chat string }
 
 // tokenShape is what every bot token looks like: the bot's id and a secret.
 var tokenShape = regexp.MustCompile(`^\d+:[A-Za-z0-9_-]+$`)
@@ -31,23 +29,18 @@ var tokenShape = regexp.MustCompile(`^\d+:[A-Za-z0-9_-]+$`)
 func NewTelegram(token, chat string) (*Telegram, error) {
 	// The errors never show the token: they end up in logs.
 	if !tokenShape.MatchString(token) {
-		return nil, errors.New("the Telegram token is missing or incomplete, it looks like 123456:ABC-def")
+		return nil, &InvalidError{"token", errors.New("the Telegram token is missing or incomplete, it looks like 123456:ABC-def")}
 	}
 	if chat == "" {
-		return nil, errors.New("the Telegram chat id is missing")
+		return nil, &InvalidError{"chat", errors.New("the Telegram chat id is missing")}
 	}
-	return &Telegram{token: token, chat: chat, client: &http.Client{
-		Timeout: 10 * time.Second,
-		// Following one could hand the address, and so the token, to
-		// another server.
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}, nil
+	return &Telegram{token: token, chat: chat}, nil
 }
 
 // Check asks Telegram if the token works and the bot knows the chat, without
 // sending a message.
 func (t *Telegram) Check(ctx context.Context) error {
-	return t.call(ctx, "getChat", map[string]any{"chat_id": t.chat})
+	return t.call(ctx, "getChat", map[string]any{"chat_id": t.chat}, nil)
 }
 
 // Send sends a plain text message.
@@ -57,62 +50,83 @@ func (t *Telegram) Send(ctx context.Context, text string) error {
 		"text":    text,
 		// A site named like its address would get a preview of the site.
 		"link_preview_options": map[string]any{"is_disabled": true},
-	})
+	}, nil)
 }
 
-// WaitError means that the receiver wants a break before the next message.
-type WaitError struct {
-	For time.Duration
-	Err error
+// FindChat returns the name of the bot behind token and the last chat that
+// wrote to it. The chat is the zero value when nobody has yet.
+func FindChat(ctx context.Context, token string) (bot string, chat Chat, err error) {
+	t, err := NewTelegram(token, "none yet")
+	if err != nil {
+		return "", Chat{}, err
+	}
+	var me struct {
+		Username string `json:"username"`
+	}
+	if err := t.call(ctx, "getMe", nil, &me); err != nil {
+		return "", Chat{}, err
+	}
+	type message struct {
+		Chat struct {
+			ID        int64  `json:"id"`
+			Title     string `json:"title"` // Groups and channels.
+			FirstName string `json:"first_name"`
+		} `json:"chat"`
+	}
+	var updates []struct {
+		Message     *message `json:"message"`
+		ChannelPost *message `json:"channel_post"`
+	}
+	if err := t.call(ctx, "getUpdates", nil, &updates); err != nil {
+		return "", Chat{}, err
+	}
+	for _, u := range slices.Backward(updates) {
+		if m := cmp.Or(u.Message, u.ChannelPost); m != nil {
+			return me.Username, Chat{strconv.FormatInt(m.Chat.ID, 10), cmp.Or(m.Chat.Title, m.Chat.FirstName)}, nil
+		}
+	}
+	return me.Username, Chat{}, nil
 }
 
-func (e *WaitError) Error() string { return e.Err.Error() }
+// Chat is a Telegram chat.
+type Chat struct{ ID, Name string }
 
-func (e *WaitError) Unwrap() error { return e.Err }
-
-func (t *Telegram) call(ctx context.Context, method string, args map[string]any) error {
-	body, err := json.Marshal(args)
+// call puts what the method returns into result, unless that's nil.
+func (t *Telegram) call(ctx context.Context, method string, args map[string]any, result any) error {
+	resp, err := request(ctx, http.MethodPost, telegramAPI+"/bot"+t.token+"/"+method, args)
 	if err != nil {
-		return err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, telegramAPI+"/bot"+t.token+"/"+method, bytes.NewReader(body))
-	if err != nil {
-		return t.clean(err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := t.client.Do(req)
-	if err != nil {
-		return t.clean(err)
+		return clean(err, t.token)
 	}
 	defer resp.Body.Close()
 
 	var answer struct {
-		OK          bool   `json:"ok"`
-		Description string `json:"description"`
+		OK          bool            `json:"ok"`
+		Result      json.RawMessage `json:"result"`
+		Description string          `json:"description"`
 		Parameters  struct {
 			RetryAfter int `json:"retry_after"` // Seconds.
 		} `json:"parameters"`
 	}
 	err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&answer)
 	if err != nil {
-		return t.clean(fmt.Errorf("telegram answered %s without a readable reason", resp.Status))
+		return fmt.Errorf("telegram answered %s without a readable reason", resp.Status)
 	}
 	if answer.OK {
-		return nil
+		if result == nil {
+			return nil
+		}
+		return json.Unmarshal(answer.Result, result)
 	}
-	err = t.clean(fmt.Errorf("telegram answered %d: %s", resp.StatusCode, answer.Description))
+	var hint string
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusNotFound:
+		hint = " (check the token)"
+	case strings.Contains(answer.Description, "chat not found"):
+		hint = " (check the chat id, and press Start in the chat with your bot)"
+	}
+	err = clean(fmt.Errorf("telegram answered %d: %s%s", resp.StatusCode, answer.Description, hint), t.token)
 	if s := answer.Parameters.RetryAfter; s > 0 {
 		return &WaitError{For: time.Duration(s) * time.Second, Err: err}
 	}
 	return err
-}
-
-// clean takes the token out of an error. It's part of the address, and Go's
-// errors show the whole address.
-func (t *Telegram) clean(err error) error {
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		err = ue.Err
-	}
-	return errors.New(strings.ReplaceAll(err.Error(), t.token, "<token>"))
 }

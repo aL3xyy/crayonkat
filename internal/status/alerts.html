@@ -1,0 +1,175 @@
+{{/* Where alerts go. Which fields show depends on the picked channel, with CSS
+alone, so it works without JavaScript. */}}
+{{define "alerts"}}<!DOCTYPE html>
+<html lang="en">
+<head>{{template "head" "Alerts"}}</head>
+<body>
+{{template "top" .Nav}}
+<main class="wrap narrow">
+  <div class="title-st"><h1>Alerts</h1><span class="st st-{{if .On}}up{{else}}waiting{{end}}" id="state"><i></i>{{if .On}}On, {{.On}}{{else}}Off{{end}}</span></div>
+  <p class="sub">A message when a site goes down, and one when it's back.</p>
+  <form class="card form alerts" method="post" action="/admin/alerts">
+    {{with .Failing}}<p class="result" role="alert">The last alert couldn't be sent: {{.}}. CrayonKat keeps trying.</p>{{end}}
+    {{if .FromEnv}}
+    <p class="sub">Alerts go to {{.On}}. This is set with environment variables, so it can only be changed there.</p>
+    {{else}}
+    <div class="seg" role="radiogroup" aria-label="Send alerts to">
+      <label><input type="radio" name="channel" value="discord"{{if eq .Channel "discord"}} checked{{end}}>Discord</label>
+      <label><input type="radio" name="channel" value="telegram"{{if eq .Channel "telegram"}} checked{{end}}>Telegram</label>
+      <label><input type="radio" name="channel" value=""{{if eq .Channel ""}} checked{{end}}>Off</label>
+    </div>
+
+    <div class="panel p-discord">
+      <ol class="steps">
+        <li><span>In Discord, click the gear next to the channel that should get the alerts.</span></li>
+        <li><span>Open <b>Integrations</b>, then <b>Webhooks</b>, then <b>New Webhook</b>.</span></li>
+        <li><span>Click <b>Copy Webhook URL</b> and paste it here.</span></li>
+      </ol>
+      <div class="field{{if eq .Field "webhook"}} bad{{end}}">
+        <label for="webhook">Webhook link</label>
+        <input id="webhook" name="webhook" value="{{.Webhook}}" placeholder="{{if .HasWebhook}}Saved. Paste a new one to change it.{{else}}https://discord.com/api/webhooks/…{{end}}" spellcheck="false" autocomplete="off" aria-describedby="webhook-err">
+        <p class="err" id="webhook-err" role="alert"{{if ne .Field "webhook"}} hidden{{end}}>{{if eq .Field "webhook"}}{{.Message}}{{end}}</p>
+        <p class="hint">Keep it secret. Anyone who has it can write to that channel.</p>
+      </div>
+    </div>
+
+    <div class="panel p-telegram">
+      <ol class="steps">
+        <li><span>Open <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a> in Telegram, send <b>/newbot</b> and follow its questions.</span></li>
+        <li><span>It answers with a <b>token</b>. Paste it here.</span></li>
+        <li><span>Open your new bot and press <b>Start</b>. A bot can't write to you first.</span></li>
+      </ol>
+      <div class="field{{if eq .Field "token"}} bad{{end}}">
+        <label for="token">Bot token</label>
+        <input id="token" name="token" value="{{.Token}}" placeholder="{{if .HasToken}}Saved. Paste a new one to change it.{{else}}123456:ABC-def{{end}}" spellcheck="false" autocomplete="off" aria-describedby="token-err">
+        <p class="err" id="token-err" role="alert"{{if ne .Field "token"}} hidden{{end}}>{{if eq .Field "token"}}{{.Message}}{{end}}</p>
+        <p class="hint">Keep it secret. Anyone who has it can write as your bot.</p>
+      </div>
+      <div class="find" id="find" role="status" hidden><i></i><span></span></div>
+      <div class="field{{if eq .Field "chat"}} bad{{end}}">
+        <label for="chat">Chat id</label>
+        <input id="chat" name="chat" value="{{.Chat}}" placeholder="987654321" spellcheck="false" autocomplete="off" aria-describedby="chat-err">
+        <p class="err" id="chat-err" role="alert"{{if ne .Field "chat"}} hidden{{end}}>{{if eq .Field "chat"}}{{.Message}}{{end}}</p>
+        <p class="hint"><span class="js-only">Filled in on its own once you press Start in your bot.</span><noscript>Your bot's chat with you. The usage guide says how to find it.</noscript></p>
+      </div>
+    </div>
+
+    <div class="panel p-off"><p class="sub">Nobody gets a message. The details you saved are kept for when you switch back.</p></div>
+    {{end}}
+
+    <p class="result{{if .OK}} ok{{end}}" id="result" role="status"{{if or .Field (not .Message)}} hidden{{end}}>{{if not .Field}}{{.Message}}{{end}}</p>
+    <div class="actions">
+      <button type="submit" class="btn btn-ghost test" formaction="/admin/alerts/test">Send test message</button>
+      {{if not .FromEnv}}<button type="submit" class="btn btn-primary">Save</button>{{end}}
+    </div>
+  </form>
+  <p class="foot">Alerts go out after two failed checks in a row, so a short hiccup stays quiet.</p>
+</main>
+{{template "enter-script"}}
+{{template "theme-script"}}
+<script>
+(function(){
+  var form=document.querySelector(".alerts"),result=document.getElementById("result"),
+    reduce=matchMedia("(prefers-reduced-motion: reduce)"),height=form.offsetHeight,sizing;
+  function el(id){return document.getElementById(id);}
+  function picked(){var r=form.querySelector("[name=channel]:checked");return r?r.value:"";}
+
+  // The card glides to its new height whenever something in it shows or
+  // hides. Call it after the change.
+  function glide(){
+    var from=sizing?form.offsetHeight:height;
+    if(sizing)sizing.cancel();
+    sizing=null;height=form.offsetHeight;
+    if(reduce.matches||from===height)return;
+    form.classList.add("moving");
+    var mine=sizing=form.animate({height:[from+"px",height+"px"]},{duration:400,easing:"cubic-bezier(.2,.8,.2,1)"});
+    mine.onfinish=function(){sizing=null;form.classList.remove("moving");};
+  }
+  // The window got narrower, or the font came in.
+  new ResizeObserver(function(){if(!sizing)height=form.offsetHeight;}).observe(form);
+  function say(ans){
+    ["webhook","token","chat"].forEach(function(f){
+      var err=el(f+"-err");if(!err)return;
+      var here=!!ans&&ans.field===f;
+      err.hidden=!here;err.textContent=here?ans.message:"";
+      err.parentNode.classList.toggle("bad",here);
+      if(here)el(f).focus();
+    });
+    var show=!!ans&&!ans.field;
+    result.hidden=!show;
+    result.className="result"+(show&&ans.ok?" ok":"");
+    result.textContent=show?ans.message:"";
+  }
+
+  form.addEventListener("change",function(e){
+    if(e.target.name!=="channel")return;
+    say(null);
+    glide();
+    look();
+  });
+
+  form.addEventListener("submit",function(e){
+    e.preventDefault();
+    var button=e.submitter||form.querySelector(".btn-primary"),test=button.classList.contains("test"),word=button.textContent,
+      channel=picked(),name={discord:"Discord",telegram:"Telegram"}[channel],body=new URLSearchParams(new FormData(form));
+    button.disabled=true;button.textContent=test?"Sending…":"Saving…";
+    fetch(test?button.formAction:form.action,{method:"POST",headers:{Accept:"application/json"},body:body}).then(function(res){return res.json();}).catch(function(){
+      return {message:"CrayonKat didn't answer. Is it still running?"};
+    }).then(function(ans){
+      button.disabled=false;button.textContent=word;
+      say(ans);
+      glide();
+      if(test||!ans.ok)return;
+      var state=el("state");
+      state.className="st "+(name?"st-up":"st-waiting");
+      state.lastChild.data=name?"On, "+name:"Off";
+      // Saved secrets aren't shown again.
+      var secret={discord:"webhook",telegram:"token"}[channel];
+      if(secret&&el(secret).value){el(secret).value="";el(secret).placeholder="Saved. Paste a new one to change it.";}
+    });
+  });
+
+  // Telegram: once there's a token, wait for someone to press Start in the bot.
+  var find=el("find"),token=el("token"),chat=el("chat"),round=0,filled="";
+  function note(kind,parts){
+    find.hidden=false;find.className="find "+kind;
+    find.lastChild.replaceChildren.apply(find.lastChild,parts);
+    glide();
+  }
+  function look(){
+    if(!token)return;
+    var mine=++round,until=Date.now()+10*60*1000,typed=token.value.trim();
+    function byHand(){return chat.value&&chat.value!==filled;}
+    if(picked()!=="telegram"||!/^\d+:[\w-]{20,}$/.test(typed)||byHand()){
+      find.hidden=true;glide();
+      return;
+    }
+    (function ask(){
+      if(mine!==round||byHand())return;
+      if(document.hidden){setTimeout(ask,1000);return;}
+      fetch("/admin/alerts/chat",{method:"POST",body:new URLSearchParams({token:typed})}).then(function(r){return r.json();}).then(function(got){
+        if(mine!==round||byHand())return;
+        if(got.error){note("failed",[got.error]);return;}
+        if(got.id){
+          chat.value=filled=got.id;
+          note("found",["Found your chat"+(got.name?": "+got.name:"")+". Send a test message to try it."]);
+          return;
+        }
+        if(find.hidden||!find.classList.contains("waiting")){
+          var link=document.createElement("a");
+          link.href="https://t.me/"+got.bot;link.target="_blank";link.rel="noopener noreferrer";link.textContent="@"+got.bot;
+          note("waiting",["Open ",link," and press Start. Waiting for it…"]);
+        }
+        if(Date.now()<until)setTimeout(ask,2500);
+      }).catch(function(){if(mine===round)setTimeout(ask,5000);});
+    })();
+  }
+  if(token){
+    var typing;
+    token.addEventListener("input",function(){clearTimeout(typing);typing=setTimeout(look,300);});
+    look();
+  }
+})();
+</script>
+</body>
+</html>{{end}}

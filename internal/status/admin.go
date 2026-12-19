@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aL3xyy/crayonkat/internal/alert"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
 )
 
@@ -23,10 +24,11 @@ type admin struct {
 	store    *Store
 	monitors *Monitors
 	pictures Pictures
+	alerts   *alert.Control
 }
 
-func adminHandler(store *Store, monitors *Monitors, pictures Pictures) http.Handler {
-	a := &admin{store: store, monitors: monitors, pictures: pictures}
+func adminHandler(store *Store, opts Options) http.Handler {
+	a := &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /admin", a.list)
 	mux.HandleFunc("GET /admin/new", a.newForm)
@@ -35,6 +37,10 @@ func adminHandler(store *Store, monitors *Monitors, pictures Pictures) http.Hand
 	mux.HandleFunc("POST /admin/monitors/{name}", a.update)
 	mux.HandleFunc("POST /admin/monitors/{name}/move", a.move)
 	mux.HandleFunc("POST /admin/monitors/{name}/delete", a.remove)
+	mux.HandleFunc("GET /admin/alerts", a.alertsPage)
+	mux.HandleFunc("POST /admin/alerts", a.saveAlerts)
+	mux.HandleFunc("POST /admin/alerts/test", a.testAlerts)
+	mux.HandleFunc("POST /admin/alerts/chat", a.findChat)
 	// Even on localhost, any website open in the browser could post a form
 	// to 127.0.0.1 (cross-site request forgery). CrossOriginProtection
 	// refuses POSTs that come from another site.

@@ -107,7 +107,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	alerts, err := startAlerts(ctx, writer)
+	alerts, control, err := startAlerts(ctx, writer, filepath.Join(filepath.Dir(file), "crayonkat-alerts.json"))
 	if err != nil {
 		return err
 	}
@@ -136,6 +136,7 @@ func run() error {
 	}
 	local := ln.Addr().(*net.TCPAddr).IP.IsLoopback()
 	if local {
+		opts.Alerts = control
 		opts.Monitors = status.NewMonitors(file, monitors, func(list []scheduler.Monitor, renamed scheduler.Rename) error {
 			// The history first, so it knows a new monitor before its first
 			// result. It takes a rename even while stopping, because the
@@ -188,11 +189,9 @@ func run() error {
 	// Run handed over its last result, so nothing calls Record anymore. The
 	// alerts go first, so the history can note which ones went out. With the
 	// scheduler's 5s before this, the whole stop stays under Docker's 10s.
-	if alerts != nil {
-		alertCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-		defer cancel()
-		alerts.Stop(alertCtx)
-	}
+	alertCtx, cancelAlerts := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancelAlerts()
+	alerts.Stop(alertCtx)
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	if err := writer.Stop(saveCtx); err != nil {
@@ -202,37 +201,36 @@ func run() error {
 	return nil
 }
 
-// startAlerts turns on Telegram alerts if they're set up, and returns nil if
-// they aren't. The settings are environment variables, because a flag would
-// show the token to everyone who can list the running programs.
-func startAlerts(ctx context.Context, writer *history.Writer) (*alert.Alerter, error) {
-	token, chat := os.Getenv("CRAYONKAT_TELEGRAM_TOKEN"), os.Getenv("CRAYONKAT_TELEGRAM_CHAT_ID")
-	if token == "" && chat == "" {
-		slog.Info("alerts off: set CRAYONKAT_TELEGRAM_TOKEN and CRAYONKAT_TELEGRAM_CHAT_ID to get them on Telegram")
-		return nil, nil
-	}
-	telegram, err := alert.NewTelegram(token, chat)
+// startAlerts starts the alerts with the settings from the environment or the
+// dashboard. They can be off, and turned on later in the dashboard.
+func startAlerts(ctx context.Context, writer *history.Writer, path string) (*alert.Alerter, *alert.Control, error) {
+	alerts := alert.Start(ctx, writer.AlertSent)
+	control, err := alert.NewControl(alerts, path)
 	if err != nil {
-		return nil, fmt.Errorf("set up alerts: %w", err)
+		return nil, nil, fmt.Errorf("set up alerts: %w", err)
+	}
+	if err := writer.OnOutage(ctx, alerts.Notify); err != nil {
+		return nil, nil, err
+	}
+	channel := control.Settings().Channel
+	if channel == "" {
+		slog.Info("alerts off")
+		return alerts, control, nil
 	}
 	// A typo should show up now, not during the first outage. In the
 	// background, and only logged: without internet at the start, the checks
 	// still have to run.
 	go func() {
-		err := telegram.Check(ctx)
+		err := control.Check(ctx)
 		switch {
 		case ctx.Err() != nil: // Stopped before the answer came.
 		case err != nil:
-			slog.Error("telegram alerts may not work", "err", err)
+			slog.Error("alerts may not work", "channel", channel, "err", err)
 		default:
-			slog.Info("telegram alerts on")
+			slog.Info("alerts on", "channel", channel)
 		}
 	}()
-	alerts := alert.Start(ctx, telegram.Send, writer.AlertSent)
-	if err := writer.OnOutage(ctx, alerts.Notify); err != nil {
-		return nil, err
-	}
-	return alerts, nil
+	return alerts, control, nil
 }
 
 // logStart says where to open the pages. On a wildcard address like :8080 it

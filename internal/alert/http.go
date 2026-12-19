@@ -1,0 +1,71 @@
+package alert
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+var client = &http.Client{
+	Timeout: 10 * time.Second,
+	// Following one could hand the address, and so the secret in it, to
+	// another server.
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
+// request sends body as JSON, or nothing when it's nil.
+func request(ctx context.Context, method, address string, body map[string]any) (*http.Response, error) {
+	var b []byte // Stays empty for a GET.
+	if body != nil {
+		var err error
+		if b, err = json.Marshal(body); err != nil {
+			return nil, err
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, method, address, bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "CrayonKat")
+	return client.Do(req)
+}
+
+// clean takes a secret out of an error. It's part of the address, and Go's
+// errors show the whole address.
+func clean(err error, secret string) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		if ue.Timeout() {
+			return errors.New("no answer in time, is the internet connection working?")
+		}
+		err = ue.Err
+	}
+	return errors.New(strings.ReplaceAll(err.Error(), secret, "<secret>"))
+}
+
+// WaitError means that the receiver wants a break before the next message.
+type WaitError struct {
+	For time.Duration
+	Err error
+}
+
+func (e *WaitError) Error() string { return e.Err.Error() }
+
+func (e *WaitError) Unwrap() error { return e.Err }
+
+// InvalidError says which setting is wrong, so the page can show it next to
+// that field. Field is "webhook", "token" or "chat".
+type InvalidError struct {
+	Field string
+	Err   error
+}
+
+func (e *InvalidError) Error() string { return e.Err.Error() }
+
+func (e *InvalidError) Unwrap() error { return e.Err }

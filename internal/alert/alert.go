@@ -27,11 +27,13 @@ const (
 // tried again until it works: when the network at home is down, every site
 // looks down and no alert gets out, and those are the ones that matter.
 type Alerter struct {
-	send func(ctx context.Context, text string) error
 	sent func(history.OutageID, history.AlertKind)
 
-	mu     sync.Mutex
-	events []history.OutageEvent // Not looked at yet.
+	mu      sync.Mutex
+	send    SendFunc              // nil while alerts are off.
+	changed bool                  // send is new.
+	events  []history.OutageEvent // Not looked at yet.
+	failing error                 // Why the last try didn't work, nil if it did.
 
 	wake   chan struct{} // Has room for one, so Notify never waits.
 	stop   chan struct{}
@@ -39,13 +41,16 @@ type Alerter struct {
 	cancel context.CancelFunc // Breaks off a message that's being sent.
 }
 
-// Start starts an Alerter. It calls sent for every alert that went out. Call
-// Stop at the end. ctx isn't used after it ends: the last alerts still have
-// to go out when the program is asked to stop.
-func Start(ctx context.Context, send func(ctx context.Context, text string) error, sent func(history.OutageID, history.AlertKind)) *Alerter {
+// SendFunc delivers one message.
+type SendFunc func(ctx context.Context, text string) error
+
+// Start starts an Alerter that's off until Use. It calls sent for every alert
+// that went out. Call Stop at the end. ctx isn't used after it ends: the last
+// alerts still have to go out when the program is asked to stop.
+func Start(ctx context.Context, sent func(history.OutageID, history.AlertKind)) *Alerter {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	a := &Alerter{
-		send: send, sent: sent,
+		sent: sent,
 		wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
 		cancel: cancel,
 	}
@@ -58,6 +63,27 @@ func (a *Alerter) Notify(ev history.OutageEvent) {
 	a.mu.Lock()
 	a.events = append(a.events, ev)
 	a.mu.Unlock()
+	a.wakeUp()
+}
+
+// Use switches to another way to send, or turns alerts off with nil. Sites
+// that are down right now and that nobody was told about are reported through
+// it, and an alert that's waiting for its next try goes out right away.
+func (a *Alerter) Use(send SendFunc) {
+	a.mu.Lock()
+	a.send, a.changed, a.failing = send, true, nil
+	a.mu.Unlock()
+	a.wakeUp()
+}
+
+// Failing returns why the last try to send an alert didn't work, or nil.
+func (a *Alerter) Failing() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.failing
+}
+
+func (a *Alerter) wakeUp() {
 	select {
 	case a.wake <- struct{}{}:
 	default: // It's already awake.
@@ -86,14 +112,21 @@ func (a *Alerter) run(ctx context.Context) {
 	for {
 		select {
 		case <-a.wake:
-			open.apply(a.take())
-			if timer == nil && len(open.due()) > 0 {
+			send, changed := a.update(open)
+			if changed {
+				timer, retry = nil, firstRetry
+			}
+			if send != nil && timer == nil && len(open.due()) > 0 {
 				timer = time.After(batchFor)
 			}
 		case <-timer:
 			timer = nil
-			open.apply(a.take())
-			wait, err := a.sendDue(ctx, open, retry)
+			send, changed := a.update(open)
+			if changed {
+				retry = firstRetry
+			}
+			wait, err := a.sendDue(ctx, send, open, retry)
+			a.setFailing(err)
 			if err != nil {
 				slog.Error("alert not sent, trying again", "in", wait.Round(time.Second), "err", err)
 				timer = time.After(wait)
@@ -102,8 +135,8 @@ func (a *Alerter) run(ctx context.Context) {
 			}
 			retry = firstRetry
 		case <-a.stop:
-			open.apply(a.take())
-			if _, err := a.sendDue(ctx, open, 0); err != nil {
+			send, _ := a.update(open)
+			if _, err := a.sendDue(ctx, send, open, 0); err != nil {
 				slog.Error("last alerts not sent, trying again after the next start", "err", err)
 			}
 			return
@@ -111,22 +144,50 @@ func (a *Alerter) run(ctx context.Context) {
 	}
 }
 
-func (a *Alerter) take() []history.OutageEvent {
+// update takes in what happened since the last time, and returns how to send
+// and if that's new. While alerts are off, an outage that's over is dropped,
+// or turning them on would report old ones.
+func (a *Alerter) update(open outages) (send SendFunc, changed bool) {
+	a.mu.Lock()
+	events := a.events
+	send, changed = a.send, a.changed
+	a.events, a.changed = nil, false
+	a.mu.Unlock() // sent locks the history, which calls Notify while locked.
+
+	open.apply(events)
+	if send != nil {
+		return send, changed
+	}
+	for id, ev := range open {
+		if ev.End.IsZero() {
+			continue
+		}
+		if ev.DownSent {
+			a.sent(id, history.RecoveredAlert)
+		}
+		delete(open, id)
+	}
+	return nil, changed
+}
+
+// setFailing notes how the last try went, unless the way to send was changed
+// meanwhile.
+func (a *Alerter) setFailing(err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	events := a.events
-	a.events = nil
-	return events
+	if !a.changed {
+		a.failing = err
+	}
 }
 
 // sendDue sends one message about everything that's due. If that fails, it
 // returns how long to wait, which is retry or whatever the receiver asked for.
-func (a *Alerter) sendDue(ctx context.Context, open outages, retry time.Duration) (wait time.Duration, err error) {
+func (a *Alerter) sendDue(ctx context.Context, send SendFunc, open outages, retry time.Duration) (wait time.Duration, err error) {
 	due := open.due()
-	if len(due) == 0 {
+	if len(due) == 0 || send == nil {
 		return 0, nil
 	}
-	if err := a.send(ctx, message(due, time.Now())); err != nil {
+	if err := send(ctx, message(due, time.Now())); err != nil {
 		var we *WaitError
 		if errors.As(err, &we) {
 			return max(retry, we.For), err

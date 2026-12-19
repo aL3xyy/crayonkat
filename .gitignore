@@ -46,3 +46,6 @@ docs/ROADMAP.md
 
 # Pictures of your own monitors
 /crayonkat-pictures/
+
+# Where alerts go, with secrets in it
+/crayonkat-alerts.json

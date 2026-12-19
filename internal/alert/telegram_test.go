@@ -21,7 +21,7 @@ func fakeTelegram(t *testing.T, code int, answer string) (path *string, body *ma
 	path, body = new(string), new(map[string]any)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		*path = r.URL.Path
-		if err := json.NewDecoder(r.Body).Decode(body); err != nil {
+		if err := json.NewDecoder(r.Body).Decode(body); err != nil && err != io.EOF {
 			t.Error(err)
 		}
 		w.Header().Set("Location", "http://"+r.Host+"/elsewhere")
@@ -79,7 +79,7 @@ func TestTelegramErrors(t *testing.T) {
 		{"too fast", 429, `{"ok":false,"description":"Too Many Requests","parameters":{"retry_after":17}}`, "Too Many", 17 * time.Second},
 		{"not telegram", 502, `<html>bad gateway`, "502", 0},
 		{"a redirect isn't followed", 302, ``, "302", 0},
-		{"repeats the token", 400, `{"ok":false,"description":"no bot ` + token + `"}`, "no bot <token>", 0},
+		{"repeats the token", 400, `{"ok":false,"description":"no bot ` + token + `"}`, "no bot <secret>", 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -100,7 +100,7 @@ func TestTelegramErrors(t *testing.T) {
 		useAPI(t, srv.URL)
 		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 		defer cancel()
-		check(t, bot(t).Send(ctx, "hi"), "deadline", 0)
+		check(t, bot(t).Send(ctx, "hi"), "no answer in time", 0)
 	})
 }
 
@@ -135,5 +135,35 @@ func TestNewTelegramRefuses(t *testing.T) {
 		} else if tt.token != "" && strings.Contains(err.Error(), tt.token) {
 			t.Errorf("error shows the token: %v", err)
 		}
+	}
+}
+
+func TestFindChat(t *testing.T) {
+	tests := []struct {
+		name, updates string
+		want          Chat
+	}{
+		{"nobody wrote yet", `[]`, Chat{}},
+		{"the last one counts", `[{"message":{"chat":{"id":1,"first_name":"Old"}}},{"message":{"chat":{"id":42,"first_name":"Sam"}}}]`, Chat{"42", "Sam"}},
+		{"a group", `[{"message":{"chat":{"id":-1001234567890,"title":"Ops"}}}]`, Chat{"-1001234567890", "Ops"}},
+		{"a channel", `[{"channel_post":{"chat":{"id":-5,"title":"News"}}}]`, Chat{"-5", "News"}},
+		{"something else came after it", `[{"message":{"chat":{"id":42,"first_name":"Sam"}}},{"poll":{}}]`, Chat{"42", "Sam"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, "/getMe") {
+					_, _ = io.WriteString(w, `{"ok":true,"result":{"username":"kat_bot"}}`)
+					return
+				}
+				_, _ = io.WriteString(w, `{"ok":true,"result":`+tt.updates+`}`)
+			}))
+			defer srv.Close()
+			useAPI(t, srv.URL)
+			bot, chat, err := FindChat(t.Context(), token)
+			if err != nil || bot != "kat_bot" || chat != tt.want {
+				t.Errorf("FindChat = %q, %v, %v; want kat_bot and %v", bot, chat, err, tt.want)
+			}
+		})
 	}
 }

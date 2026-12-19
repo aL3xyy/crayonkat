@@ -92,7 +92,8 @@ func try(t *testing.T, p *phone, do func(s *sites, a *Alerter)) {
 			t.Fatal(err)
 		}
 		p.start = time.Now()
-		a := Start(t.Context(), p.send, p.noteSent)
+		a := Start(t.Context(), p.noteSent)
+		a.Use(p.send)
 		if err := s.w.OnOutage(t.Context(), a.Notify); err != nil {
 			t.Fatal(err)
 		}
@@ -268,7 +269,8 @@ func TestStopDoesntHang(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(new(bytes.Buffer), nil)))
 	synctest.Test(t, func(t *testing.T) {
 		stuck := func(ctx context.Context, _ string) error { <-ctx.Done(); return ctx.Err() }
-		a := Start(t.Context(), stuck, func(history.OutageID, history.AlertKind) { t.Error("noted as sent") })
+		a := Start(t.Context(), func(history.OutageID, history.AlertKind) { t.Error("noted as sent") })
+		a.Use(stuck)
 		a.Notify(history.OutageEvent{Name: "shop", Start: time.Now()})
 		time.Sleep(batchFor + time.Second) // It's in the middle of sending.
 		start := time.Now()
@@ -276,5 +278,69 @@ func TestStopDoesntHang(t *testing.T) {
 		if took := time.Since(start); took != 2*time.Second {
 			t.Errorf("Stop took %s, want 2s", took)
 		}
+	})
+}
+
+// Turned on in the dashboard while shop is already down.
+func TestTurnedOnLater(t *testing.T) {
+	p := &phone{}
+	try(t, p, func(s *sites, a *Alerter) {
+		a.Use(nil)
+		s.record("shop", dn, dn)
+		s.record("blog", dn, dn, up) // Over before anyone wanted to know.
+		time.Sleep(time.Minute)
+		p.mu.Lock()
+		if len(p.tries) != 0 {
+			t.Errorf("sent %q while alerts were off", p.got)
+		}
+		p.mu.Unlock()
+		a.Use(p.send)
+		time.Sleep(time.Minute)
+		stop(t, a)
+	})
+	if len(p.got) != 1 || !strings.Contains(p.got[0], "🔴 shop is down") {
+		t.Errorf("got %q, want only that shop is down", p.got)
+	}
+}
+
+// Down was sent, then alerts were off while it came back. That's noted as
+// done, or a restart would report it days later.
+func TestTurnedOffBeforeTheEnd(t *testing.T) {
+	p := &phone{}
+	try(t, p, func(s *sites, a *Alerter) {
+		s.record("shop", dn, dn)
+		time.Sleep(time.Minute)
+		a.Use(nil)
+		s.record("shop", up)
+		time.Sleep(time.Minute)
+		a.Use(p.send)
+		time.Sleep(time.Minute)
+		stop(t, a)
+	})
+	if len(p.got) != 1 {
+		t.Errorf("got %q, want only the first alert", p.got)
+	}
+	want(t, "noted as sent", p.sent, "down", "back")
+}
+
+// The webhook was deleted. New settings are tried right away, not after the
+// five minutes the old ones had to wait.
+func TestNewSettingsGoFirst(t *testing.T) {
+	p, broken := &phone{}, errors.New("deleted")
+	try(t, p, func(s *sites, a *Alerter) {
+		a.Use(func(context.Context, string) error { return broken })
+		s.record("shop", dn, dn)
+		time.Sleep(time.Hour)
+		if !errors.Is(a.Failing(), broken) {
+			t.Errorf("Failing = %v, want %v", a.Failing(), broken)
+		}
+		a.Use(p.send)
+		time.Sleep(10 * time.Second)
+		p.mu.Lock()
+		if len(p.got) != 1 || a.Failing() != nil {
+			t.Errorf("after 10s: got %q, Failing = %v", p.got, a.Failing())
+		}
+		p.mu.Unlock()
+		stop(t, a)
 	})
 }
