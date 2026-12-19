@@ -1,6 +1,6 @@
 # 006 — History that survives a restart
 
-Status: In progress · tasks 1–4 done · written before the code
+Status: In progress · tasks 1–5 done · written before the code
 
 ## Problem
 
@@ -140,10 +140,11 @@ dashboard → list changes ↗
 
 - **The writer owns all writes.** It collects results and saves them every 5 seconds in one transaction, checks and hourly totals together, so the two can't disagree. One transaction per check would mean far more disk work, and SD cards wear out from writes.
 - **Only list changes create rows in `monitors`.** The writer keeps the current sites in memory, and a result for any other name is dropped. So a late result can't bring back a site that was just renamed or removed.
+- **A waiting check points to its site's row, not to a name.** So it doesn't matter whether a rename is saved before or after it, and list changes don't have to go through the queue.
 - **A full queue drops the result** for history and counts it in the log. The status page still shows it, because that comes from memory.
 - **A failed save is logged and its checks are dropped.** List changes, renames and outage changes aren't: they stay in memory and are tried again with the next save, because losing one would leave the history wrong for good. With a full disk, checks, the page and alerts keep working. The log repeats at most once a minute, so a full disk isn't made worse by its own log.
 
-**What a crash loses:** up to 5 seconds of checks. On a power cut, SQLite's WAL mode with `synchronous=NORMAL` may also lose the last few saves, but doesn't corrupt the file. Losing a few seconds of history is fine. Syncing the disk on every save to avoid it isn't worth it.
+**What a crash loses:** up to 5 seconds of checks. A rename in those seconds is lost too, and the site starts over. On a power cut, SQLite's WAL mode with `synchronous=NORMAL` may also lose the last few saves, but doesn't corrupt the file. Losing a few seconds of history is fine. Syncing the disk on every save to avoid it isn't worth it.
 
 **Stopping:** `Run` returns once every last result went through `onResult`. Then the writer saves what's left while the alert sender (003) sends its last messages. Both run at the same time under one 3 second limit, and the writer closes last so it can note what was sent. With the scheduler's 5 second grace period, that's 8 seconds, under Docker's 10.
 
@@ -174,10 +175,10 @@ That code is a pure function over the results, kept apart from the database. It 
 
 ## Renaming and removing
 
-- **Renaming a site in the dashboard keeps its history.** Today it starts over, which is fine for an hour of checks but not for a month. The dashboard passes on the old and the new name, and the rename goes into the writer's queue before the scheduler gets the new list, so the first check under the new name always finds the right history. If a removed site still has history under the new name and the same target, the renamed site's history replaces it.
+- **Renaming a site in the dashboard keeps its history.** Today it starts over, which is fine for an hour of checks but not for a month. The dashboard passes on the old and the new name, and the writer gets the rename before the scheduler gets the new list, so the first check under the new name always finds the right history. If a removed site still has history under the new name and the same target, the renamed site's history replaces it.
 - **A new target starts over,** because it's a different site. That includes changing the name and the target in one save.
 - **Renaming by editing the file starts over too.** There's no way to tell a rename from a removal plus a new site.
-- **Removing a site doesn't delete its history right away.** It stops showing, and the cleanup removes it as it gets old. Once its checks and hourly totals are gone, after 90 days, its outages and then its `monitors` row go too. Adding the same name and target back brings it back. It's also a safety net: starting once with the wrong `-monitors` path must not wipe a month of data.
+- **Removing a site doesn't delete its history right away.** It stops showing, and the cleanup removes it as it gets old. Once its checks and hourly totals are gone, after 90 days, its outages and then its `monitors` row go too. Adding the same name and target back brings it back, on the status page after the next restart. It's also a safety net: starting once with the wrong `-monitors` path must not wipe a month of data.
 
 ## When the database won't open
 
@@ -216,7 +217,7 @@ The small differences in lateness are noise between runs, not a speedup. On stop
 2. ✅ The writer: queue, batches, hourly totals.
 3. ✅ Wire it in and save on stop. Run the load test now, so a problem with the driver shows up before more is built on it.
 4. ✅ Fill the status page at startup.
-5. List changes: renames that keep history, removed sites.
+5. ✅ List changes: renames that keep history, removed sites.
 6. Cleanup.
 7. Outage rules as a pure function.
 8. Store outages and pick them up after a restart.
