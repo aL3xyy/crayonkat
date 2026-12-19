@@ -22,7 +22,7 @@ func newTestMonitors(t *testing.T, start ...scheduler.Monitor) (*Monitors, strin
 	}
 	var mu sync.Mutex
 	var applied [][]scheduler.Monitor
-	apply := func(list []scheduler.Monitor) error {
+	apply := func(list []scheduler.Monitor, _ scheduler.Rename) error {
 		mu.Lock()
 		defer mu.Unlock()
 		applied = append(applied, list)
@@ -80,6 +80,38 @@ func TestMonitorsChanges(t *testing.T) {
 	}
 }
 
+// Only the same site under a new name is a rename.
+func TestMonitorsRename(t *testing.T) {
+	renamed, slower, moved, both := mon("blog"), mon("blog"), mon("blog"), mon("blog")
+	renamed.Name = "news"
+	slower.Interval = time.Hour
+	moved.Target = "https://new.example"
+	both.Name, both.Target = "news", "https://new.example"
+	tests := []struct {
+		name string
+		mon  scheduler.Monitor
+		want scheduler.Rename
+	}{
+		{"new name", renamed, scheduler.Rename{From: "blog", To: "news"}},
+		{"new interval", slower, scheduler.Rename{}},
+		{"new target", moved, scheduler.Rename{}},
+		{"new name and target", both, scheduler.Rename{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, _, _ := newTestMonitors(t, mon("shop"), mon("blog"))
+			var got scheduler.Rename
+			m.apply = func(_ []scheduler.Monitor, r scheduler.Rename) error { got = r; return nil }
+			if err := m.Edit("blog", tt.mon); err != nil {
+				t.Fatal(err)
+			}
+			if got != tt.want {
+				t.Errorf("rename = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestMonitorsRefused(t *testing.T) {
 	bad := mon("bad")
 	bad.Target = "example.com"
@@ -125,7 +157,7 @@ func TestMonitorsSaveFails(t *testing.T) {
 	// A folder that doesn't exist: the save fails, so the running monitors
 	// must stay as they were and still match the file.
 	var applied int
-	apply := func([]scheduler.Monitor) error { applied++; return nil }
+	apply := func([]scheduler.Monitor, scheduler.Rename) error { applied++; return nil }
 	m := NewMonitors(filepath.Join(t.TempDir(), "missing", "monitors.json"), []scheduler.Monitor{mon("blog")}, apply)
 	if err := m.Add(mon("api")); err == nil {
 		t.Fatal("Add() worked, want the save error")

@@ -166,7 +166,7 @@ func TestStoreSetMonitors(t *testing.T) {
 	moved := blog
 	moved.Target = "https://new.example"
 	added := scheduler.Monitor{Name: "api", Target: "dns://api.example", Interval: time.Minute}
-	s.SetMonitors([]scheduler.Monitor{added, slower, moved})
+	s.SetMonitors([]scheduler.Monitor{added, slower, moved}, scheduler.Rename{})
 
 	snap := s.Snapshot()
 	var got []string
@@ -183,9 +183,24 @@ func TestStoreSetMonitors(t *testing.T) {
 	}
 
 	// Removed monitors are gone, and recording for them is ignored.
-	s.SetMonitors([]scheduler.Monitor{slower})
+	s.SetMonitors([]scheduler.Monitor{slower}, scheduler.Rename{})
 	record(s, "blog", 1)
 	if snap := s.Snapshot(); len(snap) != 1 || snap[0].Name != "shop" {
 		t.Errorf("after removing = %+v, want only shop", snap)
+	}
+}
+
+func TestStoreRename(t *testing.T) {
+	s := NewStore(monitors("blog", "shop"))
+	record(s, "blog", 3)
+	record(s, "shop", 5)
+	list := monitors("news", "shop", "blog")
+	list[0].Target = "https://blog.example"
+	list[2].Target = "https://other.example" // The old name, used for a new site.
+	s.SetMonitors(list, scheduler.Rename{From: "blog", To: "news"})
+	for i, want := range []int{3, 5, 0} {
+		if m := s.Snapshot()[i]; len(m.Checks) != want {
+			t.Errorf("%s has %d checks, want %d", m.Name, len(m.Checks), want)
+		}
 	}
 }

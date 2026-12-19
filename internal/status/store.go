@@ -78,10 +78,10 @@ func NewStore(monitors []scheduler.Monitor) *Store {
 }
 
 // SetMonitors replaces the monitors, in the new order. A monitor that keeps
-// its name and target keeps its history: a new interval doesn't change the
-// site. A new target starts over, or the old site's results would show under
-// it. Removed monitors are dropped.
-func (s *Store) SetMonitors(monitors []scheduler.Monitor) {
+// its target keeps its history, also under a new name: a new interval or name
+// doesn't change the site. A new target starts over, or the old site's results
+// would show under it. Removed monitors are dropped.
+func (s *Store) SetMonitors(monitors []scheduler.Monitor, renamed scheduler.Rename) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	old := make(map[string]string, len(s.config))
@@ -90,8 +90,12 @@ func (s *Store) SetMonitors(monitors []scheduler.Monitor) {
 	}
 	histories := make(map[string]*history, len(monitors))
 	for _, m := range monitors {
-		h, ok := s.monitors[m.Name]
-		if !ok || old[m.Name] != m.Target {
+		name := m.Name
+		if name == renamed.To {
+			name = renamed.From
+		}
+		h, ok := s.monitors[name]
+		if !ok || old[name] != m.Target {
 			h = &history{}
 		}
 		histories[m.Name] = h

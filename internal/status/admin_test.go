@@ -100,7 +100,7 @@ func adminServer(t *testing.T, start ...scheduler.Monitor) (http.Handler, *Monit
 	t.Helper()
 	m, _, _ := newTestMonitors(t, start...)
 	store := NewStore(start)
-	m.apply = func(list []scheduler.Monitor) error { store.SetMonitors(list); return nil }
+	m.apply = func(list []scheduler.Monitor, r scheduler.Rename) error { store.SetMonitors(list, r); return nil }
 	return Handler(store, Options{Monitors: m}), m
 }
 

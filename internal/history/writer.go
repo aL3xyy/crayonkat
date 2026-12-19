@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -27,9 +28,11 @@ const (
 // a different site, even under the same name.
 type site struct{ name, target string }
 
+func siteOf(m scheduler.Monitor) site { return site{m.Name, m.Target} }
+
 // check is one finished check on its way to the file.
 type check struct {
-	site       site
+	row        *row
 	status     probe.Status
 	reason     probe.Reason
 	statusCode int
@@ -39,9 +42,9 @@ type check struct {
 }
 
 // newCheck keeps the parts of a result that go into the file.
-func newCheck(m scheduler.Monitor, res probe.Result, at time.Time) check {
+func newCheck(r *row, res probe.Result, at time.Time) check {
 	return check{
-		site:       site{m.Name, m.Target},
+		row:        r,
 		status:     res.Status,
 		reason:     res.Reason,
 		statusCode: res.StatusCode,
@@ -54,39 +57,88 @@ func newCheck(m scheduler.Monitor, res probe.Result, at time.Time) check {
 // Writer saves checks in the background, so the scheduler never waits for
 // the disk.
 type Writer struct {
+	mu      sync.Mutex
+	rows    map[site]*row // The monitors in the list.
+	changes []rowChange   // List changes that aren't in the file yet.
+
 	queue  chan check
 	full   atomic.Int64 // Checks dropped because the queue was full.
-	save   func(context.Context, []check) error
+	disk   disk
 	cancel context.CancelFunc // Breaks off a save that's still running.
 	done   chan struct{}      // Closed once everything is saved.
+}
+
+// disk is where a Writer saves to. Tests swap it for a slow or broken one.
+type disk interface {
+	saveChanges(context.Context, []rowChange) error
+	saveChecks(context.Context, []check) error
 }
 
 // StartWriter starts saving checks of the given monitors. Call Stop to save
 // the last ones. ctx only covers the start: it usually ends when the program
 // is asked to stop, and the checks that finish after that count too.
 func (d *DB) StartWriter(ctx context.Context, monitors []scheduler.Monitor) (*Writer, error) {
-	ids, err := d.addMonitors(ctx, monitors)
-	if err != nil {
-		return nil, fmt.Errorf("start history: %w", err)
-	}
-	return startWriter(ctx, func(ctx context.Context, checks []check) error {
-		return d.saveChecks(ctx, ids, checks)
-	}), nil
+	return startWriter(ctx, d, monitors)
 }
 
-func startWriter(ctx context.Context, save func(context.Context, []check) error) *Writer {
-	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	w := &Writer{queue: make(chan check, queueSize), save: save, cancel: cancel, done: make(chan struct{})}
+func startWriter(ctx context.Context, d disk, monitors []scheduler.Monitor) (*Writer, error) {
+	w := &Writer{queue: make(chan check, queueSize), disk: d, done: make(chan struct{})}
+	w.SetMonitors(monitors, scheduler.Rename{})
+	// Saved right here, so a file that can't be written is a startup error.
+	if err := w.flushChanges(ctx); err != nil {
+		return nil, fmt.Errorf("start history: %w", err)
+	}
+	ctx, w.cancel = context.WithCancel(context.WithoutCancel(ctx))
 	go w.run(ctx)
-	return w
+	return w, nil
+}
+
+// SetMonitors switches to a new list. renamed says which monitor, if any, is
+// an old one under a new name; it keeps its history. A removed monitor's
+// history stays in the file. Call it before the scheduler gets the list, or
+// the first results of a new monitor are left out.
+//
+// It only notes the change and never waits for the disk. The change is saved
+// with the next checks, and tried again until that works.
+func (w *Writer) SetMonitors(monitors []scheduler.Monitor, renamed scheduler.Rename) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	rows := make(map[site]*row, len(monitors))
+	for _, m := range monitors {
+		s := siteOf(m)
+		old := s
+		if m.Name == renamed.To {
+			old.name = renamed.From
+		}
+		r, ok := w.rows[old]
+		if !ok {
+			r = &row{}
+		}
+		if !ok || old != s {
+			w.changes = append(w.changes, rowChange{r, s})
+		}
+		rows[s] = r
+		delete(w.rows, old)
+	}
+	for _, r := range w.rows {
+		r.removed.Store(true)
+	}
+	w.rows = rows
 }
 
 // Record hands over one finished check. It never waits: if the disk is so
-// slow that the queue is full, the check is left out of the history. It must
-// not be called after Stop.
+// slow that the queue is full, the check is left out of the history. So is a
+// check of a monitor that isn't in the list: it was removed or renamed while
+// the check ran. It must not be called after Stop.
 func (w *Writer) Record(m scheduler.Monitor, res probe.Result, at time.Time) {
+	w.mu.Lock()
+	r, ok := w.rows[siteOf(m)]
+	w.mu.Unlock()
+	if !ok {
+		return
+	}
 	select {
-	case w.queue <- newCheck(m, res, at):
+	case w.queue <- newCheck(r, res, at):
 	default:
 		w.full.Add(1)
 	}
@@ -116,13 +168,11 @@ func (w *Writer) run(ctx context.Context) {
 	var batch []check
 	var lost losses
 	flush := func() {
-		if len(batch) > 0 {
-			if err := w.save(ctx, batch); err != nil {
-				lost.failed += int64(len(batch))
-				lost.err = err
-			}
-			batch = batch[:0]
+		if err := w.flush(ctx, batch); err != nil {
+			lost.failed += int64(len(batch))
+			lost.err = err
 		}
+		batch = batch[:0]
 		lost.full += w.full.Swap(0)
 	}
 	for {
@@ -143,6 +193,37 @@ func (w *Writer) run(ctx context.Context) {
 	}
 }
 
+// flush saves the list changes and then the checks, which need the rows those
+// changes make.
+func (w *Writer) flush(ctx context.Context, checks []check) error {
+	if err := w.flushChanges(ctx); err != nil {
+		return err
+	}
+	if len(checks) == 0 {
+		return nil
+	}
+	return w.disk.saveChecks(ctx, checks)
+}
+
+// flushChanges saves the list changes. Unlike checks, they're kept when that
+// fails: without a rename, the site's whole history would be lost.
+func (w *Writer) flushChanges(ctx context.Context) error {
+	w.mu.Lock()
+	changes := w.changes
+	w.mu.Unlock()
+	if len(changes) == 0 {
+		return nil
+	}
+	if err := w.disk.saveChanges(ctx, changes); err != nil {
+		return fmt.Errorf("save list changes: %w", err)
+	}
+	// More can have come in during the save.
+	w.mu.Lock()
+	w.changes = w.changes[len(changes):]
+	w.mu.Unlock()
+	return nil
+}
+
 // losses counts the checks that didn't make it into the file since the last
 // log line.
 type losses struct {
@@ -153,43 +234,17 @@ type losses struct {
 }
 
 func (l *losses) log() {
-	if l.failed+l.full == 0 {
+	if l.failed+l.full == 0 && l.err == nil {
 		return
 	}
 	slog.Error("history not saved", "save_failed", l.failed, "queue_full", l.full, "err", l.err)
 	*l = losses{logged: time.Now()}
 }
 
-// addMonitors makes sure every monitor has a row, and returns the row ids.
-func (d *DB) addMonitors(ctx context.Context, monitors []scheduler.Monitor) (map[site]int64, error) {
-	tx, err := d.sql.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback() // Does nothing after Commit.
-	// The update changes nothing, but without one SQLite returns no id for a
-	// row that's already there.
-	add, err := tx.PrepareContext(ctx, `INSERT INTO monitors (name, target) VALUES (?, ?)
-		ON CONFLICT DO UPDATE SET name = name RETURNING id`)
-	if err != nil {
-		return nil, err
-	}
-	defer add.Close()
-	ids := make(map[site]int64, len(monitors))
-	for _, m := range monitors {
-		var id int64
-		if err := add.QueryRowContext(ctx, m.Name, m.Target).Scan(&id); err != nil {
-			return nil, err
-		}
-		ids[site{m.Name, m.Target}] = id
-	}
-	return ids, tx.Commit()
-}
-
 // saveChecks saves the checks and adds them to their hourly totals, in one
-// transaction so the two can't disagree. A check of a site that isn't in ids
-// is skipped: it was removed while its last check was running.
-func (d *DB) saveChecks(ctx context.Context, ids map[site]int64, checks []check) error {
+// transaction so the two can't disagree. Checks of a removed site are
+// skipped: a rename onto its old name may have deleted its row.
+func (d *DB) saveChecks(ctx context.Context, checks []check) error {
 	tx, err := d.sql.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -208,12 +263,11 @@ func (d *DB) saveChecks(ctx context.Context, ids map[site]int64, checks []check)
 	type total struct{ up, down int }
 	totals := make(map[hour]total)
 	for _, c := range checks {
-		id, ok := ids[c.site]
-		if !ok {
+		if c.row.removed.Load() {
 			continue
 		}
 		expiry := sql.NullInt64{Int64: c.certExpiry.Unix(), Valid: !c.certExpiry.IsZero()}
-		res, err := insert.ExecContext(ctx, id, c.at.UnixMilli(), string(c.status), string(c.reason), c.statusCode, c.latency.Microseconds(), expiry)
+		res, err := insert.ExecContext(ctx, c.row.id, c.at.UnixMilli(), string(c.status), string(c.reason), c.statusCode, c.latency.Microseconds(), expiry)
 		if err != nil {
 			return err
 		}
@@ -224,7 +278,7 @@ func (d *DB) saveChecks(ctx context.Context, ids map[site]int64, checks []check)
 		} else if n == 0 {
 			continue
 		}
-		h := hour{id, c.at.Truncate(time.Hour).Unix()}
+		h := hour{c.row.id, c.at.Truncate(time.Hour).Unix()}
 		t := totals[h]
 		switch c.status {
 		case probe.StatusUp, probe.StatusDegraded:

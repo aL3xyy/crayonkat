@@ -21,15 +21,15 @@ type Monitors struct {
 	mu    sync.Mutex
 	path  string
 	list  []scheduler.Monitor
-	apply func([]scheduler.Monitor) error
+	apply func([]scheduler.Monitor, scheduler.Rename) error
 }
 
 // NewMonitors starts with list, as loaded from path. apply hands each saved
-// list to the scheduler and the page; it should only fail when the program
-// is stopping. It gets no request context on purpose: the file is already
-// saved by then, and a browser giving up mustn't leave the running program
-// out of step with it.
-func NewMonitors(path string, list []scheduler.Monitor, apply func([]scheduler.Monitor) error) *Monitors {
+// list to the scheduler, the history and the page, and says if a monitor was
+// renamed. It should only fail when the program is stopping. It gets no
+// request context on purpose: the file is already saved by then, and a
+// browser giving up mustn't leave the running program out of step with it.
+func NewMonitors(path string, list []scheduler.Monitor, apply func([]scheduler.Monitor, scheduler.Rename) error) *Monitors {
 	return &Monitors{path: path, list: slices.Clone(list), apply: apply}
 }
 
@@ -53,42 +53,47 @@ func (m *Monitors) Get(name string) (scheduler.Monitor, bool) {
 
 // Add puts a new monitor at the end of the list.
 func (m *Monitors) Add(mon scheduler.Monitor) error {
-	return m.change(func(list []scheduler.Monitor) ([]scheduler.Monitor, error) {
-		return append(list, mon), nil
+	return m.change(func(list []scheduler.Monitor) ([]scheduler.Monitor, scheduler.Rename, error) {
+		return append(list, mon), scheduler.Rename{}, nil
 	})
 }
 
 // Edit replaces the monitor called name, keeping its place in the list. The
 // new version may have a different name.
 func (m *Monitors) Edit(name string, mon scheduler.Monitor) error {
-	return m.change(func(list []scheduler.Monitor) ([]scheduler.Monitor, error) {
+	return m.change(func(list []scheduler.Monitor) ([]scheduler.Monitor, scheduler.Rename, error) {
 		i := indexOf(list, name)
 		if i < 0 {
-			return nil, ErrNoMonitor
+			return nil, scheduler.Rename{}, ErrNoMonitor
+		}
+		// With a new target it's another site, so that's not a rename.
+		var renamed scheduler.Rename
+		if mon.Name != name && mon.Target == list[i].Target {
+			renamed = scheduler.Rename{From: name, To: mon.Name}
 		}
 		list[i] = mon
-		return list, nil
+		return list, renamed, nil
 	})
 }
 
 // Delete removes the monitor called name.
 func (m *Monitors) Delete(name string) error {
-	return m.change(func(list []scheduler.Monitor) ([]scheduler.Monitor, error) {
+	return m.change(func(list []scheduler.Monitor) ([]scheduler.Monitor, scheduler.Rename, error) {
 		i := indexOf(list, name)
 		if i < 0 {
-			return nil, ErrNoMonitor
+			return nil, scheduler.Rename{}, ErrNoMonitor
 		}
-		return slices.Delete(list, i, i+1), nil
+		return slices.Delete(list, i, i+1), scheduler.Rename{}, nil
 	})
 }
 
 // change runs edit on a copy of the list, then validates, saves and applies
 // the result, all under the lock. The list is only replaced once all three
 // worked.
-func (m *Monitors) change(edit func([]scheduler.Monitor) ([]scheduler.Monitor, error)) error {
+func (m *Monitors) change(edit func([]scheduler.Monitor) ([]scheduler.Monitor, scheduler.Rename, error)) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	next, err := edit(slices.Clone(m.list))
+	next, renamed, err := edit(slices.Clone(m.list))
 	if err != nil {
 		return err
 	}
@@ -98,7 +103,7 @@ func (m *Monitors) change(edit func([]scheduler.Monitor) ([]scheduler.Monitor, e
 	if err := scheduler.Save(m.path, next); err != nil {
 		return err
 	}
-	if err := m.apply(next); err != nil {
+	if err := m.apply(next, renamed); err != nil {
 		return err
 	}
 	m.list = next

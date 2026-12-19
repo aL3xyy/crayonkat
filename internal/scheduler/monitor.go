@@ -28,6 +28,10 @@ type Monitor struct {
 	Interval time.Duration
 }
 
+// Rename says that a monitor got a new name but still checks the same target.
+// The zero value means there was none.
+type Rename struct{ From, To string }
+
 // MaxMonitors caps how many monitors can run at once: 10,000 is the size
 // the load test covered.
 const MaxMonitors = 10_000

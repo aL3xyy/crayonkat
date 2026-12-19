@@ -127,15 +127,19 @@ func run() error {
 	opts := status.Options{ShowLinks: *showLinks}
 	local := ln.Addr().(*net.TCPAddr).IP.IsLoopback()
 	if local {
-		opts.Monitors = status.NewMonitors(file, monitors, func(list []scheduler.Monitor) error {
-			// The scheduler first: if CrayonKat is stopping, the page must
-			// not show a list the scheduler never got.
+		opts.Monitors = status.NewMonitors(file, monitors, func(list []scheduler.Monitor, renamed scheduler.Rename) error {
+			// The history first, so it knows a new monitor before its first
+			// result. It takes a rename even while stopping, because the
+			// monitors file already has the new name.
+			writer.SetMonitors(list, renamed)
+			// The scheduler before the page: if CrayonKat is stopping, the page
+			// must not show a list the scheduler never got.
 			select {
 			case changes <- list:
 			case <-ctx.Done():
 				return errors.New("CrayonKat is stopping")
 			}
-			store.SetMonitors(list)
+			store.SetMonitors(list, renamed)
 			return nil
 		})
 	}
@@ -168,6 +172,10 @@ func run() error {
 
 	logStart(ln.Addr().(*net.TCPAddr), file, dbFile, len(monitors), *workers, local)
 	scheduler.Run(ctx, monitors, *workers, check, onResult, changes)
+	// Wait for a dashboard save that's still running, so its list change is
+	// saved too. The server started stopping when the scheduler did, so this
+	// adds no time.
+	<-serverStopped
 	// Run handed over its last result, so nothing calls Record anymore. With
 	// the scheduler's 5s before this, the whole stop stays under Docker's 10s.
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
@@ -175,7 +183,6 @@ func run() error {
 	if err := writer.Stop(saveCtx); err != nil {
 		slog.Error("stop history", "err", err)
 	}
-	<-serverStopped
 	slog.Info("stopped")
 	return nil
 }

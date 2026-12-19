@@ -32,7 +32,9 @@ type fakeDisk struct {
 	save  func(ctx context.Context) error // nil means every save works
 }
 
-func (f *fakeDisk) write(ctx context.Context, checks []check) error {
+func (f *fakeDisk) saveChanges(context.Context, []rowChange) error { return nil }
+
+func (f *fakeDisk) saveChecks(ctx context.Context, checks []check) error {
 	if f.save != nil {
 		if err := f.save(ctx); err != nil {
 			return err
@@ -50,10 +52,19 @@ func (f *fakeDisk) got() []int {
 	return slices.Clone(f.saves)
 }
 
+func startFake(t *testing.T, ctx context.Context, d disk) *Writer {
+	t.Helper()
+	w, err := startWriter(ctx, d, []scheduler.Monitor{shop})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w
+}
+
 func TestWriterSavesInBatches(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		disk := &fakeDisk{}
-		w := startWriter(t.Context(), disk.write)
+		w := startFake(t, t.Context(), disk)
 		for range 3 {
 			w.Record(shop, up, time.Now())
 		}
@@ -88,7 +99,7 @@ func TestRecordNeverWaits(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		unstick := make(chan struct{})
 		disk := &fakeDisk{save: func(context.Context) error { <-unstick; return nil }}
-		w := startWriter(t.Context(), disk.write)
+		w := startFake(t, t.Context(), disk)
 		w.Record(shop, up, time.Now())
 		time.Sleep(saveEvery + time.Second) // Now the first save is stuck.
 
@@ -127,7 +138,7 @@ func TestFailedSaves(t *testing.T) {
 			}
 			return nil
 		}
-		w := startWriter(t.Context(), disk.write)
+		w := startFake(t, t.Context(), disk)
 		// Three minutes with one check per save, all failing.
 		for range int(3 * time.Minute / saveEvery) {
 			w.Record(shop, up, time.Now())
@@ -159,7 +170,7 @@ func TestStopGivesUpAtItsDeadline(t *testing.T) {
 	logs := captureLog(t)
 	synctest.Test(t, func(t *testing.T) {
 		disk := &fakeDisk{save: func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }}
-		w := startWriter(t.Context(), disk.write)
+		w := startFake(t, t.Context(), disk)
 		w.Record(shop, up, time.Now())
 
 		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
@@ -183,7 +194,7 @@ func TestWriterOutlivesItsContext(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		disk := &fakeDisk{save: func(ctx context.Context) error { return ctx.Err() }}
 		ctx, cancel := context.WithCancel(t.Context())
-		w := startWriter(ctx, disk.write)
+		w := startFake(t, ctx, disk)
 		cancel()
 		w.Record(shop, up, time.Now())
 		if err := w.Stop(t.Context()); err != nil {
@@ -247,15 +258,13 @@ func TestWriterSavesToTheFile(t *testing.T) {
 
 func TestSaveIsAllOrNothing(t *testing.T) {
 	db := openDB(t, filepath.Join(t.TempDir(), "history.db"))
-	ids, err := db.addMonitors(t.Context(), []scheduler.Monitor{shop})
-	if err != nil {
+	r := &row{}
+	if err := db.saveChanges(t.Context(), []rowChange{{r, siteOf(shop)}}); err != nil {
 		t.Fatal(err)
 	}
+	// An id that isn't in the file, so the second insert fails.
 	now := time.Now()
-	good := newCheck(shop, up, now)
-	// An id without a row, so the second insert fails.
-	ids[site{blog.Name, blog.Target}] = 999
-	if err := db.saveChecks(t.Context(), ids, []check{good, newCheck(blog, up, now)}); err == nil {
+	if err := db.saveChecks(t.Context(), []check{newCheck(r, up, now), newCheck(&row{id: 999}, up, now)}); err == nil {
 		t.Fatal("saveChecks worked, want an error")
 	}
 	wantRows(t, db, `SELECT (SELECT count(*) FROM checks), (SELECT count(*) FROM hours)`, "0 0")
