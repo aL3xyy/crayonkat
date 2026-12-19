@@ -312,3 +312,18 @@ func TestAdminListState(t *testing.T) {
 		}
 	}
 }
+
+// For bug reports and backups. The public page doesn't tell.
+func TestAdminAbout(t *testing.T) {
+	m, _, _ := newTestMonitors(t)
+	h := Handler(NewStore(nil), Options{Monitors: m, Version: "v1.2.3", Folder: "/home/me/crayonkat"})
+	body := do(h, "GET", "/admin", nil).Body.String()
+	for _, want := range []string{"v1.2.3", "/home/me/crayonkat"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the dashboard doesn't show %s", want)
+		}
+		if strings.Contains(do(h, "GET", "/", nil).Body.String(), want) {
+			t.Errorf("the status page shows %s", want)
+		}
+	}
+}

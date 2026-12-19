@@ -25,10 +25,12 @@ type admin struct {
 	monitors *Monitors
 	pictures Pictures
 	alerts   *alert.Control
+
+	version, folder string
 }
 
 func adminHandler(store *Store, opts Options) http.Handler {
-	a := &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts}
+	a := &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, version: opts.Version, folder: opts.Folder}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /admin", a.list)
 	mux.HandleFunc("GET /admin/new", a.newForm)
@@ -108,6 +110,8 @@ type adminPage struct {
 	Nav  nav
 	Rows []adminRow
 	Cat  template.HTML // shown when there are no monitors yet
+
+	Version, Folder string
 }
 
 func (a *admin) list(w http.ResponseWriter, r *http.Request) {
@@ -118,7 +122,7 @@ func (a *admin) list(w http.ResponseWriter, r *http.Request) {
 			latest[m.Name] = c
 		}
 	}
-	p := adminPage{Nav: nav{Active: "admin", Admin: true}, Cat: cats["invite"]}
+	p := adminPage{Nav: nav{Active: "admin", Admin: true}, Cat: cats["invite"], Version: a.version, Folder: a.folder}
 	for _, m := range a.monitors.List() {
 		row := adminRow{Name: m.Name, Picture: m.Picture, Kind: kindOf(m.Target), Target: m.Target, Every: every(m.Interval), State: "waiting", Word: "Waiting"}
 		if c, ok := latest[m.Name]; ok {

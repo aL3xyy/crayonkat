@@ -45,6 +45,8 @@ type Options struct {
 	// History adds long-term uptime, outages and a 24-hour chart to the
 	// details pages.
 	History *history.DB
+	// Version and Folder, where everything is saved, show up in the dashboard.
+	Version, Folder string
 }
 
 // nav is what the top bar needs: which tab is open, and whether the
@@ -91,6 +93,8 @@ func render(w http.ResponseWriter, name string, data any, code int) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	// A second CrayonKat on this machine looks for it, to tell who has the port.
+	w.Header().Set("Server", "CrayonKat")
 	w.WriteHeader(code)
 	// A failed write only means the visitor went away; nothing to do.
 	_, _ = buf.WriteTo(w)

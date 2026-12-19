@@ -27,15 +27,25 @@ import (
 )
 
 func main() {
-	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
-		os.Exit(1)
+	clicked := doubleClicked()
+	err := run(clicked)
+	if err == nil {
+		return
 	}
+	fmt.Fprintln(os.Stderr, "error:", err)
+	if clicked {
+		// The window closes with the program, and the error with it.
+		fmt.Fprintln(os.Stderr, "\nPress Enter to close this window.")
+		_, _ = fmt.Scanln()
+	}
+	os.Exit(1)
 }
 
 // run holds the real work, so every failure comes back as one error for main to print.
-func run() error {
-	path := flag.String("monitors", "monitors.json", "file with the monitors to check")
+// clicked means that it was started from the desktop, by someone who may never
+// look at a terminal.
+func run(clicked bool) error {
+	path := flag.String("monitors", "", "file with the monitors to check (default monitors.json in the current folder, or in %LocalAppData%\\CrayonKat on Windows)")
 	dbPath := flag.String("db", "", "file that keeps the history (default crayonkat.db next to the monitors file)")
 	workers := flag.Int("workers", 100, "how many checks can run at once")
 	// Localhost by default, so the page is only public when someone chooses
@@ -44,14 +54,19 @@ func run() error {
 	// Off by default for the same reason: a shared page shouldn't leak
 	// addresses unless the owner says so.
 	showLinks := flag.Bool("show-links", false, "link http(s) monitors to their site on the status page")
+	showVersion := flag.Bool("version", false, "print the version and stop")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println("CrayonKat", version())
+		return nil
+	}
 	if *workers < 1 {
 		return errors.New("-workers must be at least 1")
 	}
 
 	// The full path goes in the log, so a typo in -monitors is easy to spot
 	// when the dashboard saves somewhere unexpected.
-	file, err := filepath.Abs(*path)
+	file, err := monitorsFile(*path, appFolder)
 	if err != nil {
 		return err
 	}
@@ -76,6 +91,25 @@ func run() error {
 	// cancels ctx, which stops the scheduler and the status page.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// The port comes before the history file. Only one program can have it, so
+	// a second CrayonKat stops here and never touches the file of the first. A
+	// taken port is also a plain startup error this way, instead of a monitor
+	// that runs without its page. This only covers startup: if serving fails
+	// later (rare, Go retries temporary errors), it's logged and the checks
+	// keep running.
+	ln, err := net.Listen("tcp", *addr)
+	if err != nil {
+		url := alreadyRunning(ctx, *addr)
+		if url == "" {
+			return fmt.Errorf("serve status page: %w", err)
+		}
+		if clicked {
+			return openBrowser(url)
+		}
+		return fmt.Errorf("CrayonKat is already running at %s", url)
+	}
+	defer ln.Close() // For the errors below, the server closes it too.
 
 	// One client shared by every HTTP check. Keep-alive is off so each check
 	// does DNS, TCP and TLS from scratch like a real visitor, instead of reusing
@@ -119,19 +153,13 @@ func run() error {
 		writer.Record(m, res, finishedAt)
 	}
 
-	// Open the port before any check runs, so a taken port is a plain startup
-	// error instead of a monitor that runs without its page. This only covers
-	// startup: if serving fails later (rare, Go retries temporary errors), it's
-	// logged and the checks keep running.
-	ln, err := net.Listen("tcp", *addr)
-	if err != nil {
-		return fmt.Errorf("serve status page: %w", err)
-	}
 	// No login yet, so the dashboard is only on when nothing but this
 	// machine can reach the server.
 	opts := status.Options{
 		ShowLinks: *showLinks,
 		History:   db,
+		Version:   version(),
+		Folder:    filepath.Dir(file),
 		Pictures:  status.Pictures(filepath.Join(filepath.Dir(file), "crayonkat-pictures")),
 	}
 	local := ln.Addr().(*net.TCPAddr).IP.IsLoopback()
@@ -181,6 +209,16 @@ func run() error {
 	}()
 
 	logStart(ln.Addr().(*net.TCPAddr), file, dbFile, len(monitors), *workers, local)
+	if clicked && local {
+		slog.Info("CrayonKat runs until this window is closed")
+		page := "http://" + ln.Addr().String()
+		if len(monitors) == 0 {
+			page += "/admin"
+		}
+		if err := openBrowser(page); err != nil {
+			slog.Warn("open the browser", "err", err)
+		}
+	}
 	scheduler.Run(ctx, monitors, *workers, check, onResult, changes)
 	// Wait for a dashboard save that's still running, so its list change is
 	// saved too. The server started stopping when the scheduler did, so this
@@ -242,7 +280,7 @@ func startAlerts(ctx context.Context, writer *history.Writer, path string) (*ale
 // lists the machine's network addresses too, so opening the page from a phone
 // on the same WiFi needs no lookup.
 func logStart(addr *net.TCPAddr, file, dbFile string, monitors, workers int, local bool) {
-	slog.Info("started", "monitors", monitors, "workers", workers, "file", file, "history", dbFile)
+	slog.Info("started", "version", version(), "monitors", monitors, "workers", workers, "file", file, "history", dbFile)
 	port := strconv.Itoa(addr.Port)
 	if !addr.IP.IsUnspecified() {
 		slog.Info("status page", "url", "http://"+net.JoinHostPort(addr.IP.String(), port))
