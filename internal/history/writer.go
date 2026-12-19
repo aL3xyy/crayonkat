@@ -60,9 +60,10 @@ func newCheck(r *row, res probe.Result, at time.Time) check {
 // Writer saves checks in the background, so the scheduler never waits for
 // the disk.
 type Writer struct {
-	mu      sync.Mutex
-	rows    map[site]*row // The monitors in the list.
-	changes []change      // Not in the file yet.
+	mu       sync.Mutex
+	rows     map[site]*row // The monitors in the list.
+	changes  []change      // Not in the file yet.
+	onOutage func(OutageEvent)
 
 	queue  chan check
 	full   atomic.Int64 // Checks dropped because the queue was full.
@@ -74,6 +75,7 @@ type Writer struct {
 // disk is where a Writer saves to. Tests swap it for a slow or broken one.
 type disk interface {
 	states(context.Context) (map[int64]outage.State, error)
+	unfinished(context.Context) ([]unfinishedOutage, error)
 	saveChanges(context.Context, []change) error
 	saveChecks(context.Context, []check) error
 	clean(ctx context.Context, now time.Time, listed map[int64]bool, after int64) (next int64, err error)
@@ -87,7 +89,7 @@ func (d *DB) StartWriter(ctx context.Context, monitors []scheduler.Monitor) (*Wr
 }
 
 func startWriter(ctx context.Context, d disk, monitors []scheduler.Monitor) (*Writer, error) {
-	w := &Writer{queue: make(chan check, queueSize), disk: d, done: make(chan struct{})}
+	w := &Writer{queue: make(chan check, queueSize), disk: d, done: make(chan struct{}), onOutage: func(OutageEvent) {}}
 	w.SetMonitors(monitors, scheduler.Rename{})
 	// Saved right here, so a file that can't be written is a startup error.
 	if err := w.flushChanges(ctx); err != nil {
@@ -154,10 +156,13 @@ func (w *Writer) SetMonitors(monitors []scheduler.Monitor, renamed scheduler.Ren
 		rows[s] = r
 		delete(w.rows, old)
 	}
-	for _, r := range w.rows {
+	for s, r := range w.rows {
 		r.removed.Store(true)
 		if r.outage.Down {
-			w.changes = append(w.changes, outageEnded{r, time.Now(), endRemoved})
+			now := time.Now()
+			w.changes = append(w.changes, outageEnded{r, now, endRemoved})
+			w.onOutage(OutageEvent{ID: OutageID{r, r.outage.Since.UnixMilli()}, Name: s.name,
+				Start: r.outage.Since, Reason: r.outage.Reason, End: now, Removed: true})
 		}
 	}
 	w.rows = rows
@@ -189,13 +194,16 @@ func (w *Writer) track(m scheduler.Monitor, res probe.Result, at time.Time) *row
 	if !ok {
 		return nil
 	}
-	var ev outage.Event
-	r.outage, ev = r.outage.Next(res.Status, res.Reason, at)
+	last := r.outage
+	next, ev := last.Next(res.Status, res.Reason, at)
+	r.outage = next
 	switch ev {
 	case outage.Started:
-		w.changes = append(w.changes, outageStarted{r, r.outage})
+		w.changes = append(w.changes, outageStarted{r, next})
+		w.onOutage(OutageEvent{ID: OutageID{r, next.Since.UnixMilli()}, Name: m.Name, Start: next.Since, Reason: next.Reason})
 	case outage.Ended:
 		w.changes = append(w.changes, outageEnded{r, at, endRecovered})
+		w.onOutage(OutageEvent{ID: OutageID{r, last.Since.UnixMilli()}, Name: m.Name, Start: last.Since, Reason: last.Reason, End: at})
 	}
 	return r
 }

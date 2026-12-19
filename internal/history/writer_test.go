@@ -35,6 +35,8 @@ type fakeDisk struct {
 
 func (f *fakeDisk) states(context.Context) (map[int64]outage.State, error) { return nil, nil }
 
+func (f *fakeDisk) unfinished(context.Context) ([]unfinishedOutage, error) { return nil, nil }
+
 func (f *fakeDisk) saveChanges(context.Context, []change) error { return nil }
 
 func (f *fakeDisk) clean(context.Context, time.Time, map[int64]bool, int64) (int64, error) {
