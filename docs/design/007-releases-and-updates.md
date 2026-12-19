@@ -1,6 +1,6 @@
 # 007 — Downloads and updates
 
-Status: In progress · version, data folder and double-click start are built, the rest isn't yet
+Status: In progress · version, data folder, double-click start, signed list and release build are done; the update notice isn't yet
 
 ## Problem
 
@@ -14,10 +14,11 @@ Trying CrayonKat needs Go, git and a terminal. Most people have none of them. An
 - Downloads for Windows, macOS and Linux, on x86-64 and (except Windows) ARM64
 - A start that works with a double-click on Windows
 - A daily look for a new version, which can be turned off
-- An Install button on Windows
+- A notice in the dashboard with a download link when there is one
 
 **Out, for now:**
 
+- **The Install button.** Replacing a running program safely, and going back when the new one doesn't start, is the hardest part of this note, and a notice with a link already gets people to the fix. Planned after v0.1.0, using [go-selfupdate](https://github.com/creativeprojects/go-selfupdate) for the swap instead of writing it by hand. The design is kept below under "Installing (later)".
 - A window of its own instead of the browser (v0.2.0, Windows only)
 - Installing from the page on macOS and Linux. They get a link. Servers are updated in their own ways (systemd, Docker), and restarting under each of them is a project of its own.
 - Installing without a click. A monitor that restarts on its own at night isn't what people expect.
@@ -49,8 +50,8 @@ Without the third rule, a double-clicked download would fill the Downloads folde
 
 An update is a program that runs on other people's machines, so this is the part that has to be right.
 
-- **The signing key (Ed25519) is never on GitHub.** It's on the laptop that makes the release, protected by a password. Someone who takes over the GitHub account can upload files, but no CrayonKat installs them.
-- **A script on that laptop builds, signs and uploads.** Signing what GitHub built would mean trusting GitHub again.
+- **The signing key (Ed25519) is never on GitHub.** It's on the laptop that makes the release, protected by a password. Someone who takes over the GitHub account can upload files, but no CrayonKat trusts them.
+- **A script on that laptop builds, signs and uploads** (`scripts/release.sh`). Signing what GitHub built would mean trusting GitHub again. [GoReleaser](https://goreleaser.com/) does the building and the draft release, from `.goreleaser.yaml`, so only the signing is ours. The script refuses to start unless main is clean, pushed and green in CI, and refuses to sign unless the built program reports exactly the tag.
 - **A second key is kept away from that laptop,** with a password of its own, and every program knows both. If the only key was lost, nobody could ever update with a click again.
 - **What's signed is a small list:** the version, and for each system the file's name, size and SHA-256. The program checks the signature before it reads anything else.
 - **The list is JSON** (`release.json`, signed with `ssh-keygen -Y sign` into `release.json.sig`, namespace `crayonkat-release`). Every copy out there has to read every future list, and the first updater can't be fixed from afar. JSON skips fields it doesn't know, so a later list can carry more without old copies breaking. A hand-made text format would need its own parser and would break on the first new field. Files are keyed by `GOOS/GOARCH`, so a copy finds its own with one lookup.
@@ -58,11 +59,31 @@ An update is a program that runs on other people's machines, so this is the part
 
 What's left: someone who controls the network or the GitHub account can hide an update. They can't fake one.
 
+### If a key is stolen
+
+A thief needs both the key and the GitHub account. Copies only look at the newest GitHub release, so a key alone reaches nobody, and the account alone can't sign. That's why the account has two-factor login and the key has a password: one of them failing isn't enough.
+
+If the release key is stolen, or the laptop with it is:
+
+1. Make a new key and bring the spare's private half to the laptop.
+2. Release a version that knows the spare and the new key, and no longer the stolen one. Sign it with the spare.
+3. Copies that install it stop trusting the stolen key.
+4. The spare isn't spare anymore: make a new one, keep it away from the laptop, and release once more so copies know it.
+5. Say on the GitHub page what happened and which versions are safe.
+
+This has limits. A copy that already installed something the thief signed can't be helped from afar. And the thief can make up a very high version like v99.0.0, so step 2 only helps if it comes first. Noticing fast matters more than any of the steps: a release nobody made, or a login nobody did.
+
+[TUF](https://theupdateframework.io/) handles this better: signed lists expire, keys are replaced by other keys, and several people have to sign. That's built for teams and big projects. For one person these steps and the two-factor login are enough, and the gap is written down here.
+
 ## Looking for updates
 
 Once at the start and then once a day, CrayonKat gets the signed list from the newest GitHub release. GitHub sees the IP address, like for any visit. Nothing else is sent. A switch in the dashboard turns it off.
 
-## Installing
+If the list is signed and newer, the dashboard shows the new version and a link to its GitHub page. A list that fails the check shows nothing: a fake notice could send people to a fake download.
+
+## Installing (later)
+
+Not in v0.1.0, see Scope. The plan for when it comes:
 
 1. The click starts the download in the background, and the page shows how far it is. It can't be one long request, because the server ends those after 10 seconds.
 2. The size, the SHA-256 and the signature are checked. A file that isn't right is deleted.
@@ -74,8 +95,9 @@ Once at the start and then once a day, CrayonKat gets the signed list from the n
 
 - The order of the folders, the second start and the version as table tests
 - The signed list: a wrong signature, the second key, an older version, a file that's too long, too short or changed
-- Installing and going back, with small real programs in a temporary folder
-- **By hand on a real Windows machine** before v0.1.0: a normal update, a wrong signature, a cut-off download and a new version that crashes at the start. The first updater can't be fixed from afar, so v0.1.1 follows right after, to try it for real.
+- The release list: wrong names, a dirty version, two files for one system
+- **By hand before v0.1.0:** a snapshot build (`goreleaser release --snapshot --clean`), then v0.1.0 and a tiny v0.1.1, to see the notice appear in a real copy
+- Later, with the Install button: installing and going back with small real programs in a temporary folder, and by hand on Windows a normal update, a wrong signature, a cut-off download and a new version that crashes at the start
 
 ## Risks
 
