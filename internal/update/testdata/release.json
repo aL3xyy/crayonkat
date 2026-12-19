@@ -1,0 +1,6 @@
+{
+  "version": "v0.1.1",
+  "files": {
+    "windows/amd64": {"name": "crayonkat-windows-amd64.exe", "size": 8123456, "sha256": "3f9a"}
+  }
+}
