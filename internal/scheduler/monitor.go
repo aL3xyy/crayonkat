@@ -7,11 +7,11 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/aL3xyy/crayonkat/internal/files"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 )
 
@@ -170,52 +170,19 @@ var pictureName = regexp.MustCompile(`^[A-Z2-7]{26}\.png$`)
 // this strict keeps paths like ../crayonkat.db out.
 func ValidPicture(name string) bool { return pictureName.MatchString(name) }
 
-// Save writes the monitors to path so a crash can't leave half a file. The
-// list goes to a temporary file in the same folder, is flushed to disk, and
-// then replaces the old file in one rename, which is atomic on the same disk:
-// after a power cut there's either the old file or the new one. That matters
-// on a Raspberry Pi, where pulling the plug is how it gets turned off.
+// Save writes the monitors to path. A crash can't leave half a file.
 func Save(path string, monitors []Monitor) error {
 	raw := make([]fileMonitor, len(monitors))
 	for i, m := range monitors {
 		raw[i] = fileMonitor{Name: m.Name, Target: m.Target, Interval: FormatInterval(m.Interval), Picture: m.Picture}
 	}
 	b, err := json.MarshalIndent(raw, "", "  ")
+	if err == nil {
+		err = files.Replace(path, append(b, '\n'))
+	}
 	if err != nil {
 		return fmt.Errorf("save monitors: %w", err)
 	}
-
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".monitors-*.json")
-	if err != nil {
-		return fmt.Errorf("save monitors: %w", err)
-	}
-	// Removing after a successful rename fails harmlessly, the name is gone.
-	defer os.Remove(tmp.Name())
-	// CreateTemp makes the file private (0600). Keep the old file's mode, so
-	// a save doesn't quietly change who can read it.
-	if info, err := os.Stat(path); err == nil {
-		if err := tmp.Chmod(info.Mode().Perm()); err != nil {
-			tmp.Close()
-			return fmt.Errorf("save monitors: %w", err)
-		}
-	}
-	if _, err := tmp.Write(append(b, '\n')); err != nil {
-		tmp.Close()
-		return fmt.Errorf("save monitors: %w", err)
-	}
-	// Without Sync the rename can reach the disk before the data does, and a
-	// power cut then leaves an empty file under the real name.
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return fmt.Errorf("save monitors: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("save monitors: %w", err)
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		return fmt.Errorf("save monitors: %w", err)
-	}
-	syncDir(filepath.Dir(path))
 	return nil
 }
 
@@ -239,16 +206,4 @@ func parseInterval(s string) (time.Duration, error) {
 		return defaultInterval, nil
 	}
 	return time.ParseDuration(s)
-}
-
-// syncDir flushes the folder itself, so the rename (a change to the folder)
-// survives a power cut too, not just the file's data. Best effort: Windows
-// can't sync a folder, and the file is already complete either way.
-func syncDir(dir string) {
-	d, err := os.Open(dir)
-	if err != nil {
-		return
-	}
-	defer d.Close()
-	_ = d.Sync()
 }
