@@ -15,11 +15,17 @@ import (
 //go:embed *.html
 var templateFiles embed.FS
 
+// The headline font, JetBrains Mono. Its licence has to come with it.
+//
+//go:embed fonts
+var fontFiles embed.FS
+
 // templates holds every page, parsed once at startup. html/template escapes
 // every value, so a monitor name can't inject HTML into a page. "path"
-// escapes a name for use inside a URL path, slashes included.
+// escapes a name for use inside a URL path, slashes included. "units" makes
+// the "ms" of "140 ms" small.
 var templates = template.Must(template.New("").
-	Funcs(template.FuncMap{"path": url.PathEscape}).
+	Funcs(template.FuncMap{"path": url.PathEscape, "units": units}).
 	ParseFS(templateFiles, "*.html"))
 
 // Options changes what the pages offer.
@@ -54,6 +60,12 @@ func Handler(store *Store, opts Options) http.Handler {
 		render(w, "status", p, http.StatusOK)
 	})
 	mux.HandleFunc("GET /m/{name}", detailHandler(store, opts))
+	mux.HandleFunc("GET /fonts/{file}", func(w http.ResponseWriter, r *http.Request) {
+		// The page reloads every 30 seconds, the font never changes. A new
+		// version of it needs a new file name.
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		http.ServeFileFS(w, r, fontFiles, "fonts/"+r.PathValue("file"))
+	})
 	if admin {
 		h := adminHandler(store, opts.Monitors)
 		mux.Handle("/admin", h)

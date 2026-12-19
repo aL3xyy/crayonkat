@@ -1,7 +1,9 @@
 package status
 
 import (
+	"html/template"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -338,5 +340,35 @@ func TestDaysLeft(t *testing.T) {
 				t.Errorf("daysLeft() = %d, want %d", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestUnits(t *testing.T) {
+	tests := map[string]template.HTML{
+		"140 ms":   `140<span class="unit"> ms</span>`,
+		"<1 ms":    `&lt;1<span class="unit"> ms</span>`,
+		"99.9%":    `99.9<span class="unit">%</span>`,
+		"just now": "just now",
+		"–":        "–",
+		"":         "",
+	}
+	for in, want := range tests {
+		if got := units(in); got != want {
+			t.Errorf("units(%q) = %s, want %s", in, got, want)
+		}
+	}
+}
+
+// Every state needs its own colour in the bars. Without one it looks like
+// there was no check at all.
+func TestEveryBarHasAColour(t *testing.T) {
+	css, err := templateFiles.ReadFile("base.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, state := range stateOf {
+		if !strings.Contains(string(css), ".bars .b-"+state+"{background:") {
+			t.Errorf("bars have no colour for %q", state)
+		}
 	}
 }

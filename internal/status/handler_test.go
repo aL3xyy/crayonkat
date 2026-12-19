@@ -3,6 +3,7 @@ package status
 import (
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -156,5 +157,34 @@ func TestHandlerEscapesNames(t *testing.T) {
 	Handler(s, Options{}).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 	if strings.Contains(rec.Body.String(), "<script>alert(1)") {
 		t.Error("monitor name is not escaped")
+	}
+}
+
+// Every font the page asks for has to be in the program, or it silently
+// falls back to another one.
+func TestFonts(t *testing.T) {
+	h := Handler(NewStore(nil), Options{})
+	get := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec
+	}
+	urls := regexp.MustCompile(`/fonts/[\w.-]+`).FindAllString(get("/").Body.String(), -1)
+	if len(urls) == 0 {
+		t.Fatal("the page asks for no font")
+	}
+	for _, url := range urls {
+		rec := get(url)
+		if ct := rec.Header().Get("Content-Type"); rec.Code != http.StatusOK || ct != "font/woff2" {
+			t.Errorf("%s = %d, %s", url, rec.Code, ct)
+		}
+		if !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
+			t.Errorf("%s is loaded again on every refresh", url)
+		}
+	}
+	for _, path := range []string{"/fonts/", "/fonts/nope.woff2"} {
+		if rec := get(path); rec.Code != http.StatusNotFound {
+			t.Errorf("%s = %d, want 404", path, rec.Code)
+		}
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/outage"
@@ -330,4 +331,15 @@ func ago(now, at time.Time) string {
 	default:
 		return fmt.Sprintf("%dd ago", int(d/(24*time.Hour)))
 	}
+}
+
+// units wraps what follows the number in a text like "140 ms" or "99.9%", so
+// the page can make it smaller. Other text stays as it is.
+func units(s string) template.HTML {
+	end := strings.LastIndexAny(s, "0123456789") + 1
+	number, unit := template.HTMLEscapeString(s[:end]), template.HTMLEscapeString(s[end:])
+	if number == "" || unit == "" {
+		return template.HTML(number + unit)
+	}
+	return template.HTML(number + `<span class="unit">` + unit + `</span>`)
 }

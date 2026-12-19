@@ -24,8 +24,8 @@
       <span class="c-name"><span class="nm">{{.Name}}</span><span class="kind">{{.Kind}}</span></span>
       <span class="c-status"><span class="st st-{{.State}}"><i></i>{{.Word}}</span></span>
       <span class="c-bars"><span class="bars">{{range .Bars}}<i class="b-{{.State}}" title="{{.Title}}"></i>{{end}}</span></span>
-      <span class="c-num c-up" data-l="Uptime">{{.Uptime}}</span>
-      <span class="c-num c-lat" data-l="Latency">{{.Latency}}</span>
+      <span class="c-num c-up" data-l="Uptime">{{units .Uptime}}</span>
+      <span class="c-num c-lat" data-l="Latency">{{units .Latency}}</span>
       <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
     </summary>
     {{if not .Checked}}
@@ -33,7 +33,7 @@
     {{else}}
     <div class="detail">
       <div class="d-head">
-        {{with .Link}}<a class="visit" href="{{.}}" target="_blank" rel="noopener noreferrer">Visit site<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3h7v7M13 3L5 11"/></svg></a>{{else}}<span></span>{{end}}
+        {{with .Link}}<a class="btn btn-ghost btn-sm" href="{{.}}" target="_blank" rel="noopener noreferrer">Visit site<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3h7v7M13 3L5 11"/></svg></a>{{else}}<span></span>{{end}}
         <a class="btn btn-ghost btn-sm" href="/m/{{path .Name}}">Show all details<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg></a>
       </div>
       <dl class="facts">
@@ -65,8 +65,28 @@
   {{end}}
   <p class="foot">This page refreshes on its own</p>
 </main>
+{{template "enter-script"}}
 {{template "theme-script"}}
 <script>
+// Rows slide open and shut. The browser does that in one jump, and it still
+// does without this script or with reduced motion.
+(function(){
+  var reduce=matchMedia("(prefers-reduced-motion: reduce)"),running=new WeakMap();
+  document.addEventListener("click",function(e){
+    var head=e.target.closest(".row>summary");if(!head||reduce.matches)return;
+    e.preventDefault();
+    var row=head.parentNode,from=row.offsetHeight,old=running.get(row);
+    // A click halfway turns around from where the row is now.
+    var opening=!row.open||row.classList.contains("closing");
+    if(old)old.cancel();
+    row.open=true;
+    row.classList.toggle("closing",!opening);
+    var slide=row.animate({height:[from+"px",(opening?row.offsetHeight:head.offsetHeight)+"px"]},
+      {duration:opening?380:280,easing:"cubic-bezier(.2,.8,.2,1)"});
+    running.set(row,slide);
+    slide.onfinish=function(){running.delete(row);if(!opening){row.open=false;row.classList.remove("closing");}};
+  });
+})();
 // Refresh every 30 seconds, but never while a row is open (it would snap
 // shut) or while the tab is hidden. A skipped reload happens as soon as
 // the row closes or the tab comes back.

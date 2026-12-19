@@ -14,7 +14,7 @@ everything else covers the checks kept in memory. */}}
   <header class="mp-head">
     <div class="mp-title"><h1>{{.Name}}</h1><span class="st st-{{.State}}"><i></i>{{.Word}}</span><span class="kind">{{.Kind}}</span></div>
     <div class="mp-actions">
-      {{with .Link}}<a class="visit" href="{{.}}" target="_blank" rel="noopener noreferrer">Visit site<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3h7v7M13 3L5 11"/></svg></a>{{end}}
+      {{with .Link}}<a class="btn btn-ghost" href="{{.}}" target="_blank" rel="noopener noreferrer">Visit site<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3h7v7M13 3L5 11"/></svg></a>{{end}}
       {{if $.Local}}<a class="btn btn-ghost" href="/admin/monitors/{{path .Name}}/edit">Edit</a>{{end}}
     </div>
   </header>
@@ -25,8 +25,8 @@ everything else covers the checks kept in memory. */}}
 
   <section class="card band">
     <div><span class="lab">Last check</span><b>{{.Checked}}</b><span class="dim">{{.Response}}</span></div>
-    <div><span class="lab">Uptime</span><b>{{.Uptime}}</b><span class="dim">{{$.Span}}</span></div>
-    <div><span class="lab">Response time</span><b>{{or .ResponseTime "–"}}</b>{{with .ResponseP95}}<span class="dim">avg · {{.}} p95</span>{{end}}</div>
+    <div><span class="lab">Uptime</span><b>{{units .Uptime}}</b><span class="meter" aria-hidden="true"><i style="width:{{.Uptime}}"></i></span><span class="dim">{{$.Span}}</span></div>
+    <div><span class="lab">Response time</span><b>{{units (or .ResponseTime "–")}}</b>{{with .ResponseP95}}<span class="dim">avg · {{.}} p95</span>{{end}}</div>
     <div><span class="lab">Last outage</span><b class="mp-outage">{{.LastOutage}}</b></div>
   </section>
 
@@ -36,7 +36,7 @@ everything else covers the checks kept in memory. */}}
   {{if .Failed}}<p class="card block dim">The history file can't be read right now. The log says why.</p>{{end}}
   {{if .Uptimes}}
   <section class="card band three">
-    {{range .Uptimes}}<div><span class="lab">Uptime, {{.Span}}</span><b>{{.Percent}}</b><span class="dim">{{.Note}}</span></div>{{end}}
+    {{range .Uptimes}}<div><span class="lab">Uptime, {{.Span}}</span><b>{{units .Percent}}</b><span class="meter" aria-hidden="true"><i style="width:{{.Percent}}"></i></span><span class="dim">{{.Note}}</span></div>{{end}}
   </section>
   {{end}}
   {{if .HasChart}}
@@ -60,7 +60,7 @@ everything else covers the checks kept in memory. */}}
   <section class="card block">
     <div class="block-h"><h2>Response time</h2><span class="dim">Last {{len .Bars}} checks</span></div>
     <div class="legend">
-      <span><b>{{.ResponseTime}}</b> avg</span><span><b>{{$.Min}}</b> min</span><span><b>{{$.Max}}</b> max</span><span><b>{{.ResponseP95}}</b> p95</span>
+      <span><b>{{units .ResponseTime}}</b> avg</span><span><b>{{units $.Min}}</b> min</span><span><b>{{units $.Max}}</b> max</span><span><b>{{units .ResponseP95}}</b> p95</span>
       {{if .Chart.Gaps}}<span class="gap-l">No response</span>{{end}}
     </div>
     <figure class="spark big sp-{{.State}}">{{template "bigchart" .Chart}}</figure>
@@ -116,6 +116,7 @@ everything else covers the checks kept in memory. */}}
   </div>
 </main>
 {{end}}
+{{template "enter-script"}}
 {{template "theme-script"}}
 </body>
 </html>{{end}}
