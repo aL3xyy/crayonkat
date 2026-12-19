@@ -34,7 +34,7 @@ It also serves a **status page** at <http://127.0.0.1:8080>. The headline says w
 
 Targets are never shown by default, only names, so the page is safe to share. `-show-links` adds a "Visit site" link for `http(s)` monitors (without any password or query string in the address); `tcp://`, `dns://` and `tls://` targets stay hidden even then.
 
-Flags: `-monitors` (default `monitors.json`, see [where things are saved](#where-things-are-saved)), `-version` (print the version and stop), `-workers` (default `100`), `-show-links` (default off), `-db` (the history file, default `crayonkat.db` next to the monitors file) and `-addr` (default `127.0.0.1:8080`, so only this machine can open the page). Use `-addr :8080` to make the page reachable from other machines, which is also what a Docker container needs, since a port mapping can't reach `127.0.0.1` inside it. The startup log then lists the machine's network addresses, like `http://192.168.1.20:8080`, to open from a phone on the same WiFi.
+Flags: `-monitors` (default `monitors.json`, see [where things are saved](#where-things-are-saved)), `-version` (print the version and stop), `-workers` (default `100`), `-show-links` (default off), `-db` (the history file, default `crayonkat.db` next to the monitors file), `-internet-hosts` (see [no internet](#no-internet)) and `-addr` (default `127.0.0.1:8080`, so only this machine can open the page). Use `-addr :8080` to make the page reachable from other machines, which is also what a Docker container needs, since a port mapping can't reach `127.0.0.1` inside it. The startup log then lists the machine's network addresses, like `http://192.168.1.20:8080`, to open from a phone on the same WiFi.
 
 **The dashboard only works on the machine CrayonKat runs on**, because there's no login yet. It's turned off with `-addr :8080`, and then monitors are edited in the file. Even on localhost, requests that name another host (DNS rebinding), requests marked by a proxy or tunnel, and forms posted from other websites (cross-site request forgery) are refused. Don't point a reverse proxy or tunnel at the default `127.0.0.1:8080`: use `-addr :8080` for that, which turns the dashboard off.
 
@@ -113,12 +113,24 @@ The log says `alerts on` when the channel answers. Settings that can't be right 
 - A restart doesn't repeat an alert. After a crash, one can arrive twice.
 - If the machine or its internet is off, no alert can get out. CrayonKat can't report its own outage.
 
+## No internet
+
+If the machine CrayonKat runs on loses its internet, every site would fail its check, and the history would be full of outages that never happened. So when a check gets no answer at all (a timeout, a failed name lookup or another network error), CrayonKat tests its own connection by opening a connection to `1.1.1.1:443` (Cloudflare) and `8.8.8.8:443` (Google). If neither answers, the check is `UNKNOWN` with reason `NO_INTERNET`: shown as "No internet", left out of the uptime, and no alert. The dashboard says since when, and the log says when it's back.
+
+- **Only when nothing answered.** A refused connection, an HTTP error or a bad certificate came from the site, so they count as `DOWN` as always.
+- **Only for targets out on the internet.** A private IP (like `192.168.1.10`), `localhost`, a one-word name or a name ending in `.local`, `.lan`, `.home.arpa` or `.internal` doesn't need the internet, so its failures are always `DOWN`.
+- **Only when nothing says the internet works.** "No internet" needs both: one of the hosts answered at some point since CrayonKat started (a site answering makes it test them once, in the background), and no site on the internet answered while the failed check ran. On a network that blocks the hosts, failures stay `DOWN`, the log says so once, and the hosts are tried again every 5 minutes. The costs: if CrayonKat starts while the internet is already down, failures count as `DOWN` until it's back; and with a single monitor, hosts that get blocked after they worked would hide its outages, so then turn the check off.
+- **One test at a time,** and its answer is used for 10 seconds, so 50 sites failing together cause one test.
+- **What's sent:** a TCP connection that's opened and closed, nothing else. Cloudflare and Google see your IP address.
+- **Other hosts:** `-internet-hosts 9.9.9.9:443,1.1.1.1:443`. They have to be IP addresses: a name would need DNS, and a broken DNS would then look like no internet. Any one of them answering means online.
+- **Turning it off:** the "Internet check" switch in the gear menu (saved in `crayonkat-internet.json`), or `-internet-hosts ""` on a server without the dashboard. Then every failure counts as `DOWN`.
+
 ## Updates
 
-When it starts and then every 6 hours, CrayonKat looks for a newer version on GitHub. If there is one, the dashboard shows it with a **Download** link, and the log says so too. It doesn't install anything itself yet: download the new file and start it in place of the old one. Your monitors and history stay where they are.
+When it starts and then every 6 hours, CrayonKat looks for a newer version on GitHub. If there is one, the dashboard shows a popup with a **Download** button once, a dot on the gear in the top bar leads to the download after that, and the log says so too. **Check now** in the gear menu looks right away. It doesn't install anything itself yet: download the new file and start it in place of the old one. Your monitors and history stay where they are.
 
 - **What's sent:** two plain downloads from GitHub, `release.json` and `release.json.sig`. GitHub sees your IP address, like for any visit. No version, ID or anything about your monitors is sent.
-- **Turning it off:** "Stop looking for updates" at the bottom of the dashboard. The choice is saved in `crayonkat-updates.json`, next to the monitors file.
+- **Turning it off:** the "Look for updates" switch in the gear menu. The choice is saved in `crayonkat-updates.json`, next to the monitors file. Check now still works while it's off.
 - **Only real releases look.** A build from source between versions never does.
 - **Every release is signed** with a key that's never on GitHub, and CrayonKat only shows a version it can check the signature of. Someone who took over the GitHub account couldn't make it show a fake one.
 

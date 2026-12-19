@@ -74,6 +74,8 @@ func wordOf(s probe.Status, r probe.Reason) string {
 		return "Up"
 	case s == probe.StatusDown:
 		return "Down"
+	case r == probe.ReasonNoInternet:
+		return "No internet"
 	case r == probe.ReasonSlow:
 		return "Slow"
 	case r == probe.ReasonCertExpiring:
@@ -98,6 +100,7 @@ var reasonWords = map[probe.Reason]string{
 	probe.ReasonCertExpiring:       "The certificate expires soon.",
 	probe.ReasonRateLimited:        "Rate limited (429), so this check says nothing about the site.",
 	probe.ReasonCanceled:           "The check was stopped before it finished.",
+	probe.ReasonNoInternet:         "CrayonKat couldn't reach the internet, so this check says nothing about the site.",
 	probe.ReasonOther:              "The check failed with an unexpected error.",
 }
 

@@ -14,6 +14,7 @@ import (
 
 	"github.com/aL3xyy/crayonkat/internal/alert"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
+	"github.com/aL3xyy/crayonkat/internal/words"
 )
 
 // This file is the dashboard: add, edit and delete monitors in the browser.
@@ -26,12 +27,13 @@ type admin struct {
 	pictures Pictures
 	alerts   *alert.Control
 	updates  Updates
+	internet Internet
 
 	version, folder string
 }
 
 func adminHandler(store *Store, opts Options) http.Handler {
-	a := &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, version: opts.Version, folder: opts.Folder}
+	a := &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, internet: opts.Internet, version: opts.Version, folder: opts.Folder}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /admin", a.list)
 	mux.HandleFunc("GET /admin/new", a.newForm)
@@ -48,6 +50,7 @@ func adminHandler(store *Store, opts Options) http.Handler {
 	mux.HandleFunc("POST /admin/alerts/chat", a.findChat)
 	mux.HandleFunc("POST /admin/updates", a.switchUpdates)
 	mux.HandleFunc("POST /admin/updates/check", a.checkUpdates)
+	mux.HandleFunc("POST /admin/internet", a.switchInternet)
 	// Even on localhost, any website open in the browser could post a form
 	// to 127.0.0.1 (cross-site request forgery). CrossOriginProtection
 	// refuses POSTs that come from another site.
@@ -115,6 +118,9 @@ type adminPage struct {
 	Cat  template.HTML // shown when there are no monitors yet
 
 	Folder string
+	// Offline is when this machine lost the internet, while it has, as a
+	// time of day. Empty while online.
+	Offline string
 }
 
 func (a *admin) list(w http.ResponseWriter, r *http.Request) {
@@ -126,6 +132,11 @@ func (a *admin) list(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p := adminPage{Nav: a.nav(r, "admin"), Cat: cats["invite"], Folder: a.folder}
+	if a.internet != nil {
+		if s := a.internet.Status(); s.Offline {
+			p.Offline = words.Clock(s.Since, now, "15:04")
+		}
+	}
 	for _, m := range a.monitors.List() {
 		row := adminRow{Name: m.Name, Picture: m.Picture, Kind: kindOf(m.Target), Target: m.Target, Every: every(m.Interval), State: "waiting", Word: "Waiting"}
 		if c, ok := latest[m.Name]; ok {

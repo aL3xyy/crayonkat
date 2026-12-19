@@ -12,6 +12,7 @@ import (
 
 	"github.com/aL3xyy/crayonkat/internal/alert"
 	"github.com/aL3xyy/crayonkat/internal/history"
+	"github.com/aL3xyy/crayonkat/internal/online"
 	"github.com/aL3xyy/crayonkat/internal/update"
 )
 
@@ -53,6 +54,16 @@ type Options struct {
 	// when a newer release is out. Nil for a build between tags, which
 	// never looks.
 	Updates Updates
+	// Internet adds the internet check's switch to the gear menu, and a line
+	// to the dashboard while this machine is offline. Nil when there are no
+	// hosts to test.
+	Internet Internet
+}
+
+// Internet is what the dashboard needs from online.Checker.
+type Internet interface {
+	Status() online.Status
+	SetOn(on bool) error
 }
 
 // Updates is what the dashboard needs from update.Watcher.

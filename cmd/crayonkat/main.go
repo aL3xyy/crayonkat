@@ -21,6 +21,7 @@ import (
 
 	"github.com/aL3xyy/crayonkat/internal/alert"
 	"github.com/aL3xyy/crayonkat/internal/history"
+	"github.com/aL3xyy/crayonkat/internal/online"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
 	"github.com/aL3xyy/crayonkat/internal/status"
@@ -55,11 +56,18 @@ func run(clicked bool) error {
 	// Off by default for the same reason: a shared page shouldn't leak
 	// addresses unless the owner says so.
 	showLinks := flag.Bool("show-links", false, "link http(s) monitors to their site on the status page")
+	// IPs, not names: a test that needs DNS would blame the internet for a
+	// broken DNS. Empty turns the internet check off.
+	internetHosts := flag.String("internet-hosts", online.DefaultHosts, "IP:port list to test when a check gets no answer, to tell a dead connection from a dead site (empty turns it off)")
 	showVersion := flag.Bool("version", false, "print the version and stop")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("CrayonKat", version())
 		return nil
+	}
+	hosts, err := online.ParseHosts(*internetHosts)
+	if err != nil {
+		return fmt.Errorf("-internet-hosts: %w", err)
 	}
 	if *workers < 1 {
 		return errors.New("-workers must be at least 1")
@@ -119,8 +127,12 @@ func run(clicked bool) error {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.DisableKeepAlives = true
 	client := &http.Client{Transport: transport}
+	// A check that gets no answer asks whether this machine is online at all.
+	// If it isn't, the check is UNKNOWN, so a dead WiFi doesn't put fake
+	// outages in the history or send alerts.
+	internet := online.New(hosts, filepath.Join(filepath.Dir(file), "crayonkat-internet.json"))
 	check := func(ctx context.Context, target string) probe.Result {
-		return probe.CheckTarget(ctx, client, target)
+		return internet.Explain(ctx, probe.CheckTarget(ctx, client, target))
 	}
 
 	// The store keeps recent results for the status page. Record only takes a
@@ -162,6 +174,9 @@ func run(clicked bool) error {
 		Version:   version(),
 		Folder:    filepath.Dir(file),
 		Pictures:  status.Pictures(filepath.Join(filepath.Dir(file), "crayonkat-pictures")),
+	}
+	if len(hosts) > 0 {
+		opts.Internet = internet
 	}
 	// Only a plain release looks for a newer one. A build between tags would
 	// always find one "newer" and nag whoever is working on CrayonKat. It

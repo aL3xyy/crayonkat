@@ -5,6 +5,9 @@
 <body>
 {{template "top" .Nav}}
 <main class="wrap">
+  {{with .Offline}}
+  <p class="card notice" role="status">CrayonKat can't reach the internet since {{.}}. Checks that get no answer show as “No internet” until it's back.</p>
+  {{end}}
   {{if .Rows}}
   <div class="page-h">
     <div><h1>Monitors</h1><p class="sub">{{len .Rows}} monitor{{if ne (len .Rows) 1}}s{{end}} · saved to monitors.json</p></div>

@@ -23,6 +23,9 @@ type settingsMenu struct {
 	On      bool
 	Newer   *update.Release
 	Said    string // what the last look found, in words
+	// Internet is false when there are no hosts to test, which leaves
+	// nothing to switch.
+	Internet, InternetOn bool
 }
 
 func (a *admin) settings(r *http.Request) *settingsMenu {
@@ -31,6 +34,9 @@ func (a *admin) settings(r *http.Request) *settingsMenu {
 	// address of its own to come back to.
 	if r.Method == http.MethodGet {
 		m.Back = r.URL.EscapedPath()
+	}
+	if a.internet != nil {
+		m.Internet, m.InternetOn = true, a.internet.Status().On
 	}
 	if a.updates == nil {
 		return m
@@ -72,6 +78,20 @@ func (a *admin) switchUpdates(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := a.updates.SetOn(r.PostFormValue("on") == "1"); err != nil {
 		slog.Error("save update setting", "err", err)
+		http.Error(w, "couldn't save the change: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, backTo(r), http.StatusSeeOther)
+}
+
+// switchInternet turns the internet check on or off.
+func (a *admin) switchInternet(w http.ResponseWriter, r *http.Request) {
+	if a.internet == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := a.internet.SetOn(r.PostFormValue("on") == "1"); err != nil {
+		slog.Error("save internet check setting", "err", err)
 		http.Error(w, "couldn't save the change: "+err.Error(), http.StatusInternalServerError)
 		return
 	}

@@ -43,7 +43,7 @@ Uptime bars for the last 60 checks, response times and a clear headline that nam
 
 #### Alerts on Discord and Telegram
 
-A message when a site goes down, with the reason, and one when it's back. A single failed check doesn't wake you up, and many sites going down at once is one message. You set it up in the dashboard ([how](docs/usage.md#alerts)).
+A message when a site goes down, with the reason, and one when it's back. A single failed check doesn't wake you up, and many sites going down at once is one message. If your own internet drops, CrayonKat notices and doesn't blame the sites ([how](docs/usage.md#no-internet)). You set alerts up in the dashboard ([how](docs/usage.md#alerts)).
 
 #### A history that survives restarts
 

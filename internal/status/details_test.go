@@ -100,6 +100,7 @@ func TestWordOf(t *testing.T) {
 		{up, "", "Up"},
 		{down, probe.ReasonTimeout, "Down"},
 		{unknown, probe.ReasonRateLimited, "Unknown"},
+		{unknown, probe.ReasonNoInternet, "No internet"},
 		{degraded, probe.ReasonSlow, "Slow"},
 		{degraded, probe.ReasonCertExpiring, "Cert expiring"},
 	}

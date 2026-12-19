@@ -28,6 +28,7 @@ const (
 	ReasonUnexpectedRedirect Reason = "UNEXPECTED_REDIRECT" // Redirects ended up on another site.
 	ReasonCertExpiring       Reason = "CERT_EXPIRING"       // Cert is valid, but runs out soon.
 	ReasonCanceled           Reason = "CANCELED"            // The probe was stopped before it finished.
+	ReasonNoInternet         Reason = "NO_INTERNET"         // This machine couldn't reach the internet, so the check says nothing about the target.
 	ReasonOther              Reason = "OTHER"               // Failed in a way that isn't classified yet.
 )
 

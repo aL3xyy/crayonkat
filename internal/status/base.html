@@ -251,6 +251,8 @@ html:not(.js) .js-only{display:none}
 .empty+.about{margin-top:56px}
 /* "v0.1.1 is out": the button carries the lime, lime text on white is hard to read */
 /* a form button that reads like a link, for small settings in the footer */
+.notice{display:flex;align-items:center;gap:12px;padding:14px 20px;margin-bottom:28px;font-size:15px}
+.notice::before{content:"";flex:none;width:10px;height:10px;border-radius:50%;background:var(--slow-b)}
 .link{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .link:hover{color:var(--text)}
 
@@ -594,6 +596,13 @@ pages have no version, so nothing shows there. */}}
 {{/* Inside the gear menu. Plain forms, so they work without scripts too;
 settings-script then sends them without leaving the page. */}}
 {{define "settings-body"}}<h2>Settings</h2>
+  {{if .Internet}}
+  <form method="post" action="/admin/internet" class="set-row">
+    <input type="hidden" name="back" value="{{.Back}}">
+    <span><b>Internet check</b><span class="dim">Tells a dead connection from a dead site</span></span>
+    <button type="submit" class="switch" role="switch" aria-checked="{{.InternetOn}}" aria-label="Internet check" name="on" value="{{if .InternetOn}}0{{else}}1{{end}}"><i></i></button>
+  </form>
+  {{end}}
   {{if .Updates}}
   <form method="post" action="/admin/updates" class="set-row">
     <input type="hidden" name="back" value="{{.Back}}">
@@ -642,17 +651,25 @@ Also opens the popup once for each new version. */}}
     }).then(function(html){
       var page=new DOMParser().parseFromString(html,"text/html"),fresh=page.getElementById("settings");
       if(!fresh)throw new Error("no menu");
-      // Everything but the switch is swapped for the new menu. The switch
-      // stays the same element, or its slide would be cut off halfway.
-      var live=menu.querySelector(".switch"),next=fresh.querySelector(".switch"),keep=live&&live.form,
-        kids=Array.from(fresh.children),at=next?kids.indexOf(next.form):-1;
-      if(keep&&at>=0){
-        live.setAttribute("aria-checked",next.getAttribute("aria-checked"));
-        live.value=next.value;live.disabled=false;
-        Array.from(menu.children).forEach(function(c){if(c!==keep)c.remove()});
-        keep.before.apply(keep,kids.slice(0,at));
-        keep.after.apply(keep,kids.slice(at+1));
-      }else menu.innerHTML=fresh.innerHTML;
+      // Everything but the switches is swapped for the new menu. A switch
+      // stays the same element, or its slide would be cut off halfway: its
+      // form is matched to the new one by where it posts, and kept in place.
+      var kept=[],nodes=Array.from(fresh.children).map(function(n){
+        var old=n.matches("form")&&menu.querySelector('form[action="'+n.getAttribute("action")+'"]'),
+          a=old&&old.querySelector(".switch"),b=n.querySelector(".switch");
+        if(!a||!b)return n;
+        a.setAttribute("aria-checked",b.getAttribute("aria-checked"));
+        a.value=b.value;a.disabled=false;
+        kept.push(old);
+        return old;
+      });
+      Array.from(menu.children).forEach(function(c){if(kept.indexOf(c)<0)c.remove()});
+      // Kept forms are already in order, so the rest goes in around them.
+      var prev=null;
+      nodes.forEach(function(n){
+        if(kept.indexOf(n)<0){if(prev)prev.after(n);else menu.prepend(n)}
+        prev=n;
+      });
       var dot=page.querySelector(".gear-dot"),old=gear.querySelector(".gear-dot");
       if(dot&&!old)gear.appendChild(dot);
       if(!dot&&old)old.remove();
