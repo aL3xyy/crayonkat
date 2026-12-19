@@ -60,7 +60,13 @@ Results are saved in `crayonkat.db`, next to the monitors file, or wherever `-db
 CrayonKat can send a message to Discord or Telegram when a site goes down and when it's back. Open **Alerts** in the dashboard, pick one, and follow the steps there. **Send test message** tries it before you save. Nothing has to be restarted, and a site that's already down is reported right away.
 
 - **Discord:** in the channel's settings, open Integrations → Webhooks → New Webhook, and copy its link.
-- **Telegram:** write `/newbot` to [@BotFather](https://t.me/BotFather) and paste the token it answers with. Then press Start in your new bot, and CrayonKat finds the chat on its own. For a group, add the bot to it and send a message starting with `/` there.
+- **Telegram:** write `/newbot` to [@BotFather](https://t.me/BotFather) and paste the token it answers with. Then press Start in your new bot, and CrayonKat finds the chat on its own. For a group, add the bot to it and send a message starting with `/` there. Telegram hasn't been tried with a real bot yet, so please open an issue if something doesn't work.
+
+On the same page:
+
+- **Pause:** the switch at the top stops all alerts and keeps your details. A site that's still down when you turn them on again is reported. One that came back during the pause isn't.
+- **Remove:** deletes the saved link or token. If that channel was in use, alerts are off until you save another one.
+- **Your own words:** write the text for "down" and for "back up" yourself, or start from a suggestion. `{name}`, `{reason}` (like "timeout"), `{since}` and, for "back up", `{duration}` are filled in, and `{name}` is always needed. An empty field means the standard text.
 
 The details are saved in `crayonkat-alerts.json`, next to the monitors file. On Linux and macOS only you can read it. Keep it out of git: whoever has the link or the token can write as your bot. The page never shows them again.
 
@@ -91,7 +97,7 @@ The log says `alerts on` when the channel answers. Settings that can't be right 
 **What gets sent:**
 
 - **Down:** after two failed checks in a row, with the reason. **Back up:** on the first answer, with how long it was down.
-- Sites that go down within a few seconds share one message.
+- Sites that go down within a few seconds share one message, with a line for each.
 - Messages have the site's name, never its address.
 - If Discord or Telegram can't be reached, CrayonKat tries again until it works, and the Alerts page says why it didn't. If the site is back by then, you get one message that says it was down.
 - A restart doesn't repeat an alert. After a crash, one can arrive twice.

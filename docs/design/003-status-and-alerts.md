@@ -91,7 +91,9 @@ The handler only answers `GET /` exactly, so `/favicon.ico` and random paths get
 **Configuration** is on the dashboard's Alerts page (added 2026-12-19; a file to edit was too hard to find). It's saved in `crayonkat-alerts.json`, readable only by its owner, not in `monitors.json`, which people share and paste.
 
 - **Changes apply right away.** The alerter always runs, and its way to send can be swapped or taken away. After a change it tries at once instead of waiting out the old pause.
-- **Turned on while a site is down,** it reports that site. What ended while alerts were off is dropped.
+- **Every change is one locked step:** read, change, check, write, use. Otherwise a save that started before a Remove could bring the removed secret back.
+- **Pausing keeps everything and sends nothing,** also after a restart or a save. A site that's still down when alerts go on again is reported. What ended during the pause is dropped, and the page says so.
+- **Removing a channel** deletes its details from the file. If it was in use, alerts are off until another one is saved. They never move to another saved channel on their own, where nobody might expect them.
 - **The page never gets a saved secret back,** only whether there is one.
 - **Only Discord's own address is accepted** as a webhook, and only its path is used. Otherwise the test button would send requests to any address.
 - **Finding the Telegram chat:** the page asks `getUpdates` until someone wrote to the bot, so nobody has to look up an id.
@@ -114,6 +116,14 @@ At startup CrayonKat asks the channel if it works (`getChat`, or a `GET` on the 
 - **UNKNOWN changes nothing,** not even the count, so DOWN, UNKNOWN, DOWN still alerts. Rate limits and shutdown cancellations happen often and say nothing about the site.
 
 **A message** has the monitor's name, the reason and since when it's down, or for RECOVERED how long it was down. Never the target, for the same reason the page hides it.
+
+**Own texts:** one for "down" and one for "back up", each for one site. `{name}`, `{reason}`, `{since}` and, for "back up", `{duration}` are filled in.
+
+- **Many sites** still share one message: a heading like "3 sites are down", then the text once per site. The 🔴 and 🟢 in front are fixed, so down and up always look different.
+- **A text without `{name}`, with an unknown placeholder or with more than 200 characters is refused** when it's saved, not during an outage.
+- **Too many sites for one message** are left out whole, with "and 12 more". Cutting off the end could hide that some sites are back, and they'd still count as reported.
+- **It's plain text.** Discord's formatting and mentions are escaped, because names go through the same way.
+- **No live preview.** It would need the same code again in JavaScript. The test message shows the real result.
 
 The rules are shared with the outage list, and what was already sent is stored in the database, so a restart neither repeats an alert nor loses one ([006](006-history.md)). The status store stays a plain record of results, and the rules can be tested on their own.
 
