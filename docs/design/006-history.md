@@ -148,17 +148,17 @@ dashboard → list changes ↗
 
 **What a crash loses:** up to 5 seconds of checks. A rename in those seconds is lost too, and the site starts over. On a power cut, SQLite's WAL mode with `synchronous=NORMAL` may also lose the last few saves, but doesn't corrupt the file. Losing a few seconds of history is fine. Syncing the disk on every save to avoid it isn't worth it.
 
-**Stopping:** `Run` returns once every last result went through `onResult`. Then the writer saves what's left while the alert sender (003) sends its last messages. Both run at the same time under one 3 second limit, and the writer closes last so it can note what was sent. With the scheduler's 5 second grace period, that's 8 seconds, under Docker's 10.
+**Stopping:** `Run` returns once every last result went through `onResult`. Then the alerter (003) sends its last messages, for 2 seconds at most, and after it the writer saves what's left, for 2 seconds at most. The writer goes last so it can note what was sent. With the scheduler's 5 second grace period, that's 9 seconds, under Docker's 10.
 
 ## Outages
 
 An outage starts after **2 failed checks in a row**, counted from the first of them, and ends on the first UP or DEGRADED. UNKNOWN changes nothing. These are exactly the alert rules in 003, so there is one piece of code for both: an outage on the page and an alert on the phone can never disagree. "Last outage" on the status page follows them too, so a single failed check turns a site red but isn't an outage.
 
-That code is a pure function over the results, kept apart from the database. It doesn't wait for a save, so alerts will still go out when the disk is full.
+That code is a pure function over the results, kept apart from the database. It doesn't wait for a save, so alerts still go out when the disk is full.
 
 **After a restart** it picks up from the database: which outages are still open, and the last checks, so one failure before the restart and one after still count as two. Not if CrayonKat was off for longer than two intervals, because nobody knows what happened in between. An open outage isn't opened again.
 
-**An open outage doesn't prove anyone was told.** The program can die between saving the outage and sending the message. So when alerts are built, they add their own "DOWN sent" and "RECOVERED sent" times to `incidents`, set only after a message went out. At startup, an open outage with no "DOWN sent" time gets its alert. If the program dies right after sending but before saving that, the alert goes out twice. Twice is better than never.
+**An open outage doesn't prove anyone was told.** The program can die between saving the outage and sending the message. So `incidents` also has the times the two alerts went out (`down_sent_at`, `recovered_sent_at`), set only after a message was sent. At startup, an open outage with no "DOWN sent" time gets its alert. If the program dies right after sending but before saving that, the alert goes out twice. Twice is better than never.
 
 **A site that's removed or gets a new target** ends its open outage as `removed`, without a RECOVERED message. At startup the same happens to open outages of sites that aren't in the file. Otherwise adding the site back weeks later would continue one weeks-long outage and hide the new one.
 

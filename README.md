@@ -41,6 +41,10 @@ Uptime bars for the last 60 checks, response times and a clear headline that nam
   <img src="docs/assets/screens/status-details-down.png" width="900" alt="A row opened: connection refused, down since 22:27, and a response-time chart where the line stops">
 </p>
 
+#### Alerts on Telegram
+
+A message when a site goes down, with the reason, and one when it's back. A single failed check doesn't wake you up, and many sites going down at once is one message ([setup](docs/usage.md#telegram-alerts)).
+
 #### A history that survives restarts
 
 Uptime over 24 hours, 7 days and 30 days, every outage with its length and reason, and a 24-hour response-time chart. It's all in one file next to your settings.
@@ -79,7 +83,7 @@ Open <http://127.0.0.1:8080/admin> and add your first site. The status page is a
 
 CrayonKat is early, but it works today. Coming next:
 
-- Alerts by Telegram, email and webhook
+- Alerts by email and webhook
 - Prebuilt downloads
 
 ## License

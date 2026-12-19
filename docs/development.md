@@ -54,7 +54,7 @@ The tests don't need internet. They start real servers on `127.0.0.1` and cause 
 - [Requirements](design/000-requirements.md): what CrayonKat must do and why
 - [Probe design](design/001-probe.md): how `probe check` works, the decisions behind it, and its known limits
 - [Scheduler design](design/002-scheduler.md): how checks are timed and spread across workers, and how lateness is measured
-- [Status page and alerts design](design/003-status-and-alerts.md): the results store, the status page, and how alerts will work
+- [Status page and alerts design](design/003-status-and-alerts.md): the results store, the status page, and how alerts work
 - [Dashboard design](design/004-dashboard.md): adding and editing monitors in the browser, live changes to the scheduler, and the localhost-only security rules
 - [UI design](design/005-ui.md): the status page, its details, the theme switch and the cat
 - [History design](design/006-history.md): keeping results across restarts, uptime over days and outages

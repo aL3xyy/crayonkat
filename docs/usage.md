@@ -53,6 +53,38 @@ Results are saved in `crayonkat.db`, next to the monitors file, or wherever `-db
 - **If the file can't be opened,** CrayonKat stops with the reason. It never deletes or replaces the file. To start over, move it away yourself.
 - **If the disk is full,** the checks and the status page keep running, and the log says how many checks weren't saved.
 
+## Telegram alerts
+
+CrayonKat can send a Telegram message when a site goes down and when it's back.
+
+1. In Telegram, write `/newbot` to [@BotFather](https://t.me/BotFather) and pick a name. It answers with a **token** like `123456:ABC-def`. Keep it secret: whoever has it can write as your bot.
+2. Open a chat with your new bot and send it any message. A bot can't write to you first.
+3. Open `https://api.telegram.org/bot<token>/getUpdates` in a browser, with your token in place of `<token>`. The number after `"chat":{"id":` is your **chat id**. For a group, add the bot to it and send a message starting with `/` there. Group ids start with a minus.
+4. Put both in a file named `crayonkat.env` that only you can read (`chmod 600 crayonkat.env`), and don't add it to git:
+
+```
+CRAYONKAT_TELEGRAM_TOKEN=123456:ABC-def
+CRAYONKAT_TELEGRAM_CHAT_ID=987654321
+```
+
+Then start CrayonKat with it:
+
+- **Linux and macOS:** `set -a; . ./crayonkat.env; set +a; ./crayonkat`
+- **Windows (PowerShell):** set them with `$env:CRAYONKAT_TELEGRAM_TOKEN = "…"` and `$env:CRAYONKAT_TELEGRAM_CHAT_ID = "…"`, then start it from the same window
+- **systemd:** `EnvironmentFile=/path/to/crayonkat.env` in the service
+- **Docker:** `--env-file crayonkat.env`
+
+The log says `telegram alerts on` when the token works and the bot knows the chat. With only one of the two set, CrayonKat doesn't start. With neither, alerts are off.
+
+**What gets sent:**
+
+- **Down:** after two failed checks in a row, with the reason. **Back up:** on the first answer, with how long it was down.
+- Sites that go down within a few seconds share one message.
+- Messages have the site's name, never its address.
+- If Telegram can't be reached, CrayonKat tries again until it works. If the site is back by then, you get one message that says it was down.
+- A restart doesn't repeat an alert. After a crash, one can arrive twice.
+- If the machine or its internet is off, no alert can get out. CrayonKat can't report its own outage.
+
 ## Checking one target from the terminal
 
 The `probe check` command checks one target and reports the result. A web URL gets an HTTP check, `tcp://host:port` checks that a port accepts connections, `dns://host` checks that a name still resolves, and `tls://host:port` checks the site's certificate:

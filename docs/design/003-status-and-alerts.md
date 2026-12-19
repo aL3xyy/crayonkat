@@ -1,6 +1,6 @@
 # 003 — Status page and alerts
 
-Status: Draft · before the v0 deploy · written before the code
+Status: Built, with Telegram as the only channel so far · the alerts part was updated on 2026-12-19 to match the code
 
 ## Problem
 
@@ -21,9 +21,9 @@ The deploy waits until both exist.
 
 **Out, for now:**
 
-- Email alerts (next, after Telegram)
-- Stored history, charts, and history that survives a restart (Phase 3, with a database)
-- Login, and adding monitors from the page
+- Email and webhook alerts (next, after Telegram)
+- Stored history, which has its own design now ([006](006-history.md))
+- Login, and adding monitors from the page ([004](004-dashboard.md))
 - Multiple regions and the majority vote
 
 ## How results flow
@@ -39,9 +39,7 @@ It's called for every result, including ones drained during the shutdown grace p
 **The callback must not block.** It runs on the scheduler's only goroutine, the one that hands out every job. Anything slow in it, like a Telegram call that hangs for 10s, would freeze all scheduling and show up as false lateness and skipped runs. So the callback only does two quick things:
 
 1. Records the result in the store, which holds a mutex for a few microseconds.
-2. Hands the result to the alerter with a non-blocking send on a buffered channel.
-
-If the alerter's channel is ever full, that result is dropped for alerting and logged. Blocking the scheduler would be worse: every monitor would go blind, not just one alert. The alerter only does quick bookkeeping per result, so the channel only fills if something is badly wrong.
+2. Hands the result to the history writer ([006](006-history.md)), which works out if an outage started or ended and tells the alerter. The alerter only adds it to a list in memory.
 
 ## Status page
 
@@ -67,7 +65,7 @@ A summary at the top says "All systems up" or how many monitors are down. The pa
 
 When every result is left out, there's no uptime % to show, so the page shows "–" instead of 0% or a division by zero.
 
-**History** is the last 60 checks per monitor, kept in memory in a ring buffer: a fixed array where the newest result overwrites the oldest. That's 10 minutes on a 10s monitor and an hour on a 1m monitor, so the page says "last 60 checks", never "24h". It's lost on restart until Phase 3 adds a database.
+**History** is the last 60 checks per monitor, kept in memory in a ring buffer: a fixed array where the newest result overwrites the oldest. That's 10 minutes on a 10s monitor and an hour on a 1m monitor, so the page says "last 60 checks", never "24h". After a restart they're read back from the history file ([006](006-history.md)).
 
 **Privacy:** the page shows names only, never targets. Targets can be internal hosts like `tcp://db:5432`, and once the page is public anyone could read them.
 
@@ -95,7 +93,9 @@ The handler only answers `GET /` exactly, so `/favicon.ico` and random paths get
 - `CRAYONKAT_TELEGRAM_TOKEN`: the bot's token
 - `CRAYONKAT_TELEGRAM_CHAT_ID`: where messages go
 
-If they aren't set, alerts are off, and the startup log says so.
+If neither is set, alerts are off, and the startup log says so. Only one of them, or a token that can't be right, is a startup error. They aren't flags, because everyone on the machine can read the flags of a running program.
+
+At startup CrayonKat asks Telegram about the chat (`getChat`), so a typo shows up in the log right away and not during the first outage. That happens in the background and never stops the program: without internet, the checks still have to run.
 
 **Rules:**
 
@@ -104,23 +104,23 @@ If they aren't set, alerts are off, and the startup log says so.
 - **UP or DEGRADED resets the failure count,** so DOWN, UP, DOWN sends nothing.
 - **UNKNOWN changes nothing,** not even the count, so DOWN, UNKNOWN, DOWN still alerts. Rate limits and shutdown cancellations happen often and say nothing about the site.
 
-**A message** has the monitor's name, the status and reason, and for RECOVERED how long it was down. Never the target, for the same reason the page hides it.
+**A message** has the monitor's name, the reason and since when it's down, or for RECOVERED how long it was down. Never the target, for the same reason the page hides it.
 
 The rules are shared with the outage list, and what was already sent is stored in the database, so a restart neither repeats an alert nor loses one ([006](006-history.md)). The status store stays a plain record of results, and the rules can be tested on their own.
 
-**Sending:** a separate sender goroutine sends the messages, so a slow Telegram never reaches the scheduler or the alerter.
+**Sending** happens on the alerter's own goroutine, so a slow Telegram never reaches the scheduler.
 
-- **The alerter hands alerts to the sender without blocking,** the same way the scheduler hands results to the alerter. If the sender's queue is full, the alert is logged and dropped. Otherwise a stuck sender would fill the alerter's queue, and dropped results would break the "2 in a row" counts.
-- **Alerts are batched.** Telegram allows about one message a second per chat. When the server's own network has a blip, every monitor goes DOWN at once, and one message per monitor would hit rate limits and leave RECOVERED messages stuck behind a backlog. So the sender collects alerts for a few seconds and sends one message: "3 down: shop, api, blog".
-- **Retries:** each send gets a 5s timeout and up to 3 tries, with growing waits in between (backoff with jitter). A 429's wait time is used, up to 30s. If every try fails, the alert is logged and dropped.
-- **The bot token is never logged.** It sits in the URL path (`/bot<token>/sendMessage`), and Go's URL errors print the whole URL. So send errors are logged without the URL, and a test checks the log never contains the token.
+- **Alerts are batched.** Telegram allows about one message a second per chat. When the server's own network has a blip, every monitor goes DOWN at once, and one message per monitor would hit rate limits. So the alerter waits 5 seconds and sends one message, with the first 10 names per group.
+- **Nothing is dropped.** The first plan was to give up after 3 tries. But when the network at home is down, every site looks down and no message gets out, so exactly those alerts would be lost. Now an alert stays until it's sent. The wait between tries doubles from 5 seconds to 5 minutes, plus a random bit. A 429's wait time is respected.
+- **What's sent is the current state, not a queue of old messages.** The alerter keeps one entry per outage. If a site is back before its DOWN alert got out, there's one message: "shop was down for 12 min, and is back up". So the list can't grow without end either.
+- **A removed site** sends nothing more. Nobody knows if it came back.
+- **The bot token is never logged.** It sits in the URL path (`/bot<token>/sendMessage`), and Go's URL errors print the whole URL. So the URL and the token are taken out of every error. Redirects aren't followed, because that could show the URL to another server.
 
-**Shutdown order**, so nothing panics and the process still stops before Docker's 10s kill:
+**Shutdown order**, so nothing is lost and the process still stops before Docker's 10s kill:
 
-1. `Run` returns, after the grace period has drained every result through `onResult`.
-2. The alerter's channel is closed. It's closed only now, because closing it earlier would make the drain send on a closed channel and panic.
-3. The alerter handles what's left, then closes the sender's channel.
-4. The sender flushes what's queued, at the same time as the history writer ([006](006-history.md)), with a hard 3s deadline on its own context (`context.WithoutCancel`), since the signal context is already cancelled. Whatever can't go out in time is logged.
+1. `Run` returns after the 5s grace period, when every last result went through `onResult`.
+2. The alerter tries once more to send what's waiting, for 2s at most. It has its own context (`context.WithoutCancel`), since the signal context is already cancelled.
+3. The history writer saves, for 2s at most. It's last so it can note which alerts went out. Whatever wasn't sent goes out after the next start.
 
 ## Testing
 
@@ -128,12 +128,16 @@ The rules are shared with the outage list, and what was already sent is stored i
 - **The store:** the ring buffer wraps at 60 and returns results oldest to newest after wrapping (65 records), a snapshot is a copy, monitors keep file order, a result for an unknown name is dropped, and Record and Snapshot run at the same time under `-race`.
 - **The scheduler:** `onResult` gets every result, including one that finishes during the grace period.
 - **The handler:** `httptest`: 200 with names and statuses on the page, no targets anywhere in it, 404 for other paths.
-- **Telegram:** a fake Telegram server built with `httptest`: a normal send, a batch, a 429 with a wait time, a server that never answers, and a check that the token never shows up in the log.
-- **Shutdown:** an alert queued at the stop still goes out within the 3s deadline, and nothing panics.
+- **Telegram:** a fake Telegram server built with `httptest`: a normal send, a 429 with a wait time, a refusal, and a check that the token never shows up in an error.
+- **The alerter:** batches, retries and waits, with a fake clock (`testing/synctest`), and what's told again after a restart.
+- **Shutdown:** an alert from right before the stop still goes out, and a stuck send is broken off after 2s.
 
 ## Risks
 
 - **A crash right after sending can repeat an alert.** The message went out, but the note that it did wasn't saved yet ([006](006-history.md)). Twice is better than never.
 - **One location still means false alarms.** If the server's own network has trouble, every monitor looks down. "2 failures in a row" softens it; the real fix is the multi-region vote.
 - **A public page shows monitor names.** Pick names you're fine with strangers seeing.
-- **Telegram can be blocked or down.** Alerts are then lost, only logged. Email as a second channel helps later.
+- **Telegram can be blocked or down.** Alerts then wait until it works again. Email as a second channel helps later.
+- **A site that goes up and down all the time** sends two messages each time. Two failures in a row soften that, but nothing limits it yet.
+- **An outage can end right before a stop, with no alert sent.** If the last try fails too, it's never reported. After a restart it looks like any old outage from before alerts were turned on, and reporting all of those would be worse. It's still in the outage list.
+- **CrayonKat can't report that its own machine is off.**
