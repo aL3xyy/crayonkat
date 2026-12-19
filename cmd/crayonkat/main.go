@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/aL3xyy/crayonkat/internal/alert"
 	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
@@ -106,6 +107,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	alerts, err := startAlerts(ctx, writer)
+	if err != nil {
+		return err
+	}
 	// Dashboard saves reach the scheduler through this channel. A small
 	// buffer so a save rarely waits for the loop at all.
 	changes := make(chan []scheduler.Monitor, 8)
@@ -176,15 +181,54 @@ func run() error {
 	// saved too. The server started stopping when the scheduler did, so this
 	// adds no time.
 	<-serverStopped
-	// Run handed over its last result, so nothing calls Record anymore. With
-	// the scheduler's 5s before this, the whole stop stays under Docker's 10s.
-	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	// Run handed over its last result, so nothing calls Record anymore. The
+	// alerts go first, so the history can note which ones went out. With the
+	// scheduler's 5s before this, the whole stop stays under Docker's 10s.
+	if alerts != nil {
+		alertCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		alerts.Stop(alertCtx)
+	}
+	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	if err := writer.Stop(saveCtx); err != nil {
 		slog.Error("stop history", "err", err)
 	}
 	slog.Info("stopped")
 	return nil
+}
+
+// startAlerts turns on Telegram alerts if they're set up, and returns nil if
+// they aren't. The settings are environment variables, because a flag would
+// show the token to everyone who can list the running programs.
+func startAlerts(ctx context.Context, writer *history.Writer) (*alert.Alerter, error) {
+	token, chat := os.Getenv("CRAYONKAT_TELEGRAM_TOKEN"), os.Getenv("CRAYONKAT_TELEGRAM_CHAT_ID")
+	if token == "" && chat == "" {
+		slog.Info("alerts off: set CRAYONKAT_TELEGRAM_TOKEN and CRAYONKAT_TELEGRAM_CHAT_ID to get them on Telegram")
+		return nil, nil
+	}
+	telegram, err := alert.NewTelegram(token, chat)
+	if err != nil {
+		return nil, fmt.Errorf("set up alerts: %w", err)
+	}
+	// A typo should show up now, not during the first outage. In the
+	// background, and only logged: without internet at the start, the checks
+	// still have to run.
+	go func() {
+		err := telegram.Check(ctx)
+		switch {
+		case ctx.Err() != nil: // Stopped before the answer came.
+		case err != nil:
+			slog.Error("telegram alerts may not work", "err", err)
+		default:
+			slog.Info("telegram alerts on")
+		}
+	}()
+	alerts := alert.Start(ctx, telegram.Send, writer.AlertSent)
+	if err := writer.OnOutage(ctx, alerts.Notify); err != nil {
+		return nil, err
+	}
+	return alerts, nil
 }
 
 // logStart says where to open the pages. On a wildcard address like :8080 it
