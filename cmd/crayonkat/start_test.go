@@ -1,14 +1,20 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"github.com/aL3xyy/crayonkat/internal/probe"
+	"github.com/aL3xyy/crayonkat/internal/scheduler"
 	"github.com/aL3xyy/crayonkat/internal/status"
 )
 
@@ -88,6 +94,64 @@ func TestAlreadyRunning(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTakePort(t *testing.T) {
+	first, _, err := takePort(t.Context(), "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := first.Addr().String()
+	srv := &http.Server{Handler: status.Handler(status.NewStore(nil), status.Options{})}
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(first) }()
+
+	if _, running, err := takePort(t.Context(), addr); running != "http://"+addr || err != nil {
+		t.Errorf("while it runs: %q, %v, want its address", running, err)
+	}
+
+	// The server is gone, but the program is still saving.
+	if err := srv.Shutdown(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-served; !errors.Is(err, http.ErrServerClosed) {
+		t.Errorf("Serve = %v, want ErrServerClosed", err)
+	}
+	if ln, err := net.Listen("tcp", addr); err == nil {
+		ln.Close()
+		t.Error("the port is free before the program is done")
+	}
+
+	// Now it's done, while the second one is already waiting.
+	const saving = 300 * time.Millisecond
+	began := time.Now()
+	time.AfterFunc(saving, first.release)
+	second, running, err := takePort(t.Context(), addr)
+	if running != "" || err != nil {
+		t.Fatalf("after it stopped: %q, %v, want the port", running, err)
+	}
+	defer second.release()
+	if waited := time.Since(began); waited < saving {
+		t.Errorf("got the port after %v, before the first one was done", waited)
+	}
+}
+
+func TestEndSoon(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const grace = time.Second
+		stop, closeWindow := context.WithCancel(t.Context())
+		// A check that hangs until it's told to end.
+		check := endSoon(stop, grace, func(ctx context.Context, _ scheduler.Monitor) probe.Result {
+			<-ctx.Done()
+			return probe.Result{Reason: probe.ReasonCanceled}
+		})
+		began := time.Now()
+		time.AfterFunc(time.Minute, closeWindow)
+		check(t.Context(), scheduler.Monitor{})
+		if took := time.Since(began); took != time.Minute+grace {
+			t.Errorf("the check ended after %v, want %v after the stop", took, grace)
+		}
+	})
 }
 
 func TestVersionName(t *testing.T) {

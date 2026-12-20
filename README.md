@@ -90,7 +90,7 @@ Add, edit and remove sites from the browser. Changes apply right away, no restar
 
 Download the file for your system from the [newest release](https://github.com/aL3xyy/crayonkat/releases/latest): Windows, macOS or Linux, on x86-64 or ARM64.
 
-- **Windows:** [download `crayonkat-windows-amd64.exe`](https://github.com/aL3xyy/crayonkat/releases/latest/download/crayonkat-windows-amd64.exe) and double-click it. Windows may warn that it doesn't know the program, because it isn't signed with a paid certificate. Click **More info**, then **Run anyway**. The dashboard opens in your browser.
+- **Windows:** [download `crayonkat-windows-amd64.exe`](https://github.com/aL3xyy/crayonkat/releases/latest/download/crayonkat-windows-amd64.exe) and double-click it. Windows may warn that it doesn't know the program, because it isn't signed with a paid certificate. Click **More info**, then **Run anyway**. From v0.2.0 on it has its own window, and closing that stops it. Before that, the dashboard opens in your browser.
 - **macOS:** in a terminal, `chmod +x crayonkat-darwin-arm64`, then `./crayonkat-darwin-arm64`. If macOS blocks it, allow it under **System Settings → Privacy & Security**. Use `darwin-amd64` on an Intel Mac.
 - **Linux:** `chmod +x crayonkat-linux-amd64`, then `./crayonkat-linux-amd64`. Use `linux-arm64` on a Raspberry Pi with a 64-bit system.
 
@@ -114,7 +114,6 @@ Or run it on a server with Docker: `cp monitors.example.json monitors.json`, the
 CrayonKat is early, but it works today. Coming next:
 
 - A finished Docker image to download, so a server doesn't have to build it
-- A tray icon on Windows, so you can see it's running
 - Alerts by email and webhook
 - Installing a new version from the dashboard with one click
 

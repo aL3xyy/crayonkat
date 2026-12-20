@@ -1,7 +1,7 @@
 // Command crayonkat checks every monitor in a JSON file on its own interval,
 // forever, logs each result, saves it to a history file and serves a status
 // page with the recent ones.
-// Ctrl+C or SIGTERM stops it cleanly.
+// Ctrl+C or SIGTERM stops it cleanly, and so does closing its window on Windows.
 package main
 
 import (
@@ -9,6 +9,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -29,24 +30,21 @@ import (
 )
 
 func main() {
-	clicked := doubleClicked()
-	err := run(clicked)
+	how := startedHow()
+	err := run(how)
 	if err == nil {
 		return
 	}
-	fmt.Fprintln(os.Stderr, "error:", err)
-	if clicked {
-		// The window closes with the program, and the error with it.
-		fmt.Fprintln(os.Stderr, "\nPress Enter to close this window.")
-		_, _ = fmt.Scanln()
+	if how.terminal {
+		fmt.Fprintln(os.Stderr, "error:", err)
+	} else {
+		showError(err)
 	}
 	os.Exit(1)
 }
 
 // run holds the real work, so every failure comes back as one error for main to print.
-// clicked means that it was started from the desktop, by someone who may never
-// look at a terminal.
-func run(clicked bool) error {
+func run(how start) error {
 	path := flag.String("monitors", "", "file with the monitors to check (default monitors.json in the current folder, or in %LocalAppData%\\CrayonKat on Windows)")
 	dbPath := flag.String("db", "", "file that keeps the history (default crayonkat.db next to the monitors file)")
 	workers := flag.Int("workers", 100, "how many checks can run at once")
@@ -59,6 +57,7 @@ func run(clicked bool) error {
 	// IPs, not names: a test that needs DNS would blame the internet for a
 	// broken DNS. Empty turns the internet check off.
 	internetHosts := flag.String("internet-hosts", online.DefaultHosts, "IP:port list to test when a check gets no answer, to tell a dead connection from a dead site (empty turns it off)")
+	window := flag.Bool("window", how.window, "show CrayonKat in its own window, and stop when that's closed (Windows only)")
 	showVersion := flag.Bool("version", false, "print the version and stop")
 	flag.Parse()
 	if *showVersion {
@@ -93,9 +92,6 @@ func run(clicked bool) error {
 		return err
 	}
 
-	// One result per line on stdout, as key=value pairs that are easy to read and grep.
-	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, nil)))
-
 	// Ctrl+C (SIGINT) or a polite stop from kill, Docker or systemd (SIGTERM)
 	// cancels ctx, which stops the scheduler and the status page.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -107,18 +103,29 @@ func run(clicked bool) error {
 	// that runs without its page. This only covers startup: if serving fails
 	// later (rare, Go retries temporary errors), it's logged and the checks
 	// keep running.
-	ln, err := net.Listen("tcp", *addr)
-	if err != nil {
-		url := alreadyRunning(ctx, *addr)
-		if url == "" {
-			return fmt.Errorf("serve status page: %w", err)
-		}
-		if clicked {
-			return openBrowser(url)
-		}
-		return fmt.Errorf("CrayonKat is already running at %s", url)
+	ln, running, err := takePort(ctx, *addr)
+	switch {
+	case err != nil:
+		return fmt.Errorf("serve status page: %w", err)
+	case running != "" && *window:
+		return showRunning(running)
+	case running != "":
+		return fmt.Errorf("CrayonKat is already running at %s", running)
 	}
-	defer ln.Close() // For the errors below, the server closes it too.
+	defer ln.release()
+
+	// One result per line, as key=value pairs that are easy to read and grep.
+	// On stdout, or in a file when there's no terminal to read it in.
+	log := io.Writer(os.Stdout)
+	if *window || !how.terminal {
+		file, err := openLog(filepath.Join(filepath.Dir(file), "crayonkat.log"), logLimit)
+		if err != nil {
+			return fmt.Errorf("open the log: %w", err)
+		}
+		defer file.Close()
+		log = file
+	}
+	slog.SetDefault(slog.New(slog.NewTextHandler(log, nil)))
 
 	// One client shared by every HTTP check. Keep-alive is off so each check
 	// does DNS, TCP and TLS from scratch like a real visitor, instead of reusing
@@ -133,6 +140,11 @@ func run(clicked bool) error {
 	internet := online.New(hosts, filepath.Join(filepath.Dir(file), "crayonkat-internet.json"))
 	check := func(ctx context.Context, m scheduler.Monitor) probe.Result {
 		return internet.Explain(ctx, probe.CheckTarget(ctx, client, m.Target, m.Expect))
+	}
+	if *window {
+		// Someone who closes the window wants it gone, and may open it again
+		// right away. So no 5 seconds for a check that hangs.
+		check = endSoon(ctx, time.Second, check)
 	}
 
 	// The store keeps recent results for the status page. Record only takes a
@@ -233,15 +245,23 @@ func run(clicked bool) error {
 	}()
 
 	logStart(ln.Addr().(*net.TCPAddr), file, dbFile, len(monitors), *workers, local)
-	if clicked && local {
-		slog.Info("CrayonKat runs until this window is closed")
-		page := "http://" + ln.Addr().String()
-		if len(monitors) == 0 {
+	if *window {
+		how.leaveTerminal()
+		// Not ln.Addr: with -addr :8080 that's no address a page can be opened at.
+		page := "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(ln.Addr().(*net.TCPAddr).Port))
+		if len(monitors) == 0 && local {
 			page += "/admin"
 		}
-		if err := openBrowser(page); err != nil {
-			slog.Warn("open the browser", "err", err)
-		}
+		go func() {
+			// Closing the window is how people stop it, so it does what Ctrl+C does.
+			defer stop()
+			if err := openWindow(ctx, page, filepath.Join(filepath.Dir(file), "crayonkat-window")); err != nil {
+				slog.Error("stopping, because there's no window", "err", err)
+				if ctx.Err() == nil {
+					showError(err)
+				}
+			}
+		}()
 	}
 	scheduler.Run(ctx, monitors, *workers, check, onResult, changes)
 	// Wait for a dashboard save that's still running, so its list change is

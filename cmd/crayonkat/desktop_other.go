@@ -1,0 +1,21 @@
+//go:build !windows
+
+package main
+
+import (
+	"context"
+	"errors"
+)
+
+// The window is only for Windows. Elsewhere CrayonKat is started from a
+// terminal or by a service manager, and the browser shows its pages.
+
+func startedHow() start { return start{terminal: true, leaveTerminal: func() {}} }
+
+func openWindow(context.Context, string, string) error {
+	return errors.New("the window only works on Windows")
+}
+
+func showRunning(string) error { return nil }
+
+func showError(error) {}

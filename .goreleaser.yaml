@@ -20,7 +20,8 @@ builds:
       - -trimpath
     ldflags:
       # Smaller file. No -X version flag: Go puts the git tag in on its own.
-      - -s -w
+      # On Windows a desktop program, so no console opens next to its window.
+      - -s -w{{ if eq .Os "windows" }} -H=windowsgui{{ end }}
     # The same commit always gives the same file dates.
     mod_timestamp: "{{ .CommitTimestamp }}"
 

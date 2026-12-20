@@ -52,3 +52,7 @@ docs/ROADMAP.md
 
 # GoReleaser output
 /dist/
+
+# The log and the window's cache, on Windows
+/crayonkat*.log
+/crayonkat-window/

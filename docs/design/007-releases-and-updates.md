@@ -1,6 +1,6 @@
 # 007 — Downloads and updates
 
-Status: In progress · version, data folder, double-click start, signed list and release build are done; the update notice isn't yet
+Status: In progress · everything for v0.1.0 is done. For v0.2.0: a window of its own on Windows, then the Install button
 
 ## Problem
 
@@ -19,7 +19,6 @@ Trying CrayonKat needs Go, git and a terminal. Most people have none of them. An
 **Out, for now:**
 
 - **The Install button.** Replacing a running program safely, and going back when the new one doesn't start, is the hardest part of this note, and a notice with a link already gets people to the fix. Planned after v0.1.0, using [go-selfupdate](https://github.com/creativeprojects/go-selfupdate) for the swap instead of writing it by hand. The design is kept below under "Installing (later)".
-- A window of its own instead of the browser (v0.2.0, Windows only)
 - Installing from the page on macOS and Linux. They get a link. Servers are updated in their own ways (systemd, Docker), and restarting under each of them is a project of its own.
 - Installing without a click. A monitor that restarts on its own at night isn't what people expect.
 - A paid certificate for signing the Windows program. Windows warns about the download until then, and the README says so.
@@ -40,11 +39,23 @@ Everything is in the folder of the monitors file. It's picked in this order:
 
 Without the third rule, a double-clicked download would fill the Downloads folder with files. Moving data later is harder than picking the right place now.
 
-## Starting with a double-click
+## Starting with a double-click (up to v0.1.2)
 
 - Windows opens a console for the program. If nobody else uses that console, it was a double-click, and CrayonKat opens the browser.
 - An error waits for Enter, or the window would be gone before anyone can read it.
 - **A second start** opens the page of the first one. The port is taken before the history file is opened, so it works like a lock: a second CrayonKat never touches the file of the first.
+
+## A window of its own (v0.2.0, Windows)
+
+With v0.1 people closed the browser tab and couldn't tell that CrayonKat was still running. Now it's one window, and what you see is what runs.
+
+- **Closing the window stops CrayonKat,** the same way as Ctrl+C. The price: nothing is checked and no alert goes out until it's opened again. A tray icon would avoid that, but then something runs that people don't see.
+- **The page is drawn by WebView2,** through [go-webview2](https://github.com/jchv/go-webview2). It's part of Windows 11 and needs no C compiler, so one laptop still builds for every system. Bringing a browser along, like Electron does, would add more than 100 MB. WebView2 runs in processes of its own, which end with CrayonKat.
+- **The same local server as before** is behind it, so every page and every security rule stays the same. Links to other sites open in the real browser.
+- **The download is built as a desktop program,** so no console opens. The log goes to a file with a size limit, an error at the start is shown in a box, and `-version` connects to the terminal it was started from.
+- **The port stays taken until the history is saved.** Closing and opening again quickly would otherwise put two CrayonKats on one history file. The second one waits for the first.
+- **No WebView2:** the page opens in the browser, and a small box stays open to stop CrayonKat. Something has to be there to close.
+- **Windows shutting down** ends it without a goodbye. Checks are saved every 5 seconds, so that's what can be lost.
 
 ## Who can publish an update
 
@@ -103,4 +114,4 @@ Not in v0.1.0, see Scope. The plan for when it comes:
 
 - **Windows may warn about the download or block it,** because it isn't signed with a paid certificate. An antivirus may not like a program that replaces itself. Both have to be tried on a real machine.
 - **macOS blocks unsigned downloads** until they're allowed by hand, and nobody has tried it there yet.
-- **Closing the console window** gives CrayonKat about 5 seconds before Windows ends it. The last seconds of history can be lost.
+- **Closing the console window** (a build without the desktop setting) gives CrayonKat about 5 seconds before Windows ends it. The last seconds of history can be lost.

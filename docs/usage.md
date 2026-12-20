@@ -50,7 +50,7 @@ CrayonKat also serves a **status page** at <http://127.0.0.1:8080>. The headline
 
 Targets are never shown by default, only names, so the page is safe to share. `-show-links` adds a "Visit site" link for `http(s)` monitors (without any password or query string in the address); `tcp://`, `dns://` and `tls://` targets stay hidden even then.
 
-Flags: `-monitors` (default `monitors.json`, see [where things are saved](#where-things-are-saved)), `-version` (print the version and stop), `-workers` (default `100`), `-show-links` (default off), `-db` (the history file, default `crayonkat.db` next to the monitors file), `-internet-hosts` (see [no internet](#no-internet)) and `-addr` (default `127.0.0.1:8080`, so only this machine can open the page). Use `-addr :8080` to make the page reachable from other machines, which is also what a Docker container needs, since a port mapping can't reach `127.0.0.1` inside it. The startup log then lists the machine's network addresses, like `http://192.168.1.20:8080`, to open from a phone on the same WiFi.
+Flags: `-monitors` (default `monitors.json`, see [where things are saved](#where-things-are-saved)), `-version` (print the version and stop), `-window` (Windows only, see [the window](#the-window-on-windows)), `-workers` (default `100`), `-show-links` (default off), `-db` (the history file, default `crayonkat.db` next to the monitors file), `-internet-hosts` (see [no internet](#no-internet)) and `-addr` (default `127.0.0.1:8080`, so only this machine can open the page). Use `-addr :8080` to make the page reachable from other machines, which is also what a Docker container needs, since a port mapping can't reach `127.0.0.1` inside it. The startup log then lists the machine's network addresses, like `http://192.168.1.20:8080`, to open from a phone on the same WiFi.
 
 **The dashboard only works on the machine CrayonKat runs on**, because there's no login yet. It's turned off with `-addr :8080`, and then monitors are edited in the file. Even on localhost, requests that name another host (DNS rebinding), requests marked by a proxy or tunnel, and forms posted from other websites (cross-site request forgery) are refused. Don't point a reverse proxy or tunnel at the default `127.0.0.1:8080`: use `-addr :8080` for that, which turns the dashboard off.
 
@@ -64,7 +64,16 @@ The monitors, the history, the alert settings and the pictures are all in one fo
 - **Otherwise it's the folder CrayonKat was started in.**
 - **On Windows,** it's `%LocalAppData%\CrayonKat`, unless the folder it was started in already has a `monitors.json` or a `crayonkat.db`.
 
-**Double-clicking it on Windows** opens the dashboard in the browser, or the status page once there are monitors. A window with the log stays open, and closing it stops CrayonKat. Double-clicking it again just opens the page.
+### The window on Windows
+
+From v0.2.0 on, CrayonKat has its own window on Windows. Up to v0.1.2 it opens in the browser, next to a window with the log.
+
+- **Closing it stops everything.** Nothing is left running, so no site is checked and no alert is sent until you open it again. Minimize it to keep it running.
+- **Opening it a second time** brings the window that's already there to the front.
+- **Links to other sites** open in your browser.
+- **The log** is in `crayonkat.log` in the folder above. At 5 MB it becomes `crayonkat.old.log` and a new one starts.
+- **Without a window,** for a server or the Task Scheduler: `-window=false`. From a terminal the log is shown there, otherwise it goes to the file.
+- **It needs the WebView2 Runtime,** which comes with Windows 11 and most of Windows 10. Without it the page opens in your browser, and a small box stays open to stop CrayonKat.
 
 ## Docker
 

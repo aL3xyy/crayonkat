@@ -5,12 +5,23 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"time"
+
+	"github.com/aL3xyy/crayonkat/internal/probe"
+	"github.com/aL3xyy/crayonkat/internal/scheduler"
 )
+
+// start says how CrayonKat was started.
+type start struct {
+	window   bool // From the desktop, so it opens its own window.
+	terminal bool // Someone can read what it prints.
+	// leaveTerminal lets go of a terminal that's only borrowed, so closing that
+	// or pressing Ctrl+C there doesn't stop a CrayonKat with its own window.
+	leaveTerminal func()
+}
 
 // version is the git tag this was built from, like v0.1.0. In between tags
 // Go makes up a longer one with the commit in it.
@@ -73,6 +84,45 @@ func exists(path string) bool {
 	return err == nil
 }
 
+// takePort opens addr. If a CrayonKat is running there, it returns the address
+// of its page instead.
+func takePort(ctx context.Context, addr string) (port heldPort, running string, err error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		if running = alreadyRunning(ctx, addr); running != "" {
+			return heldPort{}, running, nil
+		}
+		// One that was still stopping is gone by now.
+		ln, err = net.Listen("tcp", addr)
+	}
+	if err != nil {
+		return heldPort{}, "", err
+	}
+	return heldPort{ln.(*net.TCPListener)}, "", nil
+}
+
+// heldPort stays taken when the server closes it, until release. The last
+// checks are saved after the server stopped, and the port is what keeps a
+// second CrayonKat away from the history until then.
+type heldPort struct{ *net.TCPListener }
+
+// Close makes the server stop waiting for visitors, with a deadline that's
+// already over.
+func (p heldPort) Close() error { return p.SetDeadline(time.Unix(1, 0)) }
+
+func (p heldPort) release() { _ = p.TCPListener.Close() }
+
+// endSoon gives checks that are still running only this much longer once stop
+// ends. They come back as canceled, not as down.
+func endSoon(stop context.Context, grace time.Duration, check scheduler.CheckFunc) scheduler.CheckFunc {
+	return func(ctx context.Context, m scheduler.Monitor) probe.Result {
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		defer context.AfterFunc(stop, func() { time.AfterFunc(grace, cancel) })()
+		return check(ctx, m)
+	}
+}
+
 // alreadyRunning returns the address of the CrayonKat that answers at addr,
 // or nothing if it's another program.
 func alreadyRunning(ctx context.Context, addr string) string {
@@ -84,8 +134,9 @@ func alreadyRunning(ctx context.Context, addr string) string {
 		host = "127.0.0.1"
 	}
 	url := "http://" + net.JoinHostPort(host, port)
-	// The other one may have started a moment ago and still be loading.
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	// The other one may have started a moment ago and still be loading, or
+	// be on its way out, which takes up to 9 seconds.
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -100,9 +151,4 @@ func alreadyRunning(ctx context.Context, addr string) string {
 		return ""
 	}
 	return url
-}
-
-// openBrowser opens url in the usual browser on Windows.
-func openBrowser(url string) error {
-	return exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
 }
