@@ -63,7 +63,7 @@ func (l longReader) read(ctx context.Context, m MonitorStatus, now time.Time) (l
 }
 
 // detailHandler serves /m/{name}. An unknown name is a 404.
-func detailHandler(store *Store, opts Options) http.HandlerFunc {
+func detailHandler(store *Store, opts Options, a *admin) http.HandlerFunc {
 	long := longReader{opts.History, make(chan struct{}, maxLongReads)}
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
@@ -73,6 +73,7 @@ func detailHandler(store *Store, opts Options) http.HandlerFunc {
 			}
 			now := time.Now()
 			p := buildDetail(m, now, opts, fromThisMachine(r))
+			p.Nav = a.publicNav(w, r)
 			if opts.History != nil {
 				view, err := long.read(r.Context(), m, now)
 				// Without it the page still has the recent checks. A
@@ -98,7 +99,6 @@ func buildDetail(m MonitorStatus, now time.Time, opts Options, fromHere bool) de
 	admin := opts.Monitors != nil
 	local := admin && fromHere
 	p := detailPage{
-		Nav:     nav{Active: "status", Admin: admin},
 		Local:   local,
 		Row:     buildRow(m, now, opts.ShowLinks),
 		Address: addressFor(m.Target, opts.ShowLinks, local),

@@ -10,7 +10,7 @@ import (
 func TestListReadsFieldsItDoesntKnow(t *testing.T) {
 	data := []byte(`{
 		"version": "v0.1.1",
-		"notes": "added later",
+		"later": "added later",
 		"files": {
 			"windows/amd64": {"name": "crayonkat-windows-amd64.exe", "size": 8123456, "sha256": "3f9a", "arch": "x86"}
 		}

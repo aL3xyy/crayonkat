@@ -19,6 +19,7 @@ import (
 
 func main() {
 	version := flag.String("version", "", "the release, like v0.1.1")
+	changelog := flag.String("changelog", "CHANGELOG.md", "where the points about this release are")
 	out := flag.String("o", "release.json", "file to write")
 	check := flag.String("check", "", "instead of writing, check this signed list (and its .sig) the way every copy will")
 	flag.Parse()
@@ -27,7 +28,7 @@ func main() {
 	if *check != "" {
 		err = checkList(*check, *version)
 	} else {
-		err = write(*out, *version, flag.Args())
+		err = write(*out, *version, *changelog, flag.Args())
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
@@ -35,8 +36,16 @@ func main() {
 	}
 }
 
-func write(path, version string, files []string) error {
-	list, err := update.Make(version, files)
+func write(path, version, changelog string, files []string) error {
+	text, err := os.ReadFile(changelog)
+	if err != nil {
+		return err
+	}
+	notes, err := update.Notes(string(text), version)
+	if err != nil {
+		return err
+	}
+	list, err := update.Make(version, notes, files)
 	if err != nil {
 		return err
 	}

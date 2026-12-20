@@ -7,6 +7,8 @@ package update
 // copies out there would stop finding them.
 type List struct {
 	Version string `json:"version"`
+	// Notes says what's new, one short sentence each. Missing before v0.2.1.
+	Notes []string `json:"notes,omitempty"`
 	// Files are keyed by GOOS/GOARCH, like "windows/amd64".
 	Files map[string]File `json:"files"`
 }

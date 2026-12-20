@@ -13,7 +13,7 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/update"
 )
 
-// This file is the gear menu in the top bar of dashboard pages: looking for
+// This file is the gear menu in the top bar: looking for
 // updates on or off, Check now, and the popup when a newer version is out.
 
 // settingsMenu is what the gear menu shows.
@@ -178,11 +178,11 @@ func (a *admin) checkUpdates(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, backTo(r), http.StatusSeeOther)
 }
 
-// backTo is the dashboard page a change came from. Anything else goes to the
+// backTo is the page a change came from. Anything else goes to the
 // list: the address comes from the form, and taking it as it is would let a
 // link send people to another site after the change (an open redirect).
 func backTo(r *http.Request) string {
-	if back := r.PostFormValue("back"); back == "/admin" || strings.HasPrefix(back, "/admin/") {
+	if back := r.PostFormValue("back"); back == "/" || back == "/admin" || strings.HasPrefix(back, "/admin/") || strings.HasPrefix(back, "/m/") {
 		return back
 	}
 	return "/admin"

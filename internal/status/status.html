@@ -92,7 +92,7 @@
 // the row closes or the tab comes back.
 (function(){
   var due=false;
-  function reload(){if(due&&!document.hidden&&!document.querySelector("details[open]"))location.reload();}
+  function reload(){if(due&&!document.hidden&&!document.querySelector("details[open],dialog[open],:popover-open,[data-installing]"))location.reload();}
   setInterval(function(){due=true;reload();},30000);
   document.addEventListener("toggle",reload,true);
   document.addEventListener("visibilitychange",reload);

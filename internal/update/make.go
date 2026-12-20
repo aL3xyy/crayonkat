@@ -22,14 +22,14 @@ var (
 // crayonkat-GOOS-GOARCH, with .exe on Windows, and that name is how a copy
 // finds its own download. Anything unexpected is an error, because the list
 // gets signed and every copy out there trusts it.
-func Make(version string, paths []string) (List, error) {
+func Make(version string, notes, paths []string) (List, error) {
 	if _, ok := parseVersion(version); !ok {
 		return List{}, fmt.Errorf("version %q isn't a release like v1.2.3", version)
 	}
 	if len(paths) == 0 {
 		return List{}, errors.New("no files")
 	}
-	l := List{Version: version, Files: map[string]File{}}
+	l := List{Version: version, Notes: notes, Files: map[string]File{}}
 	for _, p := range paths {
 		name := filepath.Base(p)
 		system, err := systemOf(name)
@@ -49,6 +49,25 @@ func Make(version string, paths []string) (List, error) {
 		l.Files[system] = File{Name: name, Size: size, SHA256: sum}
 	}
 	return l, nil
+}
+
+// Notes returns the points under "## version" in the changelog. None is an
+// error: a release that can't say what's new isn't finished.
+func Notes(changelog, version string) ([]string, error) {
+	var notes []string
+	here := false
+	for line := range strings.Lines(changelog) {
+		line = strings.TrimSpace(line)
+		if title, ok := strings.CutPrefix(line, "## "); ok {
+			here = title == version
+		} else if note, ok := strings.CutPrefix(line, "- "); ok && here {
+			notes = append(notes, note)
+		}
+	}
+	if len(notes) == 0 {
+		return nil, fmt.Errorf("the changelog has no points under \"## %s\"", version)
+	}
+	return notes, nil
 }
 
 // systemOf returns "windows/amd64" for "crayonkat-windows-amd64.exe".

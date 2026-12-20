@@ -177,13 +177,14 @@ If the machine CrayonKat runs on loses its internet, every site would fail its c
 
 ## Updates
 
-When it starts and then every 6 hours, CrayonKat looks for a newer version on GitHub. If there is one, the dashboard shows a popup with a **Download** button once, a dot on the gear in the top bar leads to the download after that, and the log says so too. **Check now** in the gear menu looks right away. Your monitors and history stay where they are.
+When it starts and then every 6 hours, CrayonKat looks for a newer version on GitHub. If there is one, a popup shows what's new in it once, with a **Download** button. A dot on the gear in the top bar leads there after that, and the log says so too. **Check now** in the gear menu looks right away. Your monitors and history stay where they are.
 
 - **In the Windows app** (from v0.2.0 on) the button is **Install**. CrayonKat downloads the new version, checks it, closes, and opens again as the new one. If the new one doesn't start within 30 seconds, the old one comes back by itself. Nothing is ever installed without a click.
 - **Everywhere else,** and up to v0.1.2, download the new file and start it in place of the old one.
 
 - **What's sent:** two plain downloads from GitHub, `release.json` and `release.json.sig`, and the program itself when you press Install. GitHub sees your IP address, like for any visit. No version, ID or anything about your monitors is sent.
 - **Turning it off:** the "Look for updates" switch in the gear menu. The choice is saved in `crayonkat-updates.json`, next to the monitors file. Check now still works while it's off.
+- **The gear** is on every page, also the status page, but only on the computer CrayonKat runs on. Visitors of a shared status page don't see it, and no version either.
 - **Only real releases look.** A build from source between versions never does.
 - **Every release is signed** with a key that's never on GitHub, and CrayonKat only shows a version it can check the signature of. Someone who took over the GitHub account couldn't make it show a fake one. Install also compares the download with the SHA-256 in the signed list, and deletes it if it's different.
 

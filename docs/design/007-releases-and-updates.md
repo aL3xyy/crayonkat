@@ -27,7 +27,7 @@ Trying CrayonKat needs Go, git and a terminal. Most people have none of them. An
 
 It's the git tag, and Go puts it into the program on its own (`debug.ReadBuildInfo`). There's no number in the code that someone can forget to change. A build in between tags gets a longer version with the commit in it, and never looks for updates.
 
-`-version` prints it. The startup log and the bottom of the dashboard show it. The status page doesn't: strangers can see that one, and an old version tells them which bugs to try.
+`-version` prints it. The startup log and the bottom of the dashboard show it. The status page doesn't, except in the gear menu's popup, which only someone at the same computer gets: strangers can see that page, and an old version tells them which bugs to try.
 
 ## Where the data goes
 
@@ -66,6 +66,7 @@ An update is a program that runs on other people's machines, so this is the part
 - **A second key is kept away from that laptop,** with a password of its own, and every program knows both. If the only key was lost, nobody could ever update with a click again.
 - **What's signed is a small list:** the version, and for each system the file's name, size and SHA-256. The program checks the signature before it reads anything else.
 - **The list is JSON** (`release.json`, signed with `ssh-keygen -Y sign` into `release.json.sig`, namespace `crayonkat-release`). Every copy out there has to read every future list, and the first updater can't be fixed from afar. JSON skips fields it doesn't know, so a later list can carry more without old copies breaking. A hand-made text format would need its own parser and would break on the first new field. Files are keyed by `GOOS/GOARCH`, so a copy finds its own with one lookup.
+- **What's new is in the list too** (`notes`, from v0.2.1 on). The points come from `CHANGELOG.md`, and the release script stops without them. They're signed like the rest, so nobody can put words into the popup. Older copies skip the field.
 - **Only a newer version counts,** and the version comes from the signed list. Otherwise an old release with a known bug could be offered again, with a signature that's still right.
 
 What's left: someone who controls the network or the GitHub account can hide an update. They can't fake one.

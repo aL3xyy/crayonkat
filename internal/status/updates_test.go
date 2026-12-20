@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/aL3xyy/crayonkat/internal/scheduler"
 	"github.com/aL3xyy/crayonkat/internal/update"
 )
 
@@ -78,28 +80,73 @@ func TestSettingsMenu(t *testing.T) {
 	}
 }
 
-// The gear is on every dashboard page, and comes back to the page it was
-// used on.
-func TestSettingsOnEveryDashboardPage(t *testing.T) {
-	h := updateServer(t, &fakeUpdates{status: update.Status{On: true}})
-	for _, path := range []string{"/admin", "/admin/new", "/admin/alerts"} {
-		body := do(h, "GET", path, nil).Body.String()
-		if !strings.Contains(body, `id="settings"`) {
+// The gear is on every page, and comes back to the page it was used on.
+func TestSettingsOnEveryPage(t *testing.T) {
+	h := settingsServer(t)
+	for _, path := range []string{"/", "/m/shop%20one", "/admin", "/admin/new", "/admin/alerts"} {
+		rec := do(h, "GET", path, nil)
+		body := rec.Body.String()
+		if !strings.Contains(body, `id="settings"`) || !strings.Contains(body, "v0.1.1 is out") {
 			t.Errorf("%s has no settings menu", path)
 		}
 		if !strings.Contains(body, `name="back" value="`+path+`"`) {
 			t.Errorf("%s doesn't come back to itself", path)
 		}
+		// A page with buttons must not be shown inside another website.
+		if rec.Header().Get("X-Frame-Options") != "DENY" {
+			t.Errorf("%s can be framed", path)
+		}
 	}
 }
 
-// Strangers can see the status page: no settings, and no version, which
-// tells them which bugs to try.
-func TestSettingsNotOnStatusPage(t *testing.T) {
-	u := &fakeUpdates{status: update.Status{On: true, Found: update.Release{Version: "v0.1.1", URL: "https://example.com"}}}
-	body := do(updateServer(t, u), "GET", "/", nil).Body.String()
-	if strings.Contains(body, "v0.1.1") || strings.Contains(body, `id="settings"`) {
-		t.Error("the status page shows the settings or the update")
+// Strangers can see the status page: no settings, and no version, which tells
+// them which bugs to try.
+func TestSettingsNotForStrangers(t *testing.T) {
+	stranger := map[string]func(*http.Request){
+		"through a tunnel":     func(r *http.Request) { r.Header.Set("Cf-Connecting-Ip", "203.0.113.9") },
+		"from another machine": func(r *http.Request) { r.RemoteAddr = "192.168.1.30:5555" },
+		"under another name":   func(r *http.Request) { r.Host = "evil.example" },
+	}
+	h := settingsServer(t)
+	for name, change := range stranger {
+		for _, path := range []string{"/", "/m/shop%20one"} {
+			r := httptest.NewRequest("GET", path, nil)
+			r.Host, r.RemoteAddr = "127.0.0.1:8080", "127.0.0.1:5555"
+			change(r)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, r)
+			body := rec.Body.String()
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s %s = %d", path, name, rec.Code)
+			}
+			if strings.Contains(body, "v0.1") || strings.Contains(body, `id="settings"`) {
+				t.Errorf("%s %s shows the settings or a version", path, name)
+			}
+		}
+	}
+}
+
+func settingsServer(t *testing.T) http.Handler {
+	t.Helper()
+	m, _, _ := newTestMonitors(t)
+	found := update.Release{Version: "v0.1.1", URL: "https://example.com"}
+	store := NewStore([]scheduler.Monitor{{Name: "shop one", Target: "https://example.com", Interval: time.Minute}})
+	return Handler(store, Options{Monitors: m, Alerts: newTestControl(t, ""), Version: "v0.1.0",
+		Updates: &fakeUpdates{status: update.Status{On: true, Found: found}}})
+}
+
+func TestWhatsNew(t *testing.T) {
+	found := update.Release{Version: "v0.2.1", URL: "https://example.com", Notes: []string{"A gear on every page", "<b>Faster</b>"}}
+	u := &fakeUpdates{status: update.Status{On: true, Found: found}}
+	body := do(updateServer(t, u), "GET", "/admin", nil).Body.String()
+	for _, want := range []string{"What's new", "<li>A gear on every page</li>", "<li>&lt;b&gt;Faster&lt;/b&gt;</li>"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the popup is missing %q", want)
+		}
+	}
+	u.status.Found.Notes = nil // Releases before v0.2.1 have none.
+	if body := do(updateServer(t, u), "GET", "/admin", nil).Body.String(); strings.Contains(body, `class="news"`) {
+		t.Error("an empty list is shown")
 	}
 }
 
@@ -230,7 +277,7 @@ func TestCheckNow(t *testing.T) {
 	}
 }
 
-// Back only ever goes to a dashboard page here, never to another site.
+// Back only ever goes to a page here, never to another site.
 func TestBackStaysHere(t *testing.T) {
 	h := updateServer(t, &fakeUpdates{})
 	for back, want := range map[string]string{
@@ -240,7 +287,9 @@ func TestBackStaysHere(t *testing.T) {
 		"https://evil.example": "/admin",
 		"//evil.example":       "/admin",
 		"/administrator":       "/admin",
-		"/":                    "/admin",
+		"/":                    "/",
+		"/m/shop":              "/m/shop",
+		"/somewhere":           "/admin",
 	} {
 		rec := do(h, "POST", "/admin/updates/check", url.Values{"back": {back}})
 		if got := rec.Header().Get("Location"); got != want {

@@ -87,10 +87,10 @@ type Install interface {
 type nav struct {
 	Active string // "status", "admin" or "alerts"
 	Admin  bool
-	// Version goes in the footer of dashboard pages, for bug reports. Public
-	// pages leave it empty: a version tells strangers which bugs to try.
+	// Version goes in the footer of dashboard pages, for bug reports. It's
+	// empty for strangers: a version tells them which bugs to try.
 	Version string
-	// Settings is the gear menu, on dashboard pages only.
+	// Settings is the gear menu, only for someone at this machine.
 	Settings *settingsMenu
 }
 
@@ -98,14 +98,17 @@ type nav struct {
 // GET /m/{name}, and the dashboard under /admin when it's on. Anything else is
 // a 404 (or 405 for other methods), so the pages don't show up on random paths.
 func Handler(store *Store, opts Options) http.Handler {
-	admin := opts.Monitors != nil
+	var a *admin // Nil when the dashboard is off.
+	if opts.Monitors != nil {
+		a = newAdmin(store, opts)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		p := buildPage(store.Snapshot(), time.Now(), opts.ShowLinks)
-		p.Nav = nav{Active: "status", Admin: admin}
+		p.Nav = a.publicNav(w, r)
 		render(w, "status", p, http.StatusOK)
 	})
-	mux.HandleFunc("GET /m/{name}", detailHandler(store, opts))
+	mux.HandleFunc("GET /m/{name}", detailHandler(store, opts, a))
 	mux.HandleFunc("GET /fonts/{file}", func(w http.ResponseWriter, r *http.Request) {
 		// The page reloads every 30 seconds, the font never changes. A new
 		// version of it needs a new file name.
@@ -113,12 +116,23 @@ func Handler(store *Store, opts Options) http.Handler {
 		http.ServeFileFS(w, r, fontFiles, "fonts/"+r.PathValue("file"))
 	})
 	mux.HandleFunc("GET /pictures/{file}", opts.Pictures.serve)
-	if admin {
-		h := adminHandler(store, opts)
+	if a != nil {
+		h := a.handler()
 		mux.Handle("/admin", h)
 		mux.Handle("/admin/", h)
 	}
 	return mux
+}
+
+// publicNav is the top bar of the pages everyone may see. Only someone at this
+// machine gets the gear menu, and with it the version.
+func (a *admin) publicNav(w http.ResponseWriter, r *http.Request) nav {
+	n := nav{Active: "status", Admin: a != nil}
+	if a != nil && fromThisMachine(r) {
+		noFrames(w)
+		n.Version, n.Settings = a.version, a.settings(r)
+	}
+	return n
 }
 
 // render runs a template into a buffer first. If it fails halfway, the

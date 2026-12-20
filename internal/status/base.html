@@ -8,6 +8,8 @@ theme switch script. */}}
 // Runs before the page paints, so a saved dark theme never flashes white.
 // localStorage throws when storage is blocked; the page then just follows the system.
 (function(){var d=document.documentElement,p="system";d.classList.add("js");try{p=localStorage.getItem("ck-theme")||p}catch(e){}d.dataset.pref=p;if(p!=="system")d.dataset.theme=p;
+// The theme switch only moves when CrayonKat opens, not on every page.
+try{if(!sessionStorage.getItem("ck-opened")){sessionStorage.setItem("ck-opened","1");d.classList.add("theme-pop")}}catch(e){}
 // "enter" turns on the opening animations. Not for a reload, the status page does that every 30 seconds.
 var n=performance.getEntriesByType("navigation")[0];
 if(!n||n.type!=="navigate"||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
@@ -87,7 +89,7 @@ main.wrap{padding-top:36px;padding-bottom:64px}
 .gear .gear-teeth{stroke-width:2.2;stroke-dasharray:1.85 2.78}
 .gear-dot{position:absolute;top:5px;right:5px;width:10px;height:10px;border-radius:50%;background:var(--accent);border:1px solid var(--up-edge);box-shadow:0 0 0 2px var(--surface)}
 .gear:focus-visible{border-radius:50%}
-.settings{position:fixed;inset:auto;top:76px;right:max(32px,calc((100vw - 1120px)/2 + 32px));margin:0;width:360px;max-width:calc(100vw - 28px);
+.settings{position:fixed;inset:auto;top:76px;right:max(14px,min(32px,100vw - 400px),calc((100vw - 1120px)/2 + 32px));margin:0;width:360px;max-width:calc(100vw - 28px);
   padding:22px 22px 8px;color:var(--text);box-shadow:0 18px 50px rgb(0 0 0/.18);
   opacity:0;translate:0 -6px;transition:opacity .2s,translate .25s var(--ease),overlay .25s allow-discrete,display .25s allow-discrete}
 .settings:popover-open{opacity:1;translate:0}
@@ -103,7 +105,14 @@ main.wrap{padding-top:36px;padding-bottom:64px}
 .popup{width:440px;max-width:calc(100vw - 28px);padding:30px;color:var(--text);box-shadow:0 24px 70px rgb(0 0 0/.3)}
 .popup::backdrop{background:rgb(0 0 0/.45)}
 .popup h2{font:300 26px/1.25 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:-.04em}
-.popup .sub{margin-top:10px}
+.popup .sub{margin-top:14px}
+.news{margin-top:18px;max-height:min(46vh,340px);overflow:auto;padding:16px 18px;border-radius:var(--r-tile);background:var(--tile)}
+.news h3{margin:0 0 8px;font-size:13px;font-weight:500;color:var(--text-3)}
+.news ul{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.news li{position:relative;padding-left:20px}
+.news li::before{content:"";position:absolute;left:2px;top:.5em;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--up-edge)}
+.more-link{display:block;padding:2px 0;border:0;background:none;color:var(--text-3);font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.more-link:hover{color:var(--text)}
 .popup-act{display:flex;justify-content:flex-end;gap:10px;margin-top:26px}
 .popup[open]{animation:popup-in .35s var(--ease)}
 @keyframes popup-in{from{opacity:0;transform:translateY(10px) scale(.97)}}
@@ -115,14 +124,15 @@ html:not(.js) .theme{display:none}
 .theme button{position:relative;z-index:1;width:34px;height:34px;display:grid;place-items:center;border:0;background:none;
   color:var(--text-3);cursor:pointer;border-radius:50%;transition:color .2s}
 .theme button:hover{color:var(--text)}
-.theme button[aria-checked=true]{color:var(--surface)}
+/* from the root, which is set before the page paints, so the colour doesn't fade in on every page */
+:root[data-pref=system] .theme [data-theme=system],:root[data-pref=light] .theme [data-theme=light],:root[data-pref=dark] .theme [data-theme=dark]{color:var(--surface)}
 .theme button:focus-visible{border-radius:50%}
 .theme svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .theme-thumb{position:absolute;top:4px;left:4px;width:34px;height:34px;border-radius:50%;background:var(--text);
   transform:translateX(calc(var(--i,0) * 34px));transition:transform .28s var(--ease)}
 :root[data-pref=light] .theme-thumb{--i:1}
 :root[data-pref=dark] .theme-thumb{--i:2}
-.theme button[aria-checked=true] svg{animation:pop .3s var(--ease)}
+.theme-pop .theme button[aria-checked=true] svg{animation:pop .3s var(--ease)}
 @keyframes pop{0%{transform:scale(.6) rotate(-40deg)}100%{transform:none}}
 /* the new theme spreads out in a circle from the switch */
 ::view-transition-old(root){animation:none}
@@ -569,6 +579,12 @@ pages have no version, so nothing shows there. */}}
   })();
   </script>{{end}}
   <div class="top-r">
+    <div class="theme" role="radiogroup" aria-label="Theme">
+      <span class="theme-thumb" aria-hidden="true"></span>
+      <button type="button" role="radio" data-theme="system" aria-label="Match system"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 14h4M8 11v3"/></svg></button>
+      <button type="button" role="radio" data-theme="light" aria-label="Light"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg></button>
+      <button type="button" role="radio" data-theme="dark" aria-label="Dark"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z"/></svg></button>
+    </div>
     {{with .Settings}}
     <button type="button" class="gear" popovertarget="settings" aria-label="Settings{{if .Newer}}, a new version is out{{end}}">
       <svg viewBox="0 0 16 16" aria-hidden="true"><circle class="gear-teeth" cx="8" cy="8" r="5.9"/><circle cx="8" cy="8" r="4.3"/><circle cx="8" cy="8" r="1.7"/></svg>
@@ -578,6 +594,7 @@ pages have no version, so nothing shows there. */}}
     {{with .Newer}}
     <dialog class="card popup" data-version="{{.Version}}" aria-labelledby="popup-h">
       <h2 id="popup-h">CrayonKat {{.Version}} is out</h2>
+      {{with .Notes}}<div class="news"><h3>What's new</h3><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
       {{if $.Settings.Install}}
       <p class="sub" role="status" data-install-said>{{with $.Settings.InstallSaid}}{{.}}{{else}}{{with $.Version}}You have {{.}}. {{end}}CrayonKat installs it and opens again. Your sites and history stay.{{end}}</p>
       <form method="post" action="/admin/updates/install" data-install class="popup-act">
@@ -586,7 +603,7 @@ pages have no version, so nothing shows there. */}}
         <button class="btn btn-primary"{{if $.Settings.Installing}} disabled{{end}}>Install</button>
       </form>
       {{else}}
-      <p class="sub">{{with $.Version}}You have {{.}}. {{end}}Download the new version to get the latest fixes.</p>
+      <p class="sub">{{with $.Version}}You have {{.}}. {{end}}Download the new version and start it in place of the old one.</p>
       <form method="dialog" class="popup-act">
         <button class="btn btn-ghost">Close</button>
         <a class="btn btn-primary" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Download</a>
@@ -595,12 +612,6 @@ pages have no version, so nothing shows there. */}}
     </dialog>
     {{end}}
     {{end}}
-    <div class="theme" role="radiogroup" aria-label="Theme">
-      <span class="theme-thumb" aria-hidden="true"></span>
-      <button type="button" role="radio" data-theme="system" aria-label="Match system"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 14h4M8 11v3"/></svg></button>
-      <button type="button" role="radio" data-theme="light" aria-label="Light"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg></button>
-      <button type="button" role="radio" data-theme="dark" aria-label="Dark"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z"/></svg></button>
-    </div>
   </div>
 </div></header>{{if .Settings}}{{template "settings-script"}}{{end}}{{end}}
 
@@ -623,7 +634,7 @@ settings-script then sends them without leaving the page. */}}
   {{with .Newer}}{{if $.Install}}
   <form method="post" action="/admin/updates/install" data-install class="set-row set-new"{{if $.Installing}} data-installing{{end}}>
     <input type="hidden" name="back" value="{{$.Back}}">
-    <span><span role="status" data-install-said>{{with $.InstallSaid}}{{.}}{{else}}CrayonKat {{.Version}} is out{{end}}</span>{{if and $.InstallSaid (not $.Installing)}}<a class="dim" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Download it instead</a>{{end}}</span>
+    <span><span data-install-said>{{with $.InstallSaid}}{{.}}{{else}}CrayonKat {{.Version}} is out{{end}}</span>{{if and $.InstallSaid (not $.Installing)}}<a class="dim" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Download it instead</a>{{else if .Notes}}<button type="button" class="more-link" data-news>What's new</button>{{end}}</span>
     <button class="btn btn-primary btn-sm"{{if $.Installing}} disabled{{end}}>Install</button>
   </form>
   {{else}}
@@ -645,14 +656,18 @@ Also opens the popup once for each new version. */}}
 {{define "settings-script"}}<script>
 (function(){
   var menu=document.getElementById("settings"),gear=document.querySelector(".gear"),pop=document.querySelector(".popup");
-  if(pop){
+  function offer(){
     // Remembered in this browser: another browser shows it once more.
     var v=pop.dataset.version,key="ck-update-closed",closed=null;
     try{closed=localStorage.getItem(key)}catch(e){}
-    if(closed!==v)pop.showModal();
     pop.addEventListener("close",function(){try{localStorage.setItem(key,v)}catch(e){}});
     pop.querySelector("a,[data-close]").addEventListener("click",function(){pop.close()});
+    if(closed!==v)pop.showModal();
   }
+  if(pop)offer();
+  menu.addEventListener("click",function(e){
+    if(pop&&e.target.closest("[data-news]")){menu.hidePopover();pop.showModal()}
+  });
   // Installing: the click starts it, then the page asks how far it is. When
   // CrayonKat restarts nobody answers for a moment, and the first answer after
   // that comes from the new version, or from the old one that came back.
@@ -719,6 +734,9 @@ Also opens the popup once for each new version. */}}
         if(kept.indexOf(n)<0){if(prev)prev.after(n);else menu.prepend(n)}
         prev=n;
       });
+      // Check now found one: the popup comes with the same answer.
+      var found=page.querySelector(".popup");
+      if(found&&!pop){pop=found;menu.after(pop);menu.hidePopover();offer()}
       var dot=page.querySelector(".gear-dot"),old=gear.querySelector(".gear-dot");
       if(dot&&!old)gear.appendChild(dot);
       if(!dot&&old)old.remove();
@@ -784,7 +802,7 @@ Also opens the popup once for each new version. */}}
   var d=document.documentElement,reduce=matchMedia("(prefers-reduced-motion: reduce)");
   function mark(){document.querySelectorAll(".theme button").forEach(function(b){b.setAttribute("aria-checked",String(b.dataset.theme===d.dataset.pref));});}
   function apply(p){
-    d.dataset.pref=p;
+    d.dataset.pref=p;d.classList.add("theme-pop");
     if(p==="system")delete d.dataset.theme;else d.dataset.theme=p;
     try{localStorage.setItem("ck-theme",p)}catch(e){}
     mark();

@@ -16,6 +16,8 @@ die() { echo "error: $*" >&2; exit 1; }
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "$tag isn't a release like v1.2.3"
 [[ -f "$key" ]] || die "no release key at $key"
 [[ "$(git branch --show-current)" == main ]] || die "not on main"
+# The update popup shows these points. Git on Windows can add a \r to each line.
+grep -qxF "## $tag" <<<"$(tr -d '\r' <CHANGELOG.md)" || die "CHANGELOG.md says nothing about $tag"
 # Any change or stray file would make the version "+dirty".
 [[ -z "$(git status --porcelain)" ]] || die "uncommitted changes or stray files"
 

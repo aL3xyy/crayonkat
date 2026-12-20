@@ -18,7 +18,7 @@ func TestMake(t *testing.T) {
 	win := write("crayonkat-windows-amd64.exe", "hello")
 	linux := write("crayonkat-linux-arm64", "hi")
 
-	got, err := Make("v0.1.1", []string{win, linux})
+	got, err := Make("v0.1.1", []string{"A gear on every page"}, []string{win, linux})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,6 +29,9 @@ func TestMake(t *testing.T) {
 			"windows/amd64": {Name: "crayonkat-windows-amd64.exe", Size: 5, SHA256: "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"},
 			"linux/arm64":   {Name: "crayonkat-linux-arm64", Size: 2, SHA256: "8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4"},
 		},
+	}
+	if len(got.Notes) != 1 || got.Notes[0] != "A gear on every page" {
+		t.Errorf("notes = %q", got.Notes)
 	}
 	if got.Version != want.Version || len(got.Files) != len(want.Files) {
 		t.Fatalf("got %+v, want %+v", got, want)
@@ -78,9 +81,23 @@ func TestMakeRefuses(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, err := Make(tt.version, tt.files); err == nil {
+			if _, err := Make(tt.version, nil, tt.files); err == nil {
 				t.Error("no error")
 			}
 		})
+	}
+}
+
+func TestNotes(t *testing.T) {
+	const log = "# What's new\r\n\r\n- not a version\r\n\r\n## v0.2.10\r\n\r\n- ten\r\n\r\n## v0.2.1\r\n\r\n- one\r\n- two\r\n\r\n## v0.2.0\r\n"
+	got, err := Notes(log, "v0.2.1")
+	if err != nil || len(got) != 2 || got[0] != "one" || got[1] != "two" {
+		t.Errorf("Notes = %q, %v, want one and two", got, err)
+	}
+	// Forgotten, and there but empty.
+	for _, v := range []string{"v0.2.2", "v0.2.0"} {
+		if got, err := Notes(log, v); err == nil {
+			t.Errorf("%s: no error, got %q", v, got)
+		}
 	}
 }

@@ -57,6 +57,8 @@ Only on the laptop with the release key (`~/.crayonkat-keys/release`, or set `CR
 scripts/release.sh v0.1.1
 ```
 
+First write what's new into `CHANGELOG.md`, under `## v0.1.1`. Those points go into the signed list, and the update popup shows them.
+
 It refuses to start unless `main` is clean, pushed and green in CI. Then it tags the commit, lets GoReleaser build every system into a draft release, checks that the built program says exactly that version, writes `release.json` with `cmd/makelist`, signs it (`ssh-keygen` asks for the key's password) and uploads it. It publishes only after you say yes. Running it again after a failure is fine.
 
 To try the build without tagging or uploading anything: `goreleaser release --snapshot --clean`. The files end up in `dist/`.

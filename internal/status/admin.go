@@ -34,8 +34,11 @@ type admin struct {
 	version, folder string
 }
 
-func adminHandler(store *Store, opts Options) http.Handler {
-	a := &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, version: opts.Version, folder: opts.Folder}
+func newAdmin(store *Store, opts Options) *admin {
+	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, version: opts.Version, folder: opts.Folder}
+}
+
+func (a *admin) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /admin", a.list)
 	mux.HandleFunc("GET /admin/new", a.newForm)
@@ -69,12 +72,16 @@ func localOnly(next http.Handler) http.Handler {
 			http.Error(w, "the dashboard only opens on the machine CrayonKat runs on", http.StatusForbidden)
 			return
 		}
-		// Any website could show the dashboard in an invisible frame and get
-		// people to click on its buttons (clickjacking).
-		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
-		w.Header().Set("X-Frame-Options", "DENY") // For older browsers.
+		noFrames(w)
 		next.ServeHTTP(w, r)
 	})
+}
+
+// noFrames keeps a page with buttons out of other websites. Any of them could
+// show it in an invisible frame and get people to click there (clickjacking).
+func noFrames(w http.ResponseWriter) {
+	w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+	w.Header().Set("X-Frame-Options", "DENY") // For older browsers.
 }
 
 // proxyHeaders are added by proxies and tunnels to what they forward.
