@@ -39,9 +39,10 @@ func Check(ctx context.Context, client *http.Client, url string) Result {
 	leftSite := !sameSite(req.URL.Hostname(), resp.Request.URL.Hostname())
 	status, reason := fromResponse(resp.StatusCode, latency, leftSite)
 	// An HTTPS answer already carries the site's certificate, so its expiry
-	// comes for free, no second connection needed. Plain HTTP has none.
+	// comes for free, no second connection needed. Plain HTTP has none, and
+	// after a redirect to another site it's the wrong site's.
 	var expiry time.Time
-	if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
+	if !leftSite && resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
 		expiry = resp.TLS.PeerCertificates[0].NotAfter
 	}
 	status, reason = certStatus(status, reason, expiry, time.Now())

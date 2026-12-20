@@ -27,12 +27,14 @@ const (
 // tried again until it works: when the network at home is down, every site
 // looks down and no alert gets out, and those are the ones that matter.
 type Alerter struct {
-	sent func(history.OutageID, history.AlertKind)
+	sent   func(history.OutageID, history.AlertKind)
+	warned func(history.CertEvent)
 
 	mu      sync.Mutex
 	send    SendFunc              // nil while alerts are off.
 	changed bool                  // send is new.
 	events  []history.OutageEvent // Not looked at yet.
+	certs   []history.CertEvent   // Not looked at yet.
 	failing error                 // Why the last try didn't work, nil if it did.
 
 	wake   chan struct{} // Has room for one, so Notify never waits.
@@ -41,16 +43,25 @@ type Alerter struct {
 	cancel context.CancelFunc // Breaks off a message that's being sent.
 }
 
-// SendFunc sends one message about all the outages, at least one.
-type SendFunc func(ctx context.Context, due []history.OutageEvent) error
+// Due is what people have to hear about.
+type Due struct {
+	Outages []history.OutageEvent
+	Certs   []history.CertEvent
+}
+
+func (d Due) empty() bool { return len(d.Outages)+len(d.Certs) == 0 }
+
+// SendFunc sends one message about everything that's due, at least one thing.
+type SendFunc func(ctx context.Context, due Due) error
 
 // Start starts an Alerter that's off until Use. It calls sent for every alert
-// that went out. Call Stop at the end. ctx isn't used after it ends: the last
+// about an outage that went out, and warned for every one about a
+// certificate. Call Stop at the end. ctx isn't used after it ends: the last
 // alerts still have to go out when the program is asked to stop.
-func Start(ctx context.Context, sent func(history.OutageID, history.AlertKind)) *Alerter {
+func Start(ctx context.Context, sent func(history.OutageID, history.AlertKind), warned func(history.CertEvent)) *Alerter {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	a := &Alerter{
-		sent: sent,
+		sent: sent, warned: warned,
 		wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
 		cancel: cancel,
 	}
@@ -66,9 +77,18 @@ func (a *Alerter) Notify(ev history.OutageEvent) {
 	a.wakeUp()
 }
 
+// NotifyCert takes a certificate that's about to run out, or one that doesn't
+// need a warning anymore. It never waits.
+func (a *Alerter) NotifyCert(ev history.CertEvent) {
+	a.mu.Lock()
+	a.certs = append(a.certs, ev)
+	a.mu.Unlock()
+	a.wakeUp()
+}
+
 // Use switches to another way to send, or turns alerts off with nil. Sites
-// that are down right now and that nobody was told about are reported through
-// it, and an alert that's waiting for its next try goes out right away.
+// that are down right now, or with a certificate that's about to run out, and
+// that nobody was told about are reported through it, and an alert that's waiting for its next try goes out right away.
 func (a *Alerter) Use(send SendFunc) {
 	a.mu.Lock()
 	a.send, a.changed, a.failing = send, true, nil
@@ -106,7 +126,7 @@ func (a *Alerter) Stop(ctx context.Context) {
 
 func (a *Alerter) run(ctx context.Context) {
 	defer close(a.done)
-	open := make(outages)
+	open := pending{make(outages), make(certs)}
 	var timer <-chan time.Time // Set while something waits to be sent.
 	retry := firstRetry
 	for {
@@ -116,7 +136,7 @@ func (a *Alerter) run(ctx context.Context) {
 			if changed {
 				timer, retry = nil, firstRetry
 			}
-			if send != nil && timer == nil && len(open.due()) > 0 {
+			if send != nil && timer == nil && !open.due().empty() {
 				timer = time.After(batchFor)
 			}
 		case <-timer:
@@ -147,25 +167,26 @@ func (a *Alerter) run(ctx context.Context) {
 // update takes in what happened since the last time, and returns how to send
 // and if that's new. While alerts are off, an outage that's over is dropped,
 // or turning them on would report old ones.
-func (a *Alerter) update(open outages) (send SendFunc, changed bool) {
+func (a *Alerter) update(open pending) (send SendFunc, changed bool) {
 	a.mu.Lock()
-	events := a.events
+	events, certs := a.events, a.certs
 	send, changed = a.send, a.changed
-	a.events, a.changed = nil, false
+	a.events, a.certs, a.changed = nil, nil, false
 	a.mu.Unlock() // sent locks the history, which calls Notify while locked.
 
-	open.apply(events)
+	open.outages.apply(events)
+	open.certs.apply(certs)
 	if send != nil {
 		return send, changed
 	}
-	for id, ev := range open {
+	for id, ev := range open.outages {
 		if ev.End.IsZero() {
 			continue
 		}
 		if ev.DownSent {
 			a.sent(id, history.RecoveredAlert)
 		}
-		delete(open, id)
+		delete(open.outages, id)
 	}
 	return nil, changed
 }
@@ -182,9 +203,9 @@ func (a *Alerter) setFailing(err error) {
 
 // sendDue sends one message about everything that's due. If that fails, it
 // returns how long to wait, which is retry or whatever the receiver asked for.
-func (a *Alerter) sendDue(ctx context.Context, send SendFunc, open outages, retry time.Duration) (wait time.Duration, err error) {
+func (a *Alerter) sendDue(ctx context.Context, send SendFunc, open pending, retry time.Duration) (wait time.Duration, err error) {
 	due := open.due()
-	if len(due) == 0 || send == nil {
+	if due.empty() || send == nil {
 		return 0, nil
 	}
 	if err := send(ctx, due); err != nil {
@@ -195,7 +216,7 @@ func (a *Alerter) sendDue(ctx context.Context, send SendFunc, open outages, retr
 		// Up to a quarter more, so many CrayonKats don't all come back at once.
 		return retry + rand.N(retry/4+1), err
 	}
-	for _, o := range due {
+	for _, o := range due.Outages {
 		if !o.DownSent {
 			a.sent(o.ID, history.DownAlert)
 		}
@@ -203,8 +224,41 @@ func (a *Alerter) sendDue(ctx context.Context, send SendFunc, open outages, retr
 			a.sent(o.ID, history.RecoveredAlert)
 		}
 	}
-	open.markSent(due)
+	open.outages.markSent(due.Outages)
+	for _, c := range due.Certs {
+		a.warned(c)
+		delete(open.certs, c.Site)
+	}
 	return 0, nil
+}
+
+// pending is everything that still needs an alert.
+type pending struct {
+	outages outages
+	certs   certs
+}
+
+func (p pending) due() Due { return Due{p.outages.due(), p.certs.due()} }
+
+// certs are the warnings that didn't go out yet, at most one per site. Unlike
+// outages, they're all due right away.
+type certs map[history.SiteID]history.CertEvent
+
+func (c certs) apply(events []history.CertEvent) {
+	for _, ev := range events {
+		if ev.Days == 0 {
+			delete(c, ev.Site)
+			continue
+		}
+		c[ev.Site] = ev
+	}
+}
+
+// due returns the warnings, the certificate that runs out first on top.
+func (c certs) due() []history.CertEvent {
+	return slices.SortedFunc(maps.Values(c), func(a, b history.CertEvent) int {
+		return cmp.Or(a.Expiry.Compare(b.Expiry), cmp.Compare(a.Name, b.Name))
+	})
 }
 
 // outages are the ones that still need an alert, now or when they end.

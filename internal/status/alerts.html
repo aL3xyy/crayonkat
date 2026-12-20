@@ -26,7 +26,7 @@ data-live element from a fresh page after a change. */}}
 {{template "top" .Nav}}
 <main class="wrap narrow alerts">
   <div class="title-st"><h1>Alerts</h1><span class="st st-{{if and .On (not .Paused)}}up{{else}}waiting{{end}}" id="state" data-live><i></i>{{if not .On}}Off{{else if .Paused}}Paused{{else}}On, {{.On}}{{end}}</span></div>
-  <p class="sub">A message when a site goes down, and one when it's back.</p>
+  <p class="sub">A message when a site goes down, when it's back, and before its certificate runs out.</p>
   <p class="result" id="failing" role="alert" data-live{{if not .Failing}} hidden{{end}}>{{with .Failing}}The last alert couldn't be sent: {{.}}. CrayonKat keeps trying.{{end}}</p>
 
   {{if .FromEnv}}

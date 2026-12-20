@@ -18,6 +18,7 @@ type row struct {
 	id      int64        // 0 until it's in the file. Only touched while saving.
 	removed atomic.Bool  // No longer in the list.
 	outage  outage.State // Guarded by Writer.mu.
+	certs   certs        // Guarded by Writer.mu.
 }
 
 // change is something that must not get lost: losing a rename would cost a

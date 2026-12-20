@@ -29,7 +29,7 @@ type phone struct {
 	sent  []string
 }
 
-func (p *phone) send(_ context.Context, due []history.OutageEvent) error {
+func (p *phone) send(_ context.Context, due Due) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	at := time.Since(p.start).Round(time.Second).String()
@@ -48,6 +48,12 @@ func (p *phone) noteSent(id history.OutageID, kind history.AlertKind) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.sent = append(p.sent, []string{"down", "back"}[kind])
+}
+
+func (p *phone) noteWarned(ev history.CertEvent) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.sent = append(p.sent, fmt.Sprint("cert ", ev.Days))
 }
 
 // sites makes events the way the history does, so their ids are real.
@@ -92,11 +98,12 @@ func try(t *testing.T, p *phone, do func(s *sites, a *Alerter)) {
 			t.Fatal(err)
 		}
 		p.start = time.Now()
-		a := Start(t.Context(), p.noteSent)
+		a := Start(t.Context(), p.noteSent, func(ev history.CertEvent) { p.noteWarned(ev); s.w.CertWarned(ev) })
 		a.Use(p.send)
 		if err := s.w.OnOutage(t.Context(), a.Notify); err != nil {
 			t.Fatal(err)
 		}
+		s.w.OnCert(a.NotifyCert)
 		do(s, a)
 		if err := s.w.Stop(t.Context()); err != nil {
 			t.Error(err)
@@ -268,8 +275,8 @@ func TestStopSendsRightAway(t *testing.T) {
 func TestStopDoesntHang(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(new(bytes.Buffer), nil)))
 	synctest.Test(t, func(t *testing.T) {
-		stuck := func(ctx context.Context, _ []history.OutageEvent) error { <-ctx.Done(); return ctx.Err() }
-		a := Start(t.Context(), func(history.OutageID, history.AlertKind) { t.Error("noted as sent") })
+		stuck := func(ctx context.Context, _ Due) error { <-ctx.Done(); return ctx.Err() }
+		a := Start(t.Context(), func(history.OutageID, history.AlertKind) { t.Error("noted as sent") }, nil)
 		a.Use(stuck)
 		a.Notify(history.OutageEvent{Name: "shop", Start: time.Now()})
 		time.Sleep(batchFor + time.Second) // It's in the middle of sending.
@@ -328,7 +335,7 @@ func TestTurnedOffBeforeTheEnd(t *testing.T) {
 func TestNewSettingsGoFirst(t *testing.T) {
 	p, broken := &phone{}, errors.New("deleted")
 	try(t, p, func(s *sites, a *Alerter) {
-		a.Use(func(context.Context, []history.OutageEvent) error { return broken })
+		a.Use(func(context.Context, Due) error { return broken })
 		s.record("shop", dn, dn)
 		time.Sleep(time.Hour)
 		if !errors.Is(a.Failing(), broken) {
@@ -343,4 +350,64 @@ func TestNewSettingsGoFirst(t *testing.T) {
 		p.mu.Unlock()
 		stop(t, a)
 	})
+}
+
+// cert records a check that found a certificate with this much time left.
+func (s *sites) cert(m scheduler.Monitor, left time.Duration) {
+	s.w.Record(m, probe.Result{Status: up, CertExpiry: time.Now().Add(left)}, time.Now())
+}
+
+func TestCertWarning(t *testing.T) {
+	p := &phone{}
+	try(t, p, func(s *sites, a *Alerter) {
+		expiry := time.Now().Add(8 * 24 * time.Hour)
+		// A check every hour until a day after the 7 day limit.
+		for time.Until(expiry) > 6*24*time.Hour {
+			s.cert(s.ms[0], time.Until(expiry))
+			time.Sleep(time.Hour)
+		}
+		stop(t, a)
+	})
+	want(t, "noted as sent", p.sent, "cert 14", "cert 7")
+	if len(p.got) != 2 || !strings.Contains(p.got[0], "shop runs out in 7 days") || !strings.Contains(p.got[1], "shop runs out in 6 days") {
+		t.Errorf("got %q, want one warning at 14 and one at 7 days", p.got)
+	}
+}
+
+// Nothing can be sent, and meanwhile the certificate is renewed.
+func TestCertRenewedBeforeItWasSent(t *testing.T) {
+	p := &phone{}
+	try(t, p, func(s *sites, a *Alerter) {
+		a.Use(nil)
+		s.cert(s.ms[0], 24*time.Hour)
+		s.cert(s.ms[1], 48*time.Hour)
+		time.Sleep(time.Minute)
+		s.cert(s.ms[0], 90*24*time.Hour)
+		a.Use(p.send)
+		time.Sleep(time.Minute)
+		stop(t, a)
+	})
+	if len(p.got) != 1 || !strings.Contains(p.got[0], "blog runs out in 47 h") {
+		t.Errorf("got %q, want only blog", p.got)
+	}
+}
+
+// A failed try keeps the warning, like one about an outage.
+func TestCertTriedAgain(t *testing.T) {
+	p := &phone{}
+	p.fail = func() error {
+		if len(p.tries) < 3 {
+			return errors.New("no internet")
+		}
+		return nil
+	}
+	try(t, p, func(s *sites, a *Alerter) {
+		s.cert(s.ms[0], 48*time.Hour)
+		time.Sleep(time.Hour)
+		stop(t, a)
+	})
+	if len(p.tries) != 3 || len(p.got) != 1 {
+		t.Errorf("tries = %v, messages = %q, want the third to arrive", p.tries, p.got)
+	}
+	want(t, "noted as sent", p.sent, "cert 3")
 }

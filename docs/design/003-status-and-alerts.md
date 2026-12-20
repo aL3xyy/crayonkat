@@ -1,6 +1,6 @@
 # 003 — Status page and alerts
 
-Status: Built · the alerts part was updated on 2026-12-19 to match the code
+Status: Built · the alerts part was updated on 2026-12-19 to match the code, certificates were added on 2026-12-20
 
 ## Problem
 
@@ -17,7 +17,7 @@ The deploy waits until both exist.
 
 - A status page served by CrayonKat itself: one binary, no separate frontend
 - An in-memory store of the last 60 results per monitor
-- Discord or Telegram alerts for DOWN and RECOVERED
+- Discord or Telegram alerts for DOWN and RECOVERED, and before a certificate runs out
 
 **Out, for now:**
 
@@ -124,6 +124,22 @@ At startup CrayonKat asks the channel if it works (`getChat`, or a `GET` on the 
 - **Too many sites for one message** are left out whole, with "and 12 more". Cutting off the end could hide that some sites are back, and they'd still count as reported.
 - **It's plain text.** Discord's formatting and mentions are escaped, because names go through the same way.
 - **No live preview.** It would need the same code again in JavaScript. The test message shows the real result.
+
+### Certificates
+
+A warning goes out when a certificate has **14, 7, 3 and 1 days** left, once each. Every check of an `https://` or `tls://` site already brings the expiry date along, so this needs no extra connection.
+
+- **Only the tightest limit counts.** A site that's added with 5 days left gets the warning for 7, not the one for 14 as well. The same goes for limits that pass while CrayonKat is off.
+- **What went out is stored per site and expiry date** (`cert_warnings`, [006](006-history.md)). A renewed certificate has a new date, so nothing has to be reset.
+- **Why not one "last warned" per site, reset when the certificate changes:** behind a load balancer, two servers can have different certificates. Checks would see them in turns, and every turn would reset it and warn again.
+- **What's due isn't stored, only what was sent.** Each check works it out again, so a warning that didn't get out before a restart comes with the first check after it. If the certificate is renewed while a warning waits to be sent, the warning is dropped.
+- **No two checks in a row needed,** unlike DOWN: an expiry date isn't a blip.
+- **A check without a date changes nothing.** After a redirect to another site there's none either, because it would be that site's certificate.
+- **The same message as everything else,** in its own group with a 🟠. The text is fixed for now.
+
+**What it doesn't do:** certificates that are only valid for about a week are always inside the 7 day limit, so every renewal sends a warning. The pages have the same problem. Fixing it needs the start date too, to compare with the whole lifetime. And a site that's removed and added back while CrayonKat runs is warned about again.
+
+### After a restart
 
 The rules are shared with the outage list, and what was already sent is stored in the database, so a restart neither repeats an alert nor loses one ([006](006-history.md)). The status store stays a plain record of results, and the rules can be tested on their own.
 

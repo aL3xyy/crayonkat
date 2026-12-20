@@ -111,6 +111,7 @@ func deleteMonitor(ctx context.Context, tx *sql.Tx, id int64) error {
 		`DELETE FROM checks WHERE monitor_id = ?`,
 		`DELETE FROM hours WHERE monitor_id = ?`,
 		`DELETE FROM incidents WHERE monitor_id = ?`,
+		`DELETE FROM cert_warnings WHERE monitor_id = ?`,
 		`DELETE FROM monitors WHERE id = ?`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {

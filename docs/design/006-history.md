@@ -98,6 +98,15 @@ CREATE TABLE incidents (
 ) STRICT;
 
 CREATE INDEX incidents_by_monitor ON incidents (monitor_id, started_at);
+
+-- The last warning that went out about a certificate. A renewed one has a new
+-- expiry date, so its warnings start over.
+CREATE TABLE cert_warnings (
+    monitor_id INTEGER NOT NULL REFERENCES monitors(id),
+    expiry     INTEGER NOT NULL,   -- Unix seconds
+    days       INTEGER NOT NULL,   -- the limit it was about: 14, 7, 3 or 1
+    PRIMARY KEY (monitor_id, expiry)
+) STRICT, WITHOUT ROWID;
 ```
 
 `WITHOUT ROWID` stores the rows in primary key order. All checks of one monitor sit next to each other, sorted by time, so "the last 24 hours of shop" is one short read instead of jumping around the file.
@@ -115,6 +124,7 @@ UNKNOWN counts as neither up nor down, the same rule the status page uses.
 | Checks | 48 hours, or the last 60 checks if that's longer. Sites no longer in the list get the plain 48 hours | Feeds the 24-hour chart and the bars. A monitor on a 24h interval needs 60 days to fill 60 bars |
 | Hourly totals | 90 days | The page needs 30. The rest is spare, because deleted history can't be rebuilt |
 | Outages | Forever | A few rows a month |
+| Certificate warnings | Forever | One row per certificate that got one |
 
 Keeping every check for 30 days isn't needed for an uptime number, and it adds up fast:
 

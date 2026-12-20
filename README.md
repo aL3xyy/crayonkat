@@ -38,7 +38,7 @@ Checks that a domain still resolves, so an expired domain or broken DNS is caugh
 
 #### Certificates
 
-Shows a warning on the page 14 days before a certificate expires, and flags ones that are expired, untrusted or for the wrong name. Alerts for expiring certificates are coming next.
+Shows a warning on the page 14 days before a certificate expires, and flags ones that are expired, untrusted or for the wrong name. With alerts on, you get a message 14, 7, 3 and 1 days before ([how](docs/usage.md#alerts)).
 
 ### What you get
 
@@ -111,7 +111,6 @@ go build -o crayonkat ./cmd/crayonkat
 
 CrayonKat is early, but it works today. Coming next:
 
-- Alerts before a certificate expires, at 14, 7, 3 and 1 days
 - Checking for an expected status code or a word on the page, since a `200` that says "database error" isn't really up
 - A Docker image
 - A tray icon on Windows, so you can see it's running

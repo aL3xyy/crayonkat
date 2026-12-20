@@ -31,6 +31,17 @@ const (
 	bothText = "{name} was down for {duration} ({reason}), and is back up"
 )
 
+// certLine writes one line about a certificate. People can't change this one.
+func certLine(c history.CertEvent, now time.Time) string {
+	name, date := cut(c.Name, maxName), words.Clock(c.Expiry, now, "15:04")
+	left := c.Expiry.Sub(now)
+	// It can run out while alerts are off or nothing can be sent.
+	if left <= 0 {
+		return fmt.Sprintf("The certificate of %s ran out (%s)", name, date)
+	}
+	return fmt.Sprintf("The certificate of %s runs out in %s (%s)", name, words.Span(left), date)
+}
+
 const (
 	// When a whole server goes down, the first few names are enough.
 	maxListed = 10
@@ -40,6 +51,9 @@ const (
 	// Discord takes 2,000 and Telegram 4,096, counted like size does. The
 	// rest is for the empty lines between the groups.
 	maxMessage = 1990
+	// What the certificates get of that when there's other news too. Their
+	// lines are shorter than the ones people can write themselves.
+	maxCerts = 330
 )
 
 var placeholder = regexp.MustCompile(`\{[^{}]*\}`)
@@ -76,13 +90,13 @@ func checkText(text string, allowed ...string) error {
 	return nil
 }
 
-// about writes one message about all of them, at least one. It never contains
-// a target, like the status page.
-func (m Messages) about(due []history.OutageEvent, now time.Time) string {
+// about writes one message about everything that's due, at least one thing. It
+// never contains a target, like the status page.
+func (m Messages) about(due Due, now time.Time) string {
 	down := group{icon: "🔴", title: "sites are down"}
 	back := group{icon: "🟢", title: "sites are back up"}
 	both := group{icon: "🟡", title: "sites were down for a while"}
-	for _, o := range due {
+	for _, o := range due.Outages {
 		switch {
 		case o.End.IsZero():
 			down.lines = append(down.lines, fill(cmp.Or(m.Down, StandardDown), o, now))
@@ -93,9 +107,23 @@ func (m Messages) about(due []history.OutageEvent, now time.Time) string {
 		}
 	}
 	groups := slices.DeleteFunc([]group{down, back, both}, func(g group) bool { return len(g.lines) == 0 })
-	parts := make([]string, len(groups))
-	for i, g := range groups {
-		parts[i] = g.text(maxMessage / len(groups))
+	room := maxMessage
+	if len(due.Certs) > 0 && len(groups) > 0 {
+		room -= maxCerts
+	}
+	var parts []string
+	for _, g := range groups {
+		parts = append(parts, g.text(room/len(groups)))
+	}
+	if len(due.Certs) > 0 {
+		certs := group{icon: "🟠", title: "certificates run out soon"}
+		for _, c := range due.Certs {
+			certs.lines = append(certs.lines, certLine(c, now))
+		}
+		if len(groups) > 0 {
+			room = maxCerts
+		}
+		parts = append(parts, certs.text(room))
 	}
 	return strings.Join(parts, "\n\n")
 }

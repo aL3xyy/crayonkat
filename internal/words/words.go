@@ -10,8 +10,8 @@ import (
 )
 
 // Span shows how long something lasted, rounded down to the largest
-// useful unit. It's for spans already in the past, so rounding down never
-// claims more than happened.
+// useful unit. Rounding down never claims more than happened, or more than is
+// left before a deadline.
 func Span(d time.Duration) string {
 	// A clock stepping back can make a span negative; never show "-3 s".
 	d = max(d, 0)

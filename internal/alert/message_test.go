@@ -49,6 +49,41 @@ func TestMessage(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			if got := (Messages{}).about(Due{Outages: tt.due}, noon); got != tt.want {
+				t.Errorf("message =\n%s\nwant\n%s", got, tt.want)
+			}
+		})
+	}
+}
+
+func certOf(name string, left time.Duration) history.CertEvent {
+	return history.CertEvent{Name: name, Expiry: noon.Add(left), Days: 7}
+}
+
+func TestCertMessage(t *testing.T) {
+	day := 24 * time.Hour
+	var many []history.CertEvent
+	for range 10 {
+		many = append(many, certOf("shop", 6*day))
+	}
+	tests := []struct {
+		name string
+		due  Due
+		want string
+	}{
+		{"days left", Due{Certs: []history.CertEvent{certOf("shop", 7*day-time.Hour)}}, "🟠 The certificate of shop runs out in 6 days (26 Dec 11:00)"},
+		{"hours left", Due{Certs: []history.CertEvent{certOf("shop", 23*time.Hour)}}, "🟠 The certificate of shop runs out in 23 h (20 Dec 11:00)"},
+		{"too late", Due{Certs: []history.CertEvent{certOf("shop", -time.Hour)}}, "🟠 The certificate of shop ran out (11:00)"},
+		{"with other news", Due{Outages: []history.OutageEvent{down("blog")}, Certs: []history.CertEvent{certOf("shop", 3*day), certOf("api", 3*day)}},
+			"🔴 blog is down since 11:48 (timeout)\n\n🟠 2 certificates run out soon\n" +
+				"The certificate of shop runs out in 3 days (22 Dec 12:00)\nThe certificate of api runs out in 3 days (22 Dec 12:00)"},
+		// One certificate often covers many sites, so there's room for them
+		// when there's nothing else to say.
+		{"many", Due{Certs: many}, "🟠 10 certificates run out soon" +
+			strings.Repeat("\nThe certificate of shop runs out in 6 days (25 Dec 12:00)", 10)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			if got := (Messages{}).about(tt.due, noon); got != tt.want {
 				t.Errorf("message =\n%s\nwant\n%s", got, tt.want)
 			}
@@ -75,7 +110,7 @@ func TestOwnMessages(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.own.about(tt.due, noon); got != tt.want {
+			if got := tt.own.about(Due{Outages: tt.due}, noon); got != tt.want {
 				t.Errorf("message =\n%s\nwant\n%s", got, tt.want)
 			}
 		})
@@ -119,18 +154,23 @@ func TestMessagesCheck(t *testing.T) {
 // site that's cut off would never be reported: it counts as sent.
 func TestMessageFits(t *testing.T) {
 	names := []string{strings.Repeat("🐈", 200), strings.Repeat("*", 200), "shop"}
+	// Every length, so for some of them the lines fill their group up.
+	for n := range maxName {
+		names = append(names, strings.Repeat("*", n+1))
+	}
 	long := Messages{Down: "{name}" + strings.Repeat("*", maxText-6), Up: "{name}" + strings.Repeat("🐈", maxText-6)}
 	for _, m := range []Messages{{}, long, {Down: strings.Repeat("{name}", maxText/6)}} {
 		for _, name := range names {
-			var due []history.OutageEvent
+			var due Due
 			for range 20 {
-				due = append(due, down(name), over(name, true), over(name, false))
+				due.Outages = append(due.Outages, down(name), over(name, true), over(name, false))
+				due.Certs = append(due.Certs, certOf(name, 300*24*time.Hour))
 			}
 			text := m.about(due, noon)
 			if n := len(utf16.Encode([]rune(escape(text)))); n > maxDiscord {
 				t.Errorf("message is %d long, Discord allows %d", n, maxDiscord)
 			}
-			for _, heading := range []string{"🔴 20 sites are down\n", "🟢 20 sites are back up\n", "🟡 20 sites were down for a while\n"} {
+			for _, heading := range []string{"🔴 20 sites are down\n", "🟢 20 sites are back up\n", "🟡 20 sites were down for a while\n", "🟠 20 certificates run out soon\n"} {
 				_, after, ok := strings.Cut(text, heading)
 				group, _, _ := strings.Cut(after, "\n\n")
 				if !ok || strings.HasPrefix(group, "and ") || !strings.Contains(group, " more") {

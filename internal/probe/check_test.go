@@ -292,3 +292,18 @@ func TestCheckRecordsCertExpiry(t *testing.T) {
 		t.Errorf("CertExpiry = %v, want %v", got.CertExpiry, want)
 	}
 }
+
+// The certificate at the end of a redirect to another site isn't this site's,
+// and nobody should be warned about it under this name.
+func TestCheckLeavesOutAnotherSitesCert(t *testing.T) {
+	other := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer other.Close()
+	srv := httptest.NewServer(http.RedirectHandler(other.URL, http.StatusFound))
+	defer srv.Close()
+
+	got := Check(t.Context(), other.Client(), strings.Replace(srv.URL, "127.0.0.1", "localhost", 1))
+
+	if got.Reason != ReasonUnexpectedRedirect || !got.CertExpiry.IsZero() {
+		t.Errorf("got %q with expiry %v, want %q without one", got.Reason, got.CertExpiry, ReasonUnexpectedRedirect)
+	}
+}

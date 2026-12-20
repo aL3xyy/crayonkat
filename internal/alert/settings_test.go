@@ -17,7 +17,7 @@ import (
 
 func control(t *testing.T, path string) (*Control, error) {
 	t.Helper()
-	a := Start(t.Context(), func(history.OutageID, history.AlertKind) {})
+	a := Start(t.Context(), func(history.OutageID, history.AlertKind) {}, func(history.CertEvent) {})
 	t.Cleanup(func() { a.Stop(t.Context()) })
 	return NewControl(a, path)
 }
@@ -184,7 +184,7 @@ func TestPause(t *testing.T) {
 	if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a := Start(t.Context(), func(history.OutageID, history.AlertKind) {})
+	a := Start(t.Context(), func(history.OutageID, history.AlertKind) {}, func(history.CertEvent) {})
 	c, err := NewControl(a, path)
 	if err != nil {
 		t.Fatal(err)

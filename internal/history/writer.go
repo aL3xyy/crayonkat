@@ -64,6 +64,7 @@ type Writer struct {
 	rows     map[site]*row // The monitors in the list.
 	changes  []change      // Not in the file yet.
 	onOutage func(OutageEvent)
+	onCert   func(CertEvent)
 
 	queue  chan check
 	full   atomic.Int64 // Checks dropped because the queue was full.
@@ -76,6 +77,7 @@ type Writer struct {
 type disk interface {
 	states(context.Context) (map[int64]outage.State, error)
 	unfinished(context.Context) ([]unfinishedOutage, error)
+	certWarnings(ctx context.Context, now time.Time) (map[int64]map[int64]int, error)
 	saveChanges(context.Context, []change) error
 	saveChecks(context.Context, []check) error
 	clean(ctx context.Context, now time.Time, listed map[int64]bool, after int64) (next int64, err error)
@@ -89,7 +91,8 @@ func (d *DB) StartWriter(ctx context.Context, monitors []scheduler.Monitor) (*Wr
 }
 
 func startWriter(ctx context.Context, d disk, monitors []scheduler.Monitor) (*Writer, error) {
-	w := &Writer{queue: make(chan check, queueSize), disk: d, done: make(chan struct{}), onOutage: func(OutageEvent) {}}
+	w := &Writer{queue: make(chan check, queueSize), disk: d, done: make(chan struct{}),
+		onOutage: func(OutageEvent) {}, onCert: func(CertEvent) {}}
 	w.SetMonitors(monitors, scheduler.Rename{})
 	// Saved right here, so a file that can't be written is a startup error.
 	if err := w.flushChanges(ctx); err != nil {
@@ -106,9 +109,14 @@ func startWriter(ctx context.Context, d disk, monitors []scheduler.Monitor) (*Wr
 // resume picks up where the last run stopped. An open outage goes on, and a
 // failure right before the restart still counts towards a new one. Open
 // outages of sites that aren't in the list anymore end here, or adding such a
-// site back weeks later would continue one weeks-long outage.
+// site back weeks later would continue one weeks-long outage. Certificate
+// warnings that already went out aren't sent again.
 func (w *Writer) resume(ctx context.Context, monitors []scheduler.Monitor, now time.Time) error {
 	states, err := w.disk.states(ctx)
+	if err != nil {
+		return err
+	}
+	warned, err := w.disk.certWarnings(ctx, now)
 	if err != nil {
 		return err
 	}
@@ -116,6 +124,7 @@ func (w *Writer) resume(ctx context.Context, monitors []scheduler.Monitor, now t
 	defer w.mu.Unlock()
 	for _, m := range monitors {
 		r := w.rows[siteOf(m)]
+		r.certs.warned = warned[r.id]
 		if s := states[r.id]; s.Down || m.Recent(s.Since, now) {
 			r.outage = s
 		}
@@ -158,6 +167,7 @@ func (w *Writer) SetMonitors(monitors []scheduler.Monitor, renamed scheduler.Ren
 	}
 	for s, r := range w.rows {
 		r.removed.Store(true)
+		w.setCert(r, CertEvent{Site: SiteID{r}, Name: s.name})
 		if r.outage.Down {
 			now := time.Now()
 			w.changes = append(w.changes, outageEnded{r, now, endRemoved})
@@ -185,8 +195,8 @@ func (w *Writer) Record(m scheduler.Monitor, res probe.Result, at time.Time) {
 }
 
 // track finds the monitor's row, nil if it isn't in the list, and notes when an
-// outage starts or ends. That's kept in memory until it's saved, so it works
-// with a full queue or a full disk too.
+// outage starts or ends and when its certificate is about to run out. That
+// doesn't wait for a save, so it works with a full queue or a full disk too.
 func (w *Writer) track(m scheduler.Monitor, res probe.Result, at time.Time) *row {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -194,6 +204,7 @@ func (w *Writer) track(m scheduler.Monitor, res probe.Result, at time.Time) *row
 	if !ok {
 		return nil
 	}
+	w.trackCert(r, m.Name, res, at)
 	last := r.outage
 	next, ev := last.Next(res.Status, res.Reason, at)
 	r.outage = next

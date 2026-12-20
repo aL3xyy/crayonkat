@@ -8,7 +8,7 @@ Status: Written in Phase 0, brought up to date 2026-12-20 · what changed is lis
 - **A web UI is in.** A dashboard adds monitors and sets up alerts, and a status page shows them. Friends without a terminal couldn't use CrayonKat otherwise.
 - **Download and run instead of `docker compose up`.** One file per system, a double-click on Windows ([design note 007](007-releases-and-updates.md)). A Docker image for servers is planned.
 - **Alerts on Discord and Telegram.** Discord was easier to set up for friends. Email isn't built yet.
-- **Only DOWN sends a message so far.** DEGRADED and certificate expiry show on the pages but don't alert yet. Certificate warnings are next on the list.
+- **DOWN and certificates that run out send a message.** A slow site (DEGRADED) only shows on the pages.
 - **Checks every minute by default**, not every 5. A check is cheap, and 5 minutes made an outage take 10 to alert.
 - **Expected status codes per monitor aren't built yet**, so every 4xx is DOWN. Planned, together with a keyword check.
 - **Multi-region hasn't started** (Phase 4).
@@ -77,8 +77,8 @@ Regional failures stay visible on their own, even when the overall status is UP.
 
 ### SSL certificate expiry
 
-- Warn at **14, 7, 3, 1** days before expiry *(planned: today the warning only shows on the pages)*
-- Store sent warnings in the SQLite history, unique on `(monitor_id, cert_fingerprint, threshold)`. That gives no duplicate alerts, and a renewed certificate has a new fingerprint, so its schedule starts fresh.
+- Warn at **14, 7, 3, 1** days before expiry
+- Store the last warning in the SQLite history, per site and expiry date. That gives no duplicate alerts, and a renewed certificate has a new date, so its schedule starts fresh. The first plan used the certificate's fingerprint, but the date is already in every check and tells the same ([003](003-status-and-alerts.md#certificates)).
 
 ## Non-goals (v1)
 

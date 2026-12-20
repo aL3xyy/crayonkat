@@ -186,7 +186,7 @@ func (s Settings) send() (SendFunc, error) {
 	if ch == nil || s.Paused {
 		return nil, nil
 	}
-	return func(ctx context.Context, due []history.OutageEvent) error {
+	return func(ctx context.Context, due Due) error {
 		return ch.Send(ctx, s.Messages.about(due, time.Now()))
 	}, nil
 }
@@ -262,5 +262,5 @@ func (c *Control) Test(ctx context.Context, change func(*Settings)) error {
 	back := site
 	back.End, back.DownSent = now, true
 	return ch.Send(ctx, "👋 Test from CrayonKat, nothing is wrong. Alerts look like this:\n\n"+
-		s.Messages.about([]history.OutageEvent{site, back}, now))
+		s.Messages.about(Due{Outages: []history.OutageEvent{site, back}}, now))
 }

@@ -33,7 +33,7 @@ func newTestControl(t *testing.T, webhook string) *alert.Control {
 	t.Setenv("CRAYONKAT_TELEGRAM_TOKEN", "")
 	t.Setenv("CRAYONKAT_TELEGRAM_CHAT_ID", "")
 	t.Setenv("CRAYONKAT_DISCORD_WEBHOOK", webhook)
-	a := alert.Start(t.Context(), func(history.OutageID, history.AlertKind) {})
+	a := alert.Start(t.Context(), func(history.OutageID, history.AlertKind) {}, func(history.CertEvent) {})
 	t.Cleanup(func() { a.Stop(t.Context()) })
 	c, err := alert.NewControl(a, filepath.Join(t.TempDir(), "alerts.json"))
 	if err != nil {

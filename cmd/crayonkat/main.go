@@ -266,7 +266,7 @@ func run(clicked bool) error {
 // startAlerts starts the alerts with the settings from the environment or the
 // dashboard. They can be off, and turned on later in the dashboard.
 func startAlerts(ctx context.Context, writer *history.Writer, path string) (*alert.Alerter, *alert.Control, error) {
-	alerts := alert.Start(ctx, writer.AlertSent)
+	alerts := alert.Start(ctx, writer.AlertSent, writer.CertWarned)
 	control, err := alert.NewControl(alerts, path)
 	if err != nil {
 		return nil, nil, fmt.Errorf("set up alerts: %w", err)
@@ -274,6 +274,7 @@ func startAlerts(ctx context.Context, writer *history.Writer, path string) (*ale
 	if err := writer.OnOutage(ctx, alerts.Notify); err != nil {
 		return nil, nil, err
 	}
+	writer.OnCert(alerts.NotifyCert)
 	settings := control.Settings()
 	channel := settings.Channel
 	switch {
