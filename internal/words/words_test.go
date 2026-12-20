@@ -52,7 +52,7 @@ func TestClock(t *testing.T) {
 func TestEveryReasonHasWords(t *testing.T) {
 	for _, r := range []probe.Reason{
 		probe.ReasonTimeout, probe.ReasonRefused, probe.ReasonReset, probe.ReasonDNS, probe.ReasonTLS,
-		probe.ReasonHTTPStatus, probe.ReasonRateLimited, probe.ReasonSlow, probe.ReasonUnexpectedRedirect,
+		probe.ReasonHTTPStatus, probe.ReasonWrongStatus, probe.ReasonTextMissing, probe.ReasonRateLimited, probe.ReasonSlow, probe.ReasonUnexpectedRedirect,
 		probe.ReasonCertExpiring, probe.ReasonCanceled, probe.ReasonOther,
 	} {
 		if _, ok := reasons[r]; !ok {

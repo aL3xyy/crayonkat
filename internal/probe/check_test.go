@@ -1,11 +1,14 @@
 package probe
 
 import (
+	"context"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -31,7 +34,7 @@ func TestCheck(t *testing.T) {
 			}))
 			defer srv.Close()
 
-			got := Check(t.Context(), srv.Client(), srv.URL)
+			got := Check(t.Context(), srv.Client(), srv.URL, Expect{})
 
 			if got.Status != tt.wantStatus {
 				t.Errorf("status = %s, want %s", got.Status, tt.wantStatus)
@@ -51,6 +54,7 @@ func TestFromResponse(t *testing.T) {
 		code       int
 		latency    time.Duration
 		leftSite   bool
+		want       int
 		wantStatus Status
 		wantReason Reason
 	}{
@@ -64,14 +68,21 @@ func TestFromResponse(t *testing.T) {
 		{name: "redirect to another site is down", code: 200, leftSite: true, wantStatus: StatusDown, wantReason: ReasonUnexpectedRedirect},
 		{name: "redirect away beats a 500", code: 500, leftSite: true, wantStatus: StatusDown, wantReason: ReasonUnexpectedRedirect},
 		{name: "slow 500 is still down", code: 500, latency: 12 * time.Second, wantStatus: StatusDown, wantReason: ReasonHTTPStatus},
+		{name: "expected 401 is up", code: 401, want: 401, wantStatus: StatusUp},
+		{name: "expected 401, slow", code: 401, want: 401, latency: 12 * time.Second, wantStatus: StatusDegraded, wantReason: ReasonSlow},
+		{name: "200 where 401 is expected", code: 200, want: 401, wantStatus: StatusDown, wantReason: ReasonWrongStatus},
+		{name: "500 where 401 is expected is still an error", code: 500, want: 401, wantStatus: StatusDown, wantReason: ReasonHTTPStatus},
+		{name: "429 says nothing about the expected 200", code: 429, want: 200, wantStatus: StatusUnknown, wantReason: ReasonRateLimited},
+		{name: "expected 429", code: 429, want: 429, wantStatus: StatusUp},
+		{name: "another site with the expected code", code: 200, want: 200, leftSite: true, wantStatus: StatusDown, wantReason: ReasonUnexpectedRedirect},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gotStatus, gotReason := fromResponse(tt.code, tt.latency, tt.leftSite)
+			gotStatus, gotReason := fromResponse(tt.code, tt.latency, tt.leftSite, tt.want)
 			if gotStatus != tt.wantStatus || gotReason != tt.wantReason {
-				t.Errorf("fromResponse(%d, %v, %v) = %s, %q, want %s, %q",
-					tt.code, tt.latency, tt.leftSite, gotStatus, gotReason, tt.wantStatus, tt.wantReason)
+				t.Errorf("fromResponse(%d, %v, %v, %d) = %s, %q, want %s, %q",
+					tt.code, tt.latency, tt.leftSite, tt.want, gotStatus, gotReason, tt.wantStatus, tt.wantReason)
 			}
 		})
 	}
@@ -124,7 +135,7 @@ func TestCheckRedirect(t *testing.T) {
 			srv := httptest.NewServer(http.RedirectHandler(tt.to, http.StatusFound))
 			defer srv.Close()
 
-			got := Check(t.Context(), srv.Client(), srv.URL)
+			got := Check(t.Context(), srv.Client(), srv.URL, Expect{})
 			if got.Status != tt.wantStatus || got.Reason != tt.wantReason {
 				t.Errorf("got %s %q, want %s %q", got.Status, got.Reason, tt.wantStatus, tt.wantReason)
 			}
@@ -225,7 +236,7 @@ func TestCheckFailures(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			client, url := tt.setup(t)
 
-			got := Check(t.Context(), client, url)
+			got := Check(t.Context(), client, url, Expect{})
 
 			if got.Status != StatusDown {
 				t.Errorf("status = %s, want %s", got.Status, StatusDown)
@@ -246,7 +257,7 @@ func TestCheckUserAgent(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	Check(t.Context(), srv.Client(), srv.URL)
+	Check(t.Context(), srv.Client(), srv.URL, Expect{})
 
 	if got != userAgent {
 		t.Errorf("User-Agent = %q, want %q", got, userAgent)
@@ -286,7 +297,7 @@ func TestCheckRecordsCertExpiry(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	defer srv.Close()
 
-	got := Check(t.Context(), srv.Client(), srv.URL)
+	got := Check(t.Context(), srv.Client(), srv.URL, Expect{})
 
 	if want := srv.Certificate().NotAfter; !got.CertExpiry.Equal(want) {
 		t.Errorf("CertExpiry = %v, want %v", got.CertExpiry, want)
@@ -301,9 +312,76 @@ func TestCheckLeavesOutAnotherSitesCert(t *testing.T) {
 	srv := httptest.NewServer(http.RedirectHandler(other.URL, http.StatusFound))
 	defer srv.Close()
 
-	got := Check(t.Context(), other.Client(), strings.Replace(srv.URL, "127.0.0.1", "localhost", 1))
+	got := Check(t.Context(), other.Client(), strings.Replace(srv.URL, "127.0.0.1", "localhost", 1), Expect{})
 
 	if got.Reason != ReasonUnexpectedRedirect || !got.CertExpiry.IsZero() {
 		t.Errorf("got %q with expiry %v, want %q without one", got.Reason, got.CertExpiry, ReasonUnexpectedRedirect)
+	}
+}
+
+func TestCheckText(t *testing.T) {
+	far := strings.Repeat("x", maxSearch-4)
+	tests := []struct {
+		name       string
+		code       int
+		body, text string
+		wantStatus Status
+		wantReason Reason
+	}{
+		{"there", 200, "<h1>Add to cart</h1>", "Add to cart", StatusUp, ""},
+		{"database error with a 200", 200, "database error", "Add to cart", StatusDown, ReasonTextMissing},
+		{"upper and lower case matter", 200, "add to cart", "Add to cart", StatusDown, ReasonTextMissing},
+		{"empty page", 200, "", "cart", StatusDown, ReasonTextMissing},
+		{"split between two pieces", 200, strings.Repeat("x", searchStep+2) + "cart", "cart", StatusUp, ""},
+		{"just inside the limit", 200, far + "cart", "cart", StatusUp, ""},
+		{"past the limit", 200, far + "xcart", "cart", StatusDown, ReasonTextMissing},
+		{"the error says more", 500, "oops", "cart", StatusDown, ReasonHTTPStatus},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tt.code)
+				io.WriteString(w, tt.body)
+			}))
+			defer srv.Close()
+			got := Check(t.Context(), srv.Client(), srv.URL, Expect{Text: tt.text})
+			if got.Status != tt.wantStatus || got.Reason != tt.wantReason {
+				t.Errorf("got %s %q, want %s %q", got.Status, got.Reason, tt.wantStatus, tt.wantReason)
+			}
+		})
+	}
+}
+
+// Every read returns one byte, so the text is split in every possible way.
+func TestContainsInSmallPieces(t *testing.T) {
+	for _, text := range []string{"a", "aab", "käse"} {
+		found, err := contains(iotest.OneByteReader(strings.NewReader("xaaab käse")), text)
+		if !found || err != nil {
+			t.Errorf("contains(%q) = %v, %v, want it found", text, found, err)
+		}
+	}
+}
+
+// The headers arrive and then the page hangs. It's down, unless the text was
+// already there.
+func TestCheckTextThatHangs(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, "Welcome")
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	for text, want := range map[string]Reason{"Welcome": "", "cart": ReasonTimeout} {
+		ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+		got := Check(ctx, srv.Client(), srv.URL, Expect{Text: text})
+		cancel()
+		if got.Reason != want || (got.Err != nil) != (want != "") {
+			t.Errorf("looking for %q = %s %q, %v, want %q", text, got.Status, got.Reason, got.Err, want)
+		}
+		// How long the failed check took, not when the headers came: the
+		// internet check asks what else answered during that time.
+		if want != "" && got.Latency < 250*time.Millisecond {
+			t.Errorf("latency = %s, want the whole 300ms", got.Latency)
+		}
 	}
 }

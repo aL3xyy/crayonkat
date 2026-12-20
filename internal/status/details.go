@@ -87,8 +87,8 @@ func wordOf(s probe.Status, r probe.Reason) string {
 	}
 }
 
-// reasonWords explains each reason in a sentence. HTTP_STATUS and SLOW are
-// missing on purpose: their sentence needs the check's numbers, see
+// reasonWords explains each reason in a sentence. HTTP_STATUS, WRONG_STATUS and
+// SLOW are missing on purpose: their sentence needs the check's numbers, see
 // reasonText.
 var reasonWords = map[probe.Reason]string{
 	probe.ReasonTimeout:            "Timed out. No answer in time.",
@@ -97,6 +97,7 @@ var reasonWords = map[probe.Reason]string{
 	probe.ReasonDNS:                "The name didn't resolve.",
 	probe.ReasonTLS:                "The certificate failed: expired, untrusted or for another name.",
 	probe.ReasonUnexpectedRedirect: "Redirected to another site.",
+	probe.ReasonTextMissing:        "Answered, but the text that should be on the page is missing.",
 	probe.ReasonCertExpiring:       "The certificate expires soon.",
 	probe.ReasonRateLimited:        "Rate limited (429), so this check says nothing about the site.",
 	probe.ReasonCanceled:           "The check was stopped before it finished.",
@@ -109,6 +110,8 @@ func reasonText(c Check) string {
 	switch c.Reason {
 	case probe.ReasonHTTPStatus:
 		return fmt.Sprintf("Answered with an error: %d %s.", c.StatusCode, http.StatusText(c.StatusCode))
+	case probe.ReasonWrongStatus:
+		return fmt.Sprintf("Answered with %d %s, not with the expected code.", c.StatusCode, http.StatusText(c.StatusCode))
 	case probe.ReasonSlow:
 		return "Answered, but took " + fmtLatency(c.Latency) + "."
 	}

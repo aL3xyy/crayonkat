@@ -26,7 +26,7 @@ CrayonKat is an open-source, self-hosted uptime monitor. Run one program on a la
 
 #### Websites
 
-Checks that a site answers, how fast, and with which status code. A slow answer shows as degraded, a redirect to another site as down.
+Checks that a site answers, how fast, and with which status code. It can also look for a text on the page, because a `200` that says "database error" isn't really up ([how](docs/usage.md#what-a-page-has-to-answer)). A slow answer shows as degraded, a redirect to another site as down.
 
 #### Ports
 
@@ -113,7 +113,6 @@ Or run it on a server with Docker: `cp monitors.example.json monitors.json`, the
 
 CrayonKat is early, but it works today. Coming next:
 
-- Checking for an expected status code or a word on the page, since a `200` that says "database error" isn't really up
 - A finished Docker image to download, so a server doesn't have to build it
 - A tray icon on Windows, so you can see it's running
 - Alerts by email and webhook

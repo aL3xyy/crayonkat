@@ -184,6 +184,18 @@ glides into its place from wherever it was let go. */}}
       {{with .AddressErr}}<p class="err" id="address-err">{{.}}</p>{{end}}
       <p class="hint">Website: <code>example.com</code> or a full <code>http://</code> address. Port: <code>host:port</code>. DNS: a domain. Certificate: a domain, on 443 unless you add a port.</p>
     </div>
+    <div class="field web-only{{if .ExpectTextErr}} bad{{end}}">
+      <label for="expect-text">Text on the page</label>
+      <input id="expect-text" name="expect-text" value="{{.ExpectText}}" placeholder="Add to cart" maxlength="200" autocomplete="off" aria-describedby="expect-text-hint{{if .ExpectTextErr}} expect-text-err{{end}}"{{if .ExpectTextErr}} aria-invalid="true"{{end}}>
+      {{with .ExpectTextErr}}<p class="err" id="expect-text-err">{{.}}</p>{{end}}
+      <p class="hint" id="expect-text-hint">Optional. Without this text, the site counts as down. Upper and lower case matter, and text that only JavaScript adds isn't found.</p>
+    </div>
+    <div class="field web-only{{if .ExpectStatusErr}} bad{{end}}">
+      <label for="expect-status">Status code</label>
+      <input id="expect-status" name="expect-status" value="{{.ExpectStatus}}" placeholder="Any below 400" inputmode="numeric" maxlength="3" autocomplete="off" aria-describedby="expect-status-hint{{if .ExpectStatusErr}} expect-status-err{{end}}"{{if .ExpectStatusErr}} aria-invalid="true"{{end}}>
+      {{with .ExpectStatusErr}}<p class="err" id="expect-status-err">{{.}}</p>{{end}}
+      <p class="hint" id="expect-status-hint">Optional. Only this code counts as up, like 401 for a page behind a login.</p>
+    </div>
     <div class="field{{if .IntervalErr}} bad{{end}}">
       <label for="interval">Check every</label>
       <select id="interval" name="interval">{{range .Intervals}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>

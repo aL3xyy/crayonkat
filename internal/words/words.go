@@ -51,6 +51,8 @@ var reasons = map[probe.Reason]string{
 	probe.ReasonDNS:                "DNS",
 	probe.ReasonTLS:                "TLS",
 	probe.ReasonHTTPStatus:         "HTTP error",
+	probe.ReasonWrongStatus:        "wrong status",
+	probe.ReasonTextMissing:        "text missing",
 	probe.ReasonRateLimited:        "rate limited",
 	probe.ReasonSlow:               "slow",
 	probe.ReasonUnexpectedRedirect: "redirect",

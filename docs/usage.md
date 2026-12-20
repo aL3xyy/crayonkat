@@ -30,7 +30,23 @@ level=INFO msg=check name="example site" status=UP reason="" latency=608ms laten
 level=INFO msg=lateness count=6 skipped_late=0 skipped_overrun=0 p50=7.4ms p99=8.9ms max=8.9ms
 ```
 
-It also serves a **status page** at <http://127.0.0.1:8080>. The headline says what matters first ("shop is down", "All 5 monitors up"), and each monitor gets a row with its status, a bar of its last 60 checks, the uptime % over them and its latency. Click a row to open its details: what went wrong and since when, the response (like `200 OK` or `Port open`), average and p95 response time, certificate expiry, the last outage and a response-time chart. There's a light, dark and system theme. The page refreshes itself every 30 seconds, but waits while a row is open. "Show all details" opens a page per monitor with its uptime over 24 hours, 7 days and 30 days, a list of its outages, a chart of the last 24 hours, its recent checks and min/max/avg/p95 response time. The last 60 checks per monitor come back after a restart. If CrayonKat was off for a while, a site shows "Waiting" until its next check, because the old result says nothing about now.
+### What a page has to answer
+
+A website counts as up when it answers with a status code below 400. Two optional fields make that stricter, in the dashboard's form or in the file:
+
+```json
+{"name": "shop", "target": "https://example.com", "expect_text": "Add to cart"},
+{"name": "api", "target": "https://api.example.com", "expect_status": 401}
+```
+
+- **`expect_text`:** this text has to be on the page, or the site is `DOWN` with reason `TEXT_MISSING`. Pick one that's only there when everything works, like a product name. Upper and lower case matter, and it can't start or end with a space. It's looked for in the first megabyte of the page's source, so text that JavaScript adds later isn't found, and `&` may be written as `&amp;` there.
+- **`expect_status`:** only this code counts as up, like `401` for an API behind a login. Any other good code is `DOWN` with reason `WRONG_STATUS`. Redirects are followed first, so it's the code of the page they end at.
+- **They're private:** the status page only says that the text is missing or the code is wrong, not which ones you expect.
+- **`expect_text` downloads the page** up to the text on every check. Without it, CrayonKat only waits for the start of the answer.
+
+### The status page
+
+CrayonKat also serves a **status page** at <http://127.0.0.1:8080>. The headline says what matters first ("shop is down", "All 5 monitors up"), and each monitor gets a row with its status, a bar of its last 60 checks, the uptime % over them and its latency. Click a row to open its details: what went wrong and since when, the response (like `200 OK` or `Port open`), average and p95 response time, certificate expiry, the last outage and a response-time chart. There's a light, dark and system theme. The page refreshes itself every 30 seconds, but waits while a row is open. "Show all details" opens a page per monitor with its uptime over 24 hours, 7 days and 30 days, a list of its outages, a chart of the last 24 hours, its recent checks and min/max/avg/p95 response time. The last 60 checks per monitor come back after a restart. If CrayonKat was off for a while, a site shows "Waiting" until its next check, because the old result says nothing about now.
 
 Targets are never shown by default, only names, so the page is safe to share. `-show-links` adds a "Visit site" link for `http(s)` monitors (without any password or query string in the address); `tcp://`, `dns://` and `tls://` targets stay hidden even then.
 
@@ -198,6 +214,7 @@ Each line is: status, reason (`-` when UP), HTTP status code (`0` when there isn
 | Status 200 to 399 in under 10s | `UP` | `0` |
 | Status 200 to 399, but 10s or slower | `DEGRADED` with reason `SLOW` | `1` |
 | Status 429 (rate limited) | `UNKNOWN` with reason `RATE_LIMITED` | `3` |
+| The wrong status code or a missing text, when a monitor expects one (not with this command) | `DOWN` with reason `WRONG_STATUS` or `TEXT_MISSING` | `2` |
 | Any other status (4xx, 5xx) | `DOWN` with reason `HTTP_STATUS` | `2` |
 | No response | `DOWN` with a reason: `TIMEOUT` (15s), `REFUSED`, `RESET`, `DNS`, `TLS` or `OTHER` | `2` |
 | Invalid target (no or unknown scheme, no host, bad port) | `UNKNOWN` | `3` |

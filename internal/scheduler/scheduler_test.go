@@ -37,9 +37,9 @@ func TestRun(t *testing.T) {
 				}
 				var mu sync.Mutex
 				runs := map[string]int{}
-				check := func(ctx context.Context, target string) probe.Result {
+				check := func(ctx context.Context, m Monitor) probe.Result {
 					mu.Lock()
-					runs[target]++
+					runs[m.Target]++
 					mu.Unlock()
 					time.Sleep(tt.checkTime)
 					return probe.Result{}
@@ -77,7 +77,7 @@ func TestRunSpreadsFirstRuns(t *testing.T) {
 		start := time.Now()
 		var mu sync.Mutex
 		starts := map[time.Duration]bool{}
-		check := func(ctx context.Context, target string) probe.Result {
+		check := func(ctx context.Context, m Monitor) probe.Result {
 			mu.Lock()
 			starts[time.Since(start)] = true
 			mu.Unlock()
@@ -114,7 +114,7 @@ func TestRunGracePeriod(t *testing.T) {
 
 				// The check itself sends the stop, so it's sure to be mid-check.
 				var stoppedAt time.Time
-				check := func(ctx context.Context, target string) probe.Result {
+				check := func(ctx context.Context, m Monitor) probe.Result {
 					stoppedAt = time.Now()
 					stop()
 					select {
@@ -158,7 +158,7 @@ func TestRunFinishedAt(t *testing.T) {
 		var stoppedAt time.Time
 		stopped := make(chan struct{})
 		checkTime := map[string]time.Duration{"fast": time.Second, "slow": 4 * time.Second}
-		check := func(ctx context.Context, target string) probe.Result {
+		check := func(ctx context.Context, m Monitor) probe.Result {
 			// The second check to start sends the stop, so both are sure to
 			// be running at that moment.
 			mu.Lock()
@@ -170,7 +170,7 @@ func TestRunFinishedAt(t *testing.T) {
 			}
 			mu.Unlock()
 			<-stopped
-			time.Sleep(checkTime[target])
+			time.Sleep(checkTime[m.Target])
 			return probe.Result{}
 		}
 		finishedAt := map[string]time.Time{}
@@ -199,9 +199,9 @@ func changeRun(t *testing.T, changes map[time.Duration][]Monitor) (runs map[stri
 	runs, delivered = map[string][]int{}, map[string]int{}
 	t0 := time.Now()
 	var mu sync.Mutex
-	check := func(ctx context.Context, target string) probe.Result {
+	check := func(ctx context.Context, m Monitor) probe.Result {
 		mu.Lock()
-		runs[target] = append(runs[target], int(time.Since(t0)/time.Second))
+		runs[m.Target] = append(runs[m.Target], int(time.Since(t0)/time.Second))
 		mu.Unlock()
 		time.Sleep(time.Millisecond)
 		return probe.Result{}
@@ -280,10 +280,10 @@ func TestRunStaleInFlight(t *testing.T) {
 				var mu sync.Mutex
 				runs := map[string]int{}
 				ch := make(chan []Monitor)
-				check := func(ctx context.Context, target string) probe.Result {
+				check := func(ctx context.Context, m Monitor) probe.Result {
 					mu.Lock()
-					runs[target]++
-					first := target == "a" && runs[target] == 1
+					runs[m.Target]++
+					first := m.Target == "a" && runs[m.Target] == 1
 					mu.Unlock()
 					if first {
 						ch <- tt.change
@@ -313,7 +313,7 @@ func TestRunChangeWhileBusy(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		// One worker stuck in a 15s check, and another monitor waiting for
 		// it. A dashboard save must still go through at once, not after 15s.
-		check := func(ctx context.Context, target string) probe.Result {
+		check := func(ctx context.Context, m Monitor) probe.Result {
 			time.Sleep(15 * time.Second)
 			return probe.Result{}
 		}

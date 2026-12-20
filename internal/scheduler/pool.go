@@ -10,7 +10,7 @@ import (
 
 // CheckFunc runs one check. The pool takes it as a parameter, so tests can
 // pass a fake one that needs no network.
-type CheckFunc func(ctx context.Context, target string) probe.Result
+type CheckFunc func(ctx context.Context, m Monitor) probe.Result
 
 // result is a finished check, with the entry it came from. The scheduler
 // needs that entry to book the next run.
@@ -60,5 +60,5 @@ const maxTimeout = 15 * time.Second
 func runCheck(ctx context.Context, e entry, check CheckFunc) probe.Result {
 	ctx, cancel := context.WithTimeout(ctx, maxTimeout)
 	defer cancel()
-	return check(ctx, e.mon.Target)
+	return check(ctx, e.mon)
 }

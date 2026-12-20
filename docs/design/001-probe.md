@@ -24,7 +24,6 @@ The probe is the building block for the rest of CrayonKat. Later, a scheduler ru
 - Probes in several regions and the majority vote
 - Alerts
 - A config file with a list of monitors
-- Expected status codes per monitor (e.g. `401` for an API behind a login)
 - Certificate revocation checks
 - Choosing which DNS server to ask
 
@@ -58,6 +57,8 @@ The reason says why a check isn't UP. It's empty only for UP, because there's no
 | `DNS` | The name doesn't resolve |
 | `TLS` | The certificate is invalid, expired or for another name |
 | `HTTP_STATUS` | The server answered with an error code (4xx, 5xx) |
+| `WRONG_STATUS` | A good answer, but not with the status code the monitor expects |
+| `TEXT_MISSING` | A good answer, but the text the monitor looks for isn't on the page |
 | `RATE_LIMITED` | The server sent 429: it's alive, but won't answer the probe right now |
 | `SLOW` | A good answer that took 10s or more |
 | `UNEXPECTED_REDIRECT` | Redirects ended up on another site |
@@ -86,6 +87,10 @@ A 429 means the server answered, so it's alive. It just won't serve the probe ri
 **The rules live in pure functions: `fromResponse` and `fromCert`.**
 They take plain values (status code, latency, expiry date, current time) and return a status and reason. That makes the edges easy to test exactly: 399 vs 400, 10s minus 1ms vs 10s, exactly 14 days left. Testing those through a real server would need one that waits exactly 10s or a cert that expires at an exact moment, which is slow and flaky.
 *Alternative:* rules inside the check functions, tested only through real connections.
+
+**An expected text is searched in pieces of 32 KB, up to 1 MB** (added 2026-12-20).
+A hundred checks can run at once, so loading whole pages could take 100 MB of memory. Each round keeps the last few bytes, or a text split between two pieces would be missed. It stops at the first match, which also helps with pages that never end. Only a good answer is searched: an error code already says more. The latency stays the time to the headers, so adding a text doesn't make a site look slower.
+*Alternative:* `io.ReadAll` with a limit (simpler, but the memory), or regular expressions (more power than a "is it really up" check needs, and easy to get wrong).
 
 **DNS uses the system resolver.**
 It's the same resolver HTTP, TCP and TLS checks use, so the DNS check sees what they see. The catch is caching: the OS keeps answers until they expire, so a fresh DNS outage can stay hidden for a while.
@@ -135,5 +140,5 @@ They run with `-race`, which catches two goroutines touching the same memory wit
 - **DNS caching.** The system resolver can hide a fresh DNS outage until its cached answer expires.
 - **No revocation check.** A cert that was cancelled early still shows as UP.
 - **Only the site's own cert is checked for expiry.** An intermediate cert in the chain that expires first isn't caught until the handshake fails.
-- **No expected status codes yet.** A `401` from an API behind a login is always DOWN.
+- **The text is searched in the page's source.** What JavaScript adds later isn't found.
 - **A clean close is OTHER.** When the server closes politely (FIN) before answering, the reason is still `OTHER`.

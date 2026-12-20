@@ -10,7 +10,7 @@ Status: Written in Phase 0, brought up to date 2026-12-20 · what changed is lis
 - **Alerts on Discord and Telegram.** Discord was easier to set up for friends. Email isn't built yet.
 - **DOWN and certificates that run out send a message.** A slow site (DEGRADED) only shows on the pages.
 - **Checks every minute by default**, not every 5. A check is cheap, and 5 minutes made an outage take 10 to alert.
-- **Expected status codes per monitor aren't built yet**, so every 4xx is DOWN. Planned, together with a keyword check.
+- **A monitor can look for a text on the page**, next to the expected status code. Some broken sites answer with a 200.
 - **Multi-region hasn't started** (Phase 4).
 
 ## Problem
@@ -47,7 +47,7 @@ Single-node gets built first. Multi-region builds on top of it.
 | No response within 15s (total timeout) | **DOWN**, reason `TIMEOUT` |
 | DNS failure, connection refused | **DOWN** |
 | HTTP 5xx | **DOWN** |
-| HTTP 4xx | **DOWN** by default; a monitor can list expected codes (e.g. `401` for an auth-protected API) *(planned: today every 4xx is DOWN)* |
+| HTTP 4xx | **DOWN** by default; a monitor can expect one code instead (e.g. `401` for an auth-protected API) |
 | HTTP 429 | **UNKNOWN**, reason `RATE_LIMITED`. The server responded, so it's alive; it is rejecting *our monitor*. |
 | Redirects | Follow them (max 10, Go's default). If the final host isn't the same domain → **DOWN**, reason `UNEXPECTED_REDIRECT` |
 

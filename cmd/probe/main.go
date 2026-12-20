@@ -42,7 +42,7 @@ func run(args []string) int {
 	defer cancel()
 
 	// The timeout comes from ctx, so the client doesn't need its own.
-	res := probe.CheckTarget(ctx, &http.Client{}, target)
+	res := probe.CheckTarget(ctx, &http.Client{}, target, probe.Expect{})
 
 	// Print "-" when there's no reason, so the columns always line up for scripts.
 	reason := res.Reason

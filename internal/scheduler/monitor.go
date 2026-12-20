@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/aL3xyy/crayonkat/internal/files"
 	"github.com/aL3xyy/crayonkat/internal/probe"
@@ -27,7 +29,8 @@ type Monitor struct {
 	Name     string
 	Target   string // Anything probe check takes, like https://… or tcp://host:port.
 	Interval time.Duration
-	Picture  string // File name of its round picture, or empty. Only the pages use it.
+	Expect   probe.Expect // What a website has to answer with.
+	Picture  string       // File name of its round picture, or empty. Only the pages use it.
 }
 
 // Recent reports whether a check that finished at that time still says how the
@@ -47,8 +50,8 @@ type Rename struct{ From, To string }
 const MaxMonitors = 10_000
 
 // InvalidError says which field of a monitor is wrong, so the dashboard can
-// show the message next to that field. Field is "name", "target", "picture" or
-// "interval", or "" when the problem is the list as a whole.
+// show the message next to that field. Field is "name", "target", "picture",
+// "interval", "expect_status" or "expect_text", or "" when the problem is the list as a whole.
 type InvalidError struct {
 	Field string
 	Err   error
@@ -69,6 +72,8 @@ type fileMonitor struct {
 	Name     string `json:"name"`
 	Target   string `json:"target"`
 	Interval string `json:"interval,omitempty"`
+	Status   int    `json:"expect_status,omitempty"`
+	Text     string `json:"expect_text,omitempty"`
 	Picture  string `json:"picture,omitempty"`
 }
 
@@ -90,7 +95,8 @@ func Load(r io.Reader) ([]Monitor, error) {
 		if err != nil {
 			return nil, fmt.Errorf("monitor %d %q: %w", i+1, m.Name, &InvalidError{"interval", err})
 		}
-		monitors = append(monitors, Monitor{Name: m.Name, Target: m.Target, Interval: interval, Picture: m.Picture})
+		monitors = append(monitors, Monitor{Name: m.Name, Target: m.Target, Interval: interval,
+			Expect: probe.Expect{Status: m.Status, Text: m.Text}, Picture: m.Picture})
 	}
 	if err := Validate(monitors); err != nil {
 		return nil, err
@@ -156,11 +162,47 @@ func validateMonitor(m Monitor) error {
 	if m.Interval < minInterval {
 		return &InvalidError{"interval", fmt.Errorf("%s is under the %s minimum", m.Interval, minInterval)}
 	}
+	if err := validateExpect(m); err != nil {
+		return err
+	}
 	if m.Picture != "" && !ValidPicture(m.Picture) {
 		return &InvalidError{"picture", fmt.Errorf("%q isn't a picture saved by the dashboard", m.Picture)}
 	}
 	return nil
 }
+
+// maxExpectText is enough for a sentence. The whole page doesn't belong here.
+const maxExpectText = 200
+
+func validateExpect(m Monitor) error {
+	want := m.Expect
+	web := strings.HasPrefix(m.Target, "http://") || strings.HasPrefix(m.Target, "https://")
+	switch s := want.Status; {
+	case s == 0:
+	case !web:
+		return &InvalidError{"expect_status", errors.New("only works for http:// and https://")}
+	case s >= 300 && s < 400:
+		return &InvalidError{"expect_status", errors.New("redirects are followed, so use the code of the page they end at")}
+	case s < 200 || s > 599:
+		return &InvalidError{"expect_status", ErrStatusCode}
+	}
+	switch {
+	case want.Text == "":
+	case !web:
+		return &InvalidError{"expect_text", errors.New("only works for http:// and https://")}
+	case utf8.RuneCountInString(want.Text) > maxExpectText:
+		return &InvalidError{"expect_text", fmt.Errorf("too long, it can have %d characters", maxExpectText)}
+	case strings.ContainsFunc(want.Text, unicode.IsControl):
+		return &InvalidError{"expect_text", errors.New("has to be one line of text")}
+	case strings.TrimSpace(want.Text) != want.Text:
+		// Nobody sees a space that was pasted along, only a site that's down.
+		return &InvalidError{"expect_text", errors.New("can't start or end with a space")}
+	}
+	return nil
+}
+
+// ErrStatusCode says which status codes a monitor can expect.
+var ErrStatusCode = errors.New("has to be a number from 200 to 599")
 
 // pictureName is what the dashboard calls its picture files: rand.Text plus
 // the extension.
@@ -174,7 +216,8 @@ func ValidPicture(name string) bool { return pictureName.MatchString(name) }
 func Save(path string, monitors []Monitor) error {
 	raw := make([]fileMonitor, len(monitors))
 	for i, m := range monitors {
-		raw[i] = fileMonitor{Name: m.Name, Target: m.Target, Interval: FormatInterval(m.Interval), Picture: m.Picture}
+		raw[i] = fileMonitor{Name: m.Name, Target: m.Target, Interval: FormatInterval(m.Interval),
+			Status: m.Expect.Status, Text: m.Expect.Text, Picture: m.Picture}
 	}
 	b, err := json.MarshalIndent(raw, "", "  ")
 	if err == nil {

@@ -305,6 +305,7 @@ html:not(.js) .grip{visibility:hidden}
 .narrow h1{margin-bottom:24px}
 .form{padding:28px;display:grid;gap:22px}
 .field{display:grid;gap:8px}
+.form:not(:has(#kind option[value=website]:checked)) .web-only{display:none}
 label{font-weight:500}
 input,select{height:46px;padding:0 18px;border:1px solid var(--edge);border-radius:var(--r-pill);background-color:var(--tile);color:var(--text);font:inherit;
   transition:border-color .15s,box-shadow .15s}

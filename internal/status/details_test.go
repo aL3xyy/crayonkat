@@ -1,6 +1,7 @@
 package status
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -120,6 +121,8 @@ func TestReasonText(t *testing.T) {
 		{"timeout", Check{Status: down, Reason: probe.ReasonTimeout}, "Timed out. No answer in time."},
 		{"http status uses the code", Check{Status: down, Reason: probe.ReasonHTTPStatus, StatusCode: 503},
 			"Answered with an error: 503 Service Unavailable."},
+		{"wrong status uses the code", Check{Status: down, Reason: probe.ReasonWrongStatus, StatusCode: 200},
+			"Answered with 200 OK, not with the expected code."},
 		{"slow uses the latency", Check{Status: degraded, Reason: probe.ReasonSlow, Latency: 10400 * time.Millisecond},
 			"Answered, but took 10.4 s."},
 		// Every reason the probe can give needs words, or the row would
@@ -138,11 +141,11 @@ func TestReasonText(t *testing.T) {
 func TestReasonTextCoversEveryReason(t *testing.T) {
 	all := []probe.Reason{
 		probe.ReasonTimeout, probe.ReasonRefused, probe.ReasonReset, probe.ReasonDNS, probe.ReasonTLS,
-		probe.ReasonHTTPStatus, probe.ReasonRateLimited, probe.ReasonSlow, probe.ReasonUnexpectedRedirect,
+		probe.ReasonHTTPStatus, probe.ReasonWrongStatus, probe.ReasonTextMissing, probe.ReasonRateLimited, probe.ReasonSlow, probe.ReasonUnexpectedRedirect,
 		probe.ReasonCertExpiring, probe.ReasonCanceled, probe.ReasonOther,
 	}
 	for _, r := range all {
-		if _, ok := reasonWords[r]; !ok && r != probe.ReasonHTTPStatus && r != probe.ReasonSlow {
+		if strings.HasPrefix(reasonText(Check{Reason: r}), "The check failed (") {
 			t.Errorf("reason %s has no words", r)
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -160,6 +161,9 @@ func (a *admin) editForm(w http.ResponseWriter, r *http.Request) {
 	}
 	f := monitorForm{Editing: m.Name, Name: m.Name, Picture: m.Picture, Interval: scheduler.FormatInterval(m.Interval)}
 	f.Kind, f.Address = splitTarget(m.Target)
+	if f.ExpectText = m.Expect.Text; m.Expect.Status != 0 {
+		f.ExpectStatus = strconv.Itoa(m.Expect.Status)
+	}
 	a.renderForm(w, r, f, http.StatusOK)
 }
 
@@ -272,6 +276,7 @@ type monitorForm struct {
 
 	Name, Kind, Address, Interval string
 	Kinds, Intervals              []option
+	ExpectStatus, ExpectText      string
 
 	Picture       string // the file it has now, or empty
 	Upload        []byte // a newly picked picture, cleaned
@@ -280,6 +285,7 @@ type monitorForm struct {
 
 	// Errors, shown next to their field. Err is for the form as a whole.
 	NameErr, AddressErr, IntervalErr, PictureErr, Err string
+	ExpectStatusErr, ExpectTextErr                    string
 }
 
 // UploadBase64 goes into the page when the form comes back with an error.
@@ -326,6 +332,8 @@ func readForm(w http.ResponseWriter, r *http.Request) (monitorForm, bool) {
 		Kind:          r.FormValue("kind"),
 		Address:       r.FormValue("address"),
 		Interval:      r.FormValue("interval"),
+		ExpectStatus:  strings.TrimSpace(r.FormValue("expect-status")),
+		ExpectText:    r.FormValue("expect-text"),
 		RemovePicture: r.FormValue("remove-picture") != "",
 	}
 	raw, err := pickedPicture(r)
@@ -364,7 +372,7 @@ func (f monitorForm) savePicture(p Pictures) (string, error) {
 	return f.Picture, nil
 }
 
-// monitor turns the form into a monitor. Only the interval is checked here;
+// monitor turns the form into a monitor. Only what isn't text is checked here;
 // the rest is up to scheduler.Validate, so the file and the form follow the
 // same rules.
 func (f monitorForm) monitor() (scheduler.Monitor, error) {
@@ -372,7 +380,20 @@ func (f monitorForm) monitor() (scheduler.Monitor, error) {
 	if err != nil {
 		return scheduler.Monitor{}, &scheduler.InvalidError{Field: "interval", Err: errors.New("pick an interval from the list")}
 	}
-	return scheduler.Monitor{Name: strings.TrimSpace(f.Name), Target: targetFrom(f.Kind, f.Address), Interval: d}, nil
+	m := scheduler.Monitor{Name: strings.TrimSpace(f.Name), Target: targetFrom(f.Kind, f.Address), Interval: d}
+	// The page hides these two for the other types, but still sends them.
+	if f.Kind != "website" {
+		return m, nil
+	}
+	m.Expect.Text = f.ExpectText
+	if f.ExpectStatus != "" {
+		code, err := strconv.Atoi(f.ExpectStatus)
+		if err != nil || code == 0 {
+			return scheduler.Monitor{}, &scheduler.InvalidError{Field: "expect_status", Err: scheduler.ErrStatusCode}
+		}
+		m.Expect.Status = code
+	}
+	return m, nil
 }
 
 // setError puts err next to the field it's about, and returns the status
@@ -394,6 +415,10 @@ func (f *monitorForm) setError(err error) int {
 		f.IntervalErr = msg
 	case "picture":
 		f.PictureErr = msg
+	case "expect_status":
+		f.ExpectStatusErr = msg
+	case "expect_text":
+		f.ExpectTextErr = msg
 	default:
 		f.Err = msg
 	}

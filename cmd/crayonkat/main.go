@@ -131,8 +131,8 @@ func run(clicked bool) error {
 	// If it isn't, the check is UNKNOWN, so a dead WiFi doesn't put fake
 	// outages in the history or send alerts.
 	internet := online.New(hosts, filepath.Join(filepath.Dir(file), "crayonkat-internet.json"))
-	check := func(ctx context.Context, target string) probe.Result {
-		return internet.Explain(ctx, probe.CheckTarget(ctx, client, target))
+	check := func(ctx context.Context, m scheduler.Monitor) probe.Result {
+		return internet.Explain(ctx, probe.CheckTarget(ctx, client, m.Target, m.Expect))
 	}
 
 	// The store keeps recent results for the status page. Record only takes a

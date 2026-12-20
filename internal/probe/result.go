@@ -23,6 +23,8 @@ const (
 	ReasonDNS                Reason = "DNS"
 	ReasonTLS                Reason = "TLS"
 	ReasonHTTPStatus         Reason = "HTTP_STATUS"         // Server answered, but with an error status.
+	ReasonWrongStatus        Reason = "WRONG_STATUS"        // Server answered fine, but not with the status the monitor expects.
+	ReasonTextMissing        Reason = "TEXT_MISSING"        // Server answered, but without the text the monitor looks for.
 	ReasonRateLimited        Reason = "RATE_LIMITED"        // Server sent 429, too many requests from the probe.
 	ReasonSlow               Reason = "SLOW"                // Server answered fine, but took too long.
 	ReasonUnexpectedRedirect Reason = "UNEXPECTED_REDIRECT" // Redirects ended up on another site.

@@ -14,9 +14,9 @@ import (
 
 // CheckTarget runs the right kind of check for target, picked by its scheme:
 // http(s)://, tcp://, dns:// or tls://. A target that fails ValidateTarget
-// comes back UNKNOWN, so a typo never looks like an outage. The client is only
-// used for HTTP checks.
-func CheckTarget(ctx context.Context, client *http.Client, target string) Result {
+// comes back UNKNOWN, so a typo never looks like an outage. The client and want
+// are only used for HTTP checks.
+func CheckTarget(ctx context.Context, client *http.Client, target string, want Expect) Result {
 	// Validating here too keeps the two scheme lists from drifting apart: a
 	// scheme ValidateTarget doesn't know never reaches the switch below.
 	if err := ValidateTarget(target); err != nil {
@@ -32,7 +32,7 @@ func CheckTarget(ctx context.Context, client *http.Client, target string) Result
 		// A zero Dialer trusts the system's certificate authorities, like a browser.
 		return CheckTLS(ctx, &tls.Dialer{}, rest)
 	default: // http and https, the only schemes left after ValidateTarget.
-		return Check(ctx, client, target)
+		return Check(ctx, client, target, want)
 	}
 }
 

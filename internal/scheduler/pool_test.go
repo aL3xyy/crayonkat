@@ -28,7 +28,7 @@ func TestRunPool(t *testing.T) {
 				// at or under the worker count.
 				var mu sync.Mutex
 				running, peak := 0, 0
-				check := func(ctx context.Context, target string) probe.Result {
+				check := func(ctx context.Context, m Monitor) probe.Result {
 					mu.Lock()
 					running++
 					peak = max(peak, running)
@@ -74,7 +74,7 @@ func TestRunPoolTimeout(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				// A target that never answers: the check only ends when its ctx does.
-				check := func(ctx context.Context, target string) probe.Result {
+				check := func(ctx context.Context, m Monitor) probe.Result {
 					<-ctx.Done()
 					return probe.Result{}
 				}
@@ -98,7 +98,7 @@ func TestRunPoolLateness(t *testing.T) {
 		// Three checks all due right now, one worker, each check takes 1s. The
 		// second has to wait 1s for the worker and the third 2s. That wait is
 		// lateness, and it's the number Phase 2 measures.
-		check := func(ctx context.Context, target string) probe.Result {
+		check := func(ctx context.Context, m Monitor) probe.Result {
 			time.Sleep(time.Second)
 			return probe.Result{}
 		}

@@ -35,7 +35,7 @@ func TestCheckTarget(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res := CheckTarget(t.Context(), srv.Client(), tt.target)
+			res := CheckTarget(t.Context(), srv.Client(), tt.target, Expect{})
 			if res.Status != tt.wantStatus || res.Reason != tt.wantReason {
 				t.Errorf("CheckTarget(%q) = %s %s, want %s %s", tt.target, res.Status, res.Reason, tt.wantStatus, tt.wantReason)
 			}

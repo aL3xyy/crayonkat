@@ -344,3 +344,56 @@ func TestAdminAbout(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminExpect(t *testing.T) {
+	web := func(kind, code, text string) url.Values {
+		return url.Values{"name": {"api"}, "kind": {kind}, "address": {"api.example:443"}, "interval": {"1m"}, "expect-status": {code}, "expect-text": {text}}
+	}
+	tests := []struct {
+		name string
+		form url.Values
+		want probe.Expect
+		// In the form that comes back with an error.
+		wantInBody []string
+	}{
+		{"both", web("website", " 401 ", "log in"), probe.Expect{Status: 401, Text: "log in"}, nil},
+		{"none", web("website", "", ""), probe.Expect{}, nil},
+		// The fields are hidden for other types, but still sent.
+		{"left over from another type", web("port", "nope", "log in"), probe.Expect{}, nil},
+		{"not a number", web("website", "ok", "log in"), probe.Expect{}, []string{`id="expect-status-err"`, `value="ok"`, `value="log in"`}},
+		{"zero", web("website", "0", ""), probe.Expect{}, []string{`id="expect-status-err"`}},
+		{"a redirect", web("website", "301", ""), probe.Expect{}, []string{`id="expect-status-err"`, "redirects are followed"}},
+		// Not cut off quietly: the file would have refused it too.
+		{"space at the end", web("website", "", "log in "), probe.Expect{}, []string{`id="expect-text-err"`, `value="log in "`}},
+		{"only spaces", web("website", "", "  "), probe.Expect{}, []string{`id="expect-text-err"`}},
+		{"too long", web("website", "", strings.Repeat("a", 201)), probe.Expect{}, []string{`id="expect-text-err"`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h, m := adminServer(t)
+			rec := do(h, "POST", "/admin/monitors", tt.form)
+			if tt.wantInBody != nil {
+				if rec.Code != http.StatusUnprocessableEntity || len(m.List()) != 0 {
+					t.Fatalf("status = %d with %d monitors, want 422 and none", rec.Code, len(m.List()))
+				}
+				for _, w := range tt.wantInBody {
+					if !strings.Contains(rec.Body.String(), w) {
+						t.Errorf("form is missing %q", w)
+					}
+				}
+				return
+			}
+			got, _ := m.Get("api")
+			if rec.Code != http.StatusSeeOther || got.Expect != tt.want {
+				t.Fatalf("status = %d, expects %+v, want %+v", rec.Code, got.Expect, tt.want)
+			}
+			// Opening and saving the edit form changes nothing.
+			if tt.want.Status != 0 {
+				body := do(h, "GET", "/admin/monitors/api/edit", nil).Body.String()
+				if !strings.Contains(body, `value="401"`) || !strings.Contains(body, `value="log in"`) {
+					t.Error("the edit form lost what's expected")
+				}
+			}
+		})
+	}
+}
