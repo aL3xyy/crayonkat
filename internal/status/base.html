@@ -97,6 +97,7 @@ main.wrap{padding-top:36px;padding-bottom:64px}
 .set-row b{display:block;font-weight:500}
 .set-row .dim{display:block}
 .set-new span{font-weight:500}
+.set-new a.dim{font-size:13px}
 
 /* the new-version popup: the browser's dialog keeps Tab inside it and closes on Esc */
 .popup{width:440px;max-width:calc(100vw - 28px);padding:30px;color:var(--text);box-shadow:0 24px 70px rgb(0 0 0/.3)}
@@ -577,11 +578,20 @@ pages have no version, so nothing shows there. */}}
     {{with .Newer}}
     <dialog class="card popup" data-version="{{.Version}}" aria-labelledby="popup-h">
       <h2 id="popup-h">CrayonKat {{.Version}} is out</h2>
+      {{if $.Settings.Install}}
+      <p class="sub" role="status" data-install-said>{{with $.Settings.InstallSaid}}{{.}}{{else}}{{with $.Version}}You have {{.}}. {{end}}CrayonKat installs it and opens again. Your sites and history stay.{{end}}</p>
+      <form method="post" action="/admin/updates/install" data-install class="popup-act">
+        <input type="hidden" name="back" value="{{$.Settings.Back}}">
+        <button type="button" class="btn btn-ghost" data-close>Close</button>
+        <button class="btn btn-primary"{{if $.Settings.Installing}} disabled{{end}}>Install</button>
+      </form>
+      {{else}}
       <p class="sub">{{with $.Version}}You have {{.}}. {{end}}Download the new version to get the latest fixes.</p>
       <form method="dialog" class="popup-act">
         <button class="btn btn-ghost">Close</button>
         <a class="btn btn-primary" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Download</a>
       </form>
+      {{end}}
     </dialog>
     {{end}}
     {{end}}
@@ -610,9 +620,15 @@ settings-script then sends them without leaving the page. */}}
     <span><b>Look for updates</b><span class="dim">Every 6 hours</span></span>
     <button type="submit" class="switch" role="switch" aria-checked="{{.On}}" aria-label="Look for updates every 6 hours" name="on" value="{{if .On}}0{{else}}1{{end}}"><i></i></button>
   </form>
-  {{with .Newer}}
+  {{with .Newer}}{{if $.Install}}
+  <form method="post" action="/admin/updates/install" data-install class="set-row set-new"{{if $.Installing}} data-installing{{end}}>
+    <input type="hidden" name="back" value="{{$.Back}}">
+    <span><span role="status" data-install-said>{{with $.InstallSaid}}{{.}}{{else}}CrayonKat {{.Version}} is out{{end}}</span>{{if and $.InstallSaid (not $.Installing)}}<a class="dim" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Download it instead</a>{{end}}</span>
+    <button class="btn btn-primary btn-sm"{{if $.Installing}} disabled{{end}}>Install</button>
+  </form>
+  {{else}}
   <p class="set-row set-new"><span>CrayonKat {{.Version}} is out</span><a class="btn btn-primary btn-sm" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Download</a></p>
-  {{end}}
+  {{end}}{{end}}
   <form method="post" action="/admin/updates/check" class="set-row">
     <input type="hidden" name="back" value="{{.Back}}">
     <span class="dim" role="status">{{.Said}}</span>
@@ -635,8 +651,40 @@ Also opens the popup once for each new version. */}}
     try{closed=localStorage.getItem(key)}catch(e){}
     if(closed!==v)pop.showModal();
     pop.addEventListener("close",function(){try{localStorage.setItem(key,v)}catch(e){}});
-    pop.querySelector("a").addEventListener("click",function(){pop.close()});
+    pop.querySelector("a,[data-close]").addEventListener("click",function(){pop.close()});
   }
+  // Installing: the click starts it, then the page asks how far it is. When
+  // CrayonKat restarts nobody answers for a moment, and the first answer after
+  // that comes from the new version, or from the old one that came back.
+  var installs="form[data-install]",gone=0;
+  function all(css,f){document.querySelectorAll(css).forEach(f)}
+  function tell(text,busy){
+    all("[data-install-said]",function(el){if(el.textContent!==text)el.textContent=text});
+    all(installs+" button:not([data-close])",function(b){b.disabled=busy});
+  }
+  function follow(){
+    fetch("/admin/updates/install").then(function(r){
+      if(gone){location.reload();return}
+      return r.json().then(function(now){
+        var busy=now.state==="downloading"||now.state==="restarting";
+        tell(now.said,busy);
+        if(busy)setTimeout(follow,400);
+      });
+    }).catch(function(){
+      tell(++gone<90?"Opening the new version…":"CrayonKat didn't come back. Open it again.",true);
+      if(gone<90)setTimeout(follow,1000);
+    });
+  }
+  document.addEventListener("submit",function(e){
+    if(!e.target.matches(installs))return;
+    e.preventDefault();e.stopPropagation();
+    tell("Starting the download…",true);
+    fetch(e.target.action,{method:"POST",body:new URLSearchParams(new FormData(e.target))}).then(function(r){
+      if(!r.ok)throw new Error(r.status);
+      follow();
+    }).catch(function(){tell("Couldn't start. Try again in a moment.",false)});
+  },true);
+  if(document.querySelector("[data-installing]"))follow();
   menu.addEventListener("submit",function(e){
     var form=e.target,btn=e.submitter,say=menu.querySelector("[role=status]");
     e.preventDefault();

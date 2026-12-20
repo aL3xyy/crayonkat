@@ -1,0 +1,231 @@
+package update
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The programs in these tests are copies of this test program with a word at
+// the end of the file, which says how that "version" behaves. They're started
+// for real: a swap that only works on paper would be worth nothing.
+const marker = "\ncrayonkat-test:"
+
+func TestMain(m *testing.M) {
+	exe, err := os.Executable()
+	if err != nil {
+		panic(err)
+	}
+	data, err := os.ReadFile(exe)
+	if err != nil {
+		panic(err)
+	}
+	if i := bytes.LastIndex(data, []byte(marker)); i >= 0 && len(data)-i < 40 {
+		actAs(string(data[i+len(marker):]), filepath.Dir(exe))
+		return
+	}
+	os.Exit(m.Run())
+}
+
+// actAs is what the copies do instead of running tests.
+func actAs(kind, dir string) {
+	note := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			panic(err)
+		}
+	}
+	s := HowStarted()
+	switch kind {
+	case "old":
+		note("old-started", s.Failed+"|"+s.Why)
+	case "good":
+		note("app.db", "changed by the new one")
+		if err := s.Ready(context.Background(), "v0.2.0"); err != nil {
+			panic(err)
+		}
+		time.Sleep(time.Second) // Long enough to see that nobody stops it.
+		note("new-still-ran", "")
+	case "wrong version":
+		_ = s.Ready(context.Background(), "v0.1.9")
+		time.Sleep(time.Minute)
+	case "crashes":
+		note("app.db", "changed by the new one")
+		note("app.db-wal", "changed by the new one")
+		os.Exit(3)
+	case "hangs":
+		note("app.db", "changed by the new one")
+		time.Sleep(time.Minute)
+	}
+}
+
+func program(t *testing.T, path, kind string) {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(data, marker+kind...), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func kindOf(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "missing"
+	}
+	_, kind, _ := strings.Cut(string(data[max(0, len(data)-60):]), marker)
+	return kind
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func waitFor(t *testing.T, path string) string {
+	t.Helper()
+	for range 200 {
+		if data, err := os.ReadFile(path); err == nil {
+			return string(data)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("%s never came", filepath.Base(path))
+	return ""
+}
+
+func TestSwap(t *testing.T) {
+	tests := []struct {
+		name string
+		new  string
+		// The history wasn't closed, so nothing may be touched.
+		inUse bool
+		why   string // empty when the new version stays
+	}{
+		{name: "works", new: "good"},
+		{name: "crashes at the start", new: "crashes", why: "it ended right after the start"},
+		{name: "never gets ready", new: "hangs", why: "it wasn't ready after 2s"},
+		{name: "is another version", new: "wrong version", why: "it wasn't ready after 2s"},
+		{name: "isn't a program", new: "", why: "app.exe"},
+		{name: "history in use", new: "good", inUse: true, why: "the history is still in use"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			exe, db := filepath.Join(dir, "app.exe"), filepath.Join(dir, "app.db")
+			program(t, exe, "old")
+			if tt.new == "" {
+				if err := os.WriteFile(newPath(exe), []byte("not a program"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				program(t, newPath(exe), tt.new)
+			}
+			if err := os.WriteFile(db, []byte("history"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if tt.inUse {
+				if err := os.WriteFile(db+"-wal", nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			// Only now, so every program is written before the first one starts.
+			// Linux refuses to start a file that's still open for writing, also
+			// when it's a process started at that moment that has it open.
+			t.Parallel()
+
+			s := &Staged{Version: "v0.2.0", exe: exe, wait: 20 * time.Second} // CI can be slow.
+			if strings.Contains(tt.why, "after 2s") {
+				s.wait = 2 * time.Second
+			}
+			if err := s.Run(db); err != nil {
+				t.Fatal(err)
+			}
+
+			wantKind, wantHistory, gone := "old", "history", []string{"app.exe.new", "app.exe.old", "app.exe.ready", "app.db.before-update"}
+			if tt.why == "" {
+				wantKind, wantHistory = "good", "changed by the new one"
+				waitFor(t, filepath.Join(dir, "new-still-ran"))
+			} else {
+				got := waitFor(t, filepath.Join(dir, "old-started"))
+				if !strings.HasPrefix(got, "v0.2.0|") || !strings.Contains(got, tt.why) {
+					t.Errorf("the old version was told %q, want v0.2.0 and %q", got, tt.why)
+				}
+				if !tt.inUse {
+					gone = append(gone, "app.db-wal")
+				}
+			}
+			if got := kindOf(t, exe); got != wantKind {
+				t.Errorf("the program is %q, want %q", got, wantKind)
+			}
+			if got, err := os.ReadFile(db); err != nil || string(got) != wantHistory {
+				t.Errorf("history = %q, %v, want %q", got, err, wantHistory)
+			}
+			for _, name := range gone {
+				// The new version cleans up in the background.
+				path := filepath.Join(dir, name)
+				for range 200 {
+					if !exists(path) {
+						break
+					}
+					time.Sleep(50 * time.Millisecond)
+				}
+				if exists(path) {
+					t.Errorf("%s is left over", name)
+				}
+			}
+			// Windows can't clean up the folder while a program in it runs.
+			time.Sleep(300 * time.Millisecond)
+		})
+	}
+}
+
+// When the old program can't get its name back, it's started under the other
+// one. A folder that isn't empty is in the way here, which no rename replaces.
+func TestSwapNameTaken(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "app.exe")
+	program(t, oldPath(exe), "old")
+	if err := os.MkdirAll(filepath.Join(exe, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s := &Staged{Version: "v0.2.0", exe: exe, wait: time.Second}
+	if err := s.Run(filepath.Join(dir, "missing.db")); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, filepath.Join(dir, "old-started"))
+	if !exists(oldPath(exe)) {
+		t.Error("the old program is gone")
+	}
+	time.Sleep(300 * time.Millisecond)
+}
+
+// A copy that can't be made stops the update before anything is changed.
+func TestSwapWithoutHistory(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "app.exe")
+	program(t, exe, "old")
+	program(t, newPath(exe), "good")
+	s := &Staged{Version: "v0.2.0", exe: exe, wait: time.Second}
+	if err := s.Run(filepath.Join(dir, "missing.db")); err != nil {
+		t.Fatal(err)
+	}
+	if got := waitFor(t, filepath.Join(dir, "old-started")); !strings.Contains(got, "copy the history") {
+		t.Errorf("the old version was told %q", got)
+	}
+	if exists(newPath(exe)) {
+		t.Error("the download is left over")
+	}
+	time.Sleep(300 * time.Millisecond)
+}

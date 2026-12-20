@@ -54,6 +54,9 @@ type Options struct {
 	// when a newer release is out. Nil for a build between tags, which
 	// never looks.
 	Updates Updates
+	// Install adds an Install button next to a newer release. Nil where
+	// CrayonKat can't replace itself, which leaves a download link.
+	Install Install
 	// Internet adds the internet check's switch to the gear menu, and a line
 	// to the dashboard while this machine is offline. Nil when there are no
 	// hosts to test.
@@ -71,6 +74,12 @@ type Updates interface {
 	Status() update.Status
 	SetOn(on bool) error
 	CheckNow(ctx context.Context) error
+}
+
+// Install is what the dashboard needs from update.Installer.
+type Install interface {
+	Start() error
+	Progress() update.Progress
 }
 
 // nav is what the top bar needs: which tab is open, and whether the

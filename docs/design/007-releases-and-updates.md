@@ -1,6 +1,6 @@
 # 007 — Downloads and updates
 
-Status: In progress · everything for v0.1.0 is done. For v0.2.0: a window of its own on Windows, then the Install button
+Status: In progress · everything for v0.1.0 is done. For v0.2.0: a window of its own on Windows and the Install button, both built
 
 ## Problem
 
@@ -18,7 +18,7 @@ Trying CrayonKat needs Go, git and a terminal. Most people have none of them. An
 
 **Out, for now:**
 
-- **The Install button.** Replacing a running program safely, and going back when the new one doesn't start, is the hardest part of this note, and a notice with a link already gets people to the fix. Planned after v0.1.0, using [go-selfupdate](https://github.com/creativeprojects/go-selfupdate) for the swap instead of writing it by hand. The design is kept below under "Installing (later)".
+- **The Install button.** It came with v0.2.0, see "Installing".
 - Installing from the page on macOS and Linux. They get a link. Servers are updated in their own ways (systemd, Docker), and restarting under each of them is a project of its own.
 - Installing without a click. A monitor that restarts on its own at night isn't what people expect.
 - A paid certificate for signing the Windows program. Windows warns about the download until then, and the README says so.
@@ -92,15 +92,20 @@ Once at the start and then every 6 hours, CrayonKat gets the signed list from th
 
 If the list is signed and newer, the dashboard shows the new version and a link to its GitHub page. A list that fails the check shows nothing: a fake notice could send people to a fake download.
 
-## Installing (later)
+## Installing (v0.2.0, Windows)
 
-Not in v0.1.0, see Scope. The plan for when it comes:
+Only in the app with its own window, where the window closes and opens again and everyone sees what happens:
 
 1. The click starts the download in the background, and the page shows how far it is. It can't be one long request, because the server ends those after 10 seconds.
-2. The size, the SHA-256 and the signature are checked. A file that isn't right is deleted.
+2. The size and the SHA-256 have to match the list, whose signature was checked when it was found. A file that isn't right is deleted.
 3. CrayonKat stops like it always does and closes the history file. Then it copies that file. A copy from before could miss the newest data.
 4. It renames its own file to `.old`, puts the new one in its place and starts it. Windows doesn't let a running program be overwritten, but it can be renamed.
-5. **The old one waits for 30 seconds** until the new one answers with its version. If it doesn't, the old one puts the program and the history back and starts again. Nobody should lose their monitoring because of an update, least of all someone who doesn't know what a terminal is.
+5. **The old one waits for 30 seconds** until the new one has opened its window and written its version into a small file next to the program. If it doesn't, the old one puts the program and the history back and starts again. Nobody should lose their monitoring because of an update, least of all someone who doesn't know what a terminal is.
+6. The new one deletes the old program, but only after the old one has agreed. Until then that file is the only way back.
+
+**Why not [go-selfupdate](https://github.com/creativeprojects/go-selfupdate),** which was the plan: it swaps the file, and that's two renames. The hard part is one program watching the other and putting everything back, also the history, and no library does that.
+
+**What can still go wrong:** a power cut between the two renames leaves the program under its `.old` name. A new version that starts fine and breaks later isn't noticed. Checks from the 30 seconds before going back are lost.
 
 ## Testing
 
@@ -108,7 +113,8 @@ Not in v0.1.0, see Scope. The plan for when it comes:
 - The signed list: a wrong signature, the second key, an older version, a file that's too long, too short or changed
 - The release list: wrong names, a dirty version, two files for one system
 - **By hand before v0.1.0:** a snapshot build (`goreleaser release --snapshot --clean`), then v0.1.0 and a tiny v0.1.1, to see the notice appear in a real copy
-- Later, with the Install button: installing and going back with small real programs in a temporary folder, and by hand on Windows a normal update, a wrong signature, a cut-off download and a new version that crashes at the start
+- Installing and going back with small real programs in a temporary folder: one that works, crashes, hangs, has another version or isn't a program at all
+- By hand with three test versions, a throwaway key and a local server instead of GitHub: a normal update, a version that crashes at the start and a changed download
 
 ## Risks
 

@@ -1,7 +1,10 @@
 package status
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -23,6 +26,12 @@ type settingsMenu struct {
 	On      bool
 	Newer   *update.Release
 	Said    string // what the last look found, in words
+	// Install says if the newer one can be installed from here.
+	Install bool
+	// Installing is true from the click to the restart. InstallSaid is how
+	// far it is, or why it failed.
+	Installing  bool
+	InstallSaid string
 	// Internet is false when there are no hosts to test, which leaves
 	// nothing to switch.
 	Internet, InternetOn bool
@@ -47,7 +56,65 @@ func (a *admin) settings(r *http.Request) *settingsMenu {
 		m.Newer = &s.Found
 	}
 	m.Said = saidAbout(s, time.Now())
+	if a.install != nil && s.Found.File.Name != "" {
+		p := a.install.Progress()
+		m.Install = true
+		m.Installing = p.State == update.Downloading || p.State == update.Restarting
+		// A failure only matters while that version is still the newest.
+		if m.Installing || p.Version == s.Found.Version {
+			m.InstallSaid = saidInstalling(p)
+		}
+	}
 	return m
+}
+
+// saidInstalling puts an install into words. Like above, the error itself is
+// only in the log.
+func saidInstalling(p update.Progress) string {
+	switch {
+	case p.State == update.Downloading:
+		return fmt.Sprintf("Downloading %s… %d%%", p.Version, p.Percent)
+	case p.State == update.Restarting:
+		return "Installing " + p.Version + ". CrayonKat closes and opens again."
+	case p.State != update.Failed:
+		return ""
+	case errors.Is(p.Err, update.ErrWentBack):
+		return p.Version + " didn't start, so your old version is back. Nothing is lost."
+	case errors.Is(p.Err, update.ErrWrongFile):
+		return "The download of " + p.Version + " wasn't right, so it was deleted. Try again later."
+	case errors.Is(p.Err, fs.ErrPermission):
+		return "CrayonKat isn't allowed to change its own folder. Download " + p.Version + " instead."
+	default:
+		return "Couldn't install " + p.Version + ". The reason is in crayonkat.log."
+	}
+}
+
+// startInstall starts to install the new version. The page then asks
+// installProgress how far it is: a download takes longer than one request may.
+func (a *admin) startInstall(w http.ResponseWriter, r *http.Request) {
+	if a.install == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := a.install.Start(); err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	http.Redirect(w, r, backTo(r), http.StatusSeeOther)
+}
+
+func (a *admin) installProgress(w http.ResponseWriter, r *http.Request) {
+	if a.install == nil {
+		http.NotFound(w, r)
+		return
+	}
+	p := a.install.Progress()
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(struct {
+		State update.InstallState `json:"state"`
+		Said  string              `json:"said"`
+	}{p.State, saidInstalling(p)})
 }
 
 // saidAbout puts the last look into words. The error itself is only in the

@@ -24,8 +24,8 @@ const (
 // openWindow shows the page in a window of its own and returns once that's
 // closed, or ctx ends. The page is drawn by WebView2, the part of Edge that
 // comes with Windows 11 and most of Windows 10. data is the folder where that
-// keeps its cache and the page's settings.
-func openWindow(ctx context.Context, page, data string) (err error) {
+// keeps its cache and the page's settings. ready is called once it's open.
+func openWindow(ctx context.Context, page, data string, ready func()) (err error) {
 	// Windows sends the clicks to the thread that opened the window. It's never
 	// unlocked, so no other goroutine ends up there.
 	runtime.LockOSThread()
@@ -36,6 +36,7 @@ func openWindow(ctx context.Context, page, data string) (err error) {
 		if err := openBrowser(page); err != nil {
 			return err
 		}
+		ready()
 		// Something has to be there to close, or CrayonKat would keep running
 		// where nobody sees it.
 		message("CrayonKat is open in your browser, at "+page+
@@ -84,6 +85,7 @@ func openWindow(ctx context.Context, page, data string) (err error) {
 	}
 	w.Init(windowScript)
 	w.Navigate(page)
+	ready()
 	// Destroy only sends a message to the window, so it works from here.
 	defer context.AfterFunc(ctx, w.Destroy)()
 	w.Run()

@@ -2,7 +2,9 @@ package status
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"strings"
@@ -119,6 +121,92 @@ func TestUpdateSwitch(t *testing.T) {
 	// Without a watcher there's no switch to flip.
 	if rec := do(updateServer(t, nil), "POST", "/admin/updates", url.Values{"on": {"1"}}); rec.Code != http.StatusNotFound {
 		t.Errorf("no watcher = %d, want 404", rec.Code)
+	}
+}
+
+type fakeInstall struct {
+	now    update.Progress
+	starts int
+	err    error
+}
+
+func (f *fakeInstall) Start() error              { f.starts++; return f.err }
+func (f *fakeInstall) Progress() update.Progress { return f.now }
+
+func installServer(t *testing.T, in Install) http.Handler {
+	t.Helper()
+	m, _, _ := newTestMonitors(t)
+	found := update.Release{Version: "v0.2.0", URL: "https://github.com/x", File: update.File{Name: "crayonkat-windows-amd64.exe"}}
+	return Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""),
+		Updates: &fakeUpdates{status: update.Status{On: true, Found: found, Checked: time.Now()}}, Install: in})
+}
+
+func TestInstallButton(t *testing.T) {
+	const button, busy, instead = `action="/admin/updates/install"`, "data-installing>", "Download it instead"
+	failed := func(version string, err error) *fakeInstall {
+		return &fakeInstall{now: update.Progress{State: update.Failed, Version: version, Err: err}}
+	}
+	tests := []struct {
+		name     string
+		install  Install
+		want     []string
+		dontWant []string
+	}{
+		{name: "ready to install", install: &fakeInstall{},
+			want: []string{button, "v0.2.0 is out", "CrayonKat installs it and opens again"}, dontWant: []string{busy, instead, ">Download<"}},
+		{name: "can't install here", install: nil,
+			want: []string{">Download<"}, dontWant: []string{button}},
+		{name: "downloading", install: &fakeInstall{now: update.Progress{State: update.Downloading, Version: "v0.2.0", Percent: 40}},
+			want: []string{busy, "Downloading v0.2.0… 40%", "disabled>Install"}, dontWant: []string{instead}},
+		{name: "went back", install: failed("v0.2.0", update.ErrWentBack),
+			want: []string{button, "v0.2.0 didn&#39;t start, so your old version is back", instead}, dontWant: []string{busy}},
+		{name: "wrong file", install: failed("v0.2.0", fmt.Errorf("x: %w", update.ErrWrongFile)),
+			want: []string{"wasn&#39;t right, so it was deleted", instead}},
+		{name: "not allowed", install: failed("v0.2.0", &fs.PathError{Op: "open", Path: "secret", Err: fs.ErrPermission}),
+			want: []string{"isn&#39;t allowed to change its own folder", instead}, dontWant: []string{"secret"}},
+		{name: "something else", install: failed("v0.2.0", errors.New("dial tcp: oh no")),
+			want: []string{"Couldn&#39;t install v0.2.0", instead}, dontWant: []string{"oh no"}},
+		// v0.1.9 not starting says nothing about v0.2.0.
+		{name: "an older one went back", install: failed("v0.1.9", update.ErrWentBack),
+			want: []string{button, "v0.2.0 is out"}, dontWant: []string{"v0.1.9", instead}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body := do(installServer(t, tt.install), "GET", "/admin", nil).Body.String()
+			for _, w := range tt.want {
+				if !strings.Contains(body, w) {
+					t.Errorf("dashboard is missing %q", w)
+				}
+			}
+			for _, w := range tt.dontWant {
+				if strings.Contains(body, w) {
+					t.Errorf("dashboard shows %q", w)
+				}
+			}
+		})
+	}
+}
+
+func TestInstallRequests(t *testing.T) {
+	in := &fakeInstall{now: update.Progress{State: update.Downloading, Version: "v0.2.0", Percent: 7}}
+	h := installServer(t, in)
+	rec := do(h, "POST", "/admin/updates/install", url.Values{"back": {"/admin/alerts"}})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/admin/alerts" || in.starts != 1 {
+		t.Errorf("install = %d to %q, started %d times", rec.Code, rec.Header().Get("Location"), in.starts)
+	}
+	rec = do(h, "GET", "/admin/updates/install", nil)
+	if got, want := strings.TrimSpace(rec.Body.String()), `{"state":"downloading","said":"Downloading v0.2.0… 7%"}`; got != want {
+		t.Errorf("progress = %s, want %s", got, want)
+	}
+	in.err = errors.New("no new version to install")
+	if rec := do(h, "POST", "/admin/updates/install", nil); rec.Code != http.StatusConflict {
+		t.Errorf("nothing to install = %d, want 409", rec.Code)
+	}
+	none := installServer(t, nil)
+	for _, method := range []string{"GET", "POST"} {
+		if rec := do(none, method, "/admin/updates/install", nil); rec.Code != http.StatusNotFound {
+			t.Errorf("%s where it can't install = %d, want 404", method, rec.Code)
+		}
 	}
 }
 

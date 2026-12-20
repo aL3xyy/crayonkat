@@ -31,7 +31,11 @@ import (
 
 func main() {
 	how := startedHow()
-	err := run(how)
+	next, err := run(how, update.HowStarted())
+	if err == nil && next != nil {
+		// Everything is closed by now, so the new version can take over.
+		err = next()
+	}
 	if err == nil {
 		return
 	}
@@ -44,7 +48,8 @@ func main() {
 }
 
 // run holds the real work, so every failure comes back as one error for main to print.
-func run(how start) error {
+// next is what to do after it, if there's a new version to switch to.
+func run(how start, updated update.Started) (next func() error, err error) {
 	path := flag.String("monitors", "", "file with the monitors to check (default monitors.json in the current folder, or in %LocalAppData%\\CrayonKat on Windows)")
 	dbPath := flag.String("db", "", "file that keeps the history (default crayonkat.db next to the monitors file)")
 	workers := flag.Int("workers", 100, "how many checks can run at once")
@@ -62,25 +67,25 @@ func run(how start) error {
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("CrayonKat", version())
-		return nil
+		return nil, nil
 	}
 	hosts, err := online.ParseHosts(*internetHosts)
 	if err != nil {
-		return fmt.Errorf("-internet-hosts: %w", err)
+		return nil, fmt.Errorf("-internet-hosts: %w", err)
 	}
 	if *workers < 1 {
-		return errors.New("-workers must be at least 1")
+		return nil, errors.New("-workers must be at least 1")
 	}
 
 	// The full path goes in the log, so a typo in -monitors is easy to spot
 	// when the dashboard saves somewhere unexpected.
 	file, err := monitorsFile(*path, appFolder)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	monitors, err := scheduler.LoadFile(file)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// Next to the monitors file, so one folder holds everything there is to
 	// back up.
@@ -89,13 +94,16 @@ func run(how start) error {
 	}
 	dbFile, err := filepath.Abs(*dbPath)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	// Ctrl+C (SIGINT) or a polite stop from kill, Docker or systemd (SIGTERM)
 	// cancels ctx, which stops the scheduler and the status page.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// An update stops it too, and afterwards it matters which of them it was.
+	ctx, stopFor := context.WithCancelCause(ctx)
+	defer stopFor(nil)
 
 	// The port comes before the history file. Only one program can have it, so
 	// a second CrayonKat stops here and never touches the file of the first. A
@@ -106,11 +114,11 @@ func run(how start) error {
 	ln, running, err := takePort(ctx, *addr)
 	switch {
 	case err != nil:
-		return fmt.Errorf("serve status page: %w", err)
+		return nil, fmt.Errorf("serve status page: %w", err)
 	case running != "" && *window:
-		return showRunning(running)
+		return nil, showRunning(running)
 	case running != "":
-		return fmt.Errorf("CrayonKat is already running at %s", running)
+		return nil, fmt.Errorf("CrayonKat is already running at %s", running)
 	}
 	defer ln.release()
 
@@ -120,7 +128,7 @@ func run(how start) error {
 	if *window || !how.terminal {
 		file, err := openLog(filepath.Join(filepath.Dir(file), "crayonkat.log"), logLimit)
 		if err != nil {
-			return fmt.Errorf("open the log: %w", err)
+			return nil, fmt.Errorf("open the log: %w", err)
 		}
 		defer file.Close()
 		log = file
@@ -152,7 +160,7 @@ func run(how start) error {
 	store := status.NewStore(monitors)
 	db, err := history.Open(ctx, dbFile)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer db.Close()
 	// The last checks from before the restart, so the page doesn't start empty.
@@ -160,15 +168,15 @@ func run(how start) error {
 		store.Record(m.Name, res, at)
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	writer, err := db.StartWriter(ctx, monitors)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	alerts, control, err := startAlerts(ctx, writer, filepath.Join(filepath.Dir(file), "crayonkat-alerts.json"))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// Dashboard saves reach the scheduler through this channel. A small
 	// buffer so a save rarely waits for the loop at all.
@@ -197,6 +205,21 @@ func run(how start) error {
 		w := update.NewWatcher(v, filepath.Join(filepath.Dir(file), "crayonkat-updates.json"))
 		go w.Run(ctx)
 		opts.Updates = w
+		// Only for the app with its own window. Servers are updated by what
+		// runs them, like Docker or systemd, and wouldn't like a program that
+		// ends and starts another one.
+		if *window {
+			in, instErr := update.NewInstaller(ctx, w, updated, stopFor)
+			if instErr != nil {
+				return nil, instErr
+			}
+			opts.Install = in
+			defer func() {
+				if s := in.Staged(); s != nil && err == nil {
+					next = func() error { return s.Run(dbFile) }
+				}
+			}()
+		}
 	}
 	local := ln.Addr().(*net.TCPAddr).IP.IsLoopback()
 	if local {
@@ -255,7 +278,12 @@ func run(how start) error {
 		go func() {
 			// Closing the window is how people stop it, so it does what Ctrl+C does.
 			defer stop()
-			if err := openWindow(ctx, page, filepath.Join(filepath.Dir(file), "crayonkat-window")); err != nil {
+			ready := func() {
+				if err := updated.Ready(ctx, version()); err != nil {
+					slog.Error("finish the update", "err", err)
+				}
+			}
+			if err := openWindow(ctx, page, filepath.Join(filepath.Dir(file), "crayonkat-window"), ready); err != nil {
 				slog.Error("stopping, because there's no window", "err", err)
 				if ctx.Err() == nil {
 					showError(err)
@@ -280,7 +308,7 @@ func run(how start) error {
 		slog.Error("stop history", "err", err)
 	}
 	slog.Info("stopped")
-	return nil
+	return nil, nil
 }
 
 // startAlerts starts the alerts with the settings from the environment or the

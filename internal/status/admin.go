@@ -28,13 +28,14 @@ type admin struct {
 	pictures Pictures
 	alerts   *alert.Control
 	updates  Updates
+	install  Install
 	internet Internet
 
 	version, folder string
 }
 
 func adminHandler(store *Store, opts Options) http.Handler {
-	a := &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, internet: opts.Internet, version: opts.Version, folder: opts.Folder}
+	a := &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, version: opts.Version, folder: opts.Folder}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /admin", a.list)
 	mux.HandleFunc("GET /admin/new", a.newForm)
@@ -51,6 +52,8 @@ func adminHandler(store *Store, opts Options) http.Handler {
 	mux.HandleFunc("POST /admin/alerts/chat", a.findChat)
 	mux.HandleFunc("POST /admin/updates", a.switchUpdates)
 	mux.HandleFunc("POST /admin/updates/check", a.checkUpdates)
+	mux.HandleFunc("POST /admin/updates/install", a.startInstall)
+	mux.HandleFunc("GET /admin/updates/install", a.installProgress)
 	mux.HandleFunc("POST /admin/internet", a.switchInternet)
 	// Even on localhost, any website open in the browser could post a form
 	// to 127.0.0.1 (cross-site request forgery). CrossOriginProtection

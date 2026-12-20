@@ -94,7 +94,7 @@ Download the file for your system from the [newest release](https://github.com/a
 - **macOS:** in a terminal, `chmod +x crayonkat-darwin-arm64`, then `./crayonkat-darwin-arm64`. If macOS blocks it, allow it under **System Settings → Privacy & Security**. Use `darwin-amd64` on an Intel Mac.
 - **Linux:** `chmod +x crayonkat-linux-amd64`, then `./crayonkat-linux-amd64`. Use `linux-arm64` on a Raspberry Pi with a 64-bit system.
 
-Open <http://127.0.0.1:8080/admin> and add your first site. The status page is at <http://127.0.0.1:8080>. When a newer version is out, the dashboard shows a popup with a download link ([what that sends](docs/usage.md#updates)).
+Open <http://127.0.0.1:8080/admin> and add your first site. The status page is at <http://127.0.0.1:8080>. When a newer version is out, the dashboard shows a popup. In the Windows app one click installs it (from v0.2.0 on), elsewhere it links to the download ([what that sends](docs/usage.md#updates)).
 
 Or build it yourself (needs [Go](https://go.dev/dl/) 1.26+):
 
@@ -115,7 +115,6 @@ CrayonKat is early, but it works today. Coming next:
 
 - A finished Docker image to download, so a server doesn't have to build it
 - Alerts by email and webhook
-- Installing a new version from the dashboard with one click
 
 ## License
 

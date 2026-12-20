@@ -42,6 +42,7 @@ const (
 type Release struct {
 	Version string
 	URL     string // its GitHub page, where the downloads are
+	File    File   // the download for this computer, empty if there's none
 }
 
 // Watcher looks for a newer release at the start and then every 6 hours, unless
@@ -202,7 +203,7 @@ func (w *Watcher) check(ctx context.Context, off int) error {
 		return nil
 	}
 	// The version passed parseVersion, so it's safe in a URL.
-	w.found = Release{Version: l.Version, URL: repo + "/releases/tag/" + l.Version}
+	w.found = Release{Version: l.Version, URL: repo + "/releases/tag/" + l.Version, File: l.Files[system]}
 	slog.Info("a new version is out", "version", l.Version, "running", w.current, "download", w.found.URL)
 	return nil
 }
