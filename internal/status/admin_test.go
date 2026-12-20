@@ -397,3 +397,14 @@ func TestAdminExpect(t *testing.T) {
 		})
 	}
 }
+
+// Another website must not be able to put the dashboard in a frame.
+func TestAdminNotInAFrame(t *testing.T) {
+	h, _ := adminServer(t, mon("blog"))
+	for _, path := range []string{"/admin", "/admin/new", "/admin/monitors/blog/edit", "/admin/nope"} {
+		got := do(h, "GET", path, nil).Header()
+		if got.Get("Content-Security-Policy") != "frame-ancestors 'none'" || got.Get("X-Frame-Options") != "DENY" {
+			t.Errorf("%s can be framed: %v", path, got)
+		}
+	}
+}

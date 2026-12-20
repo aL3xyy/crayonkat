@@ -66,6 +66,10 @@ func localOnly(next http.Handler) http.Handler {
 			http.Error(w, "the dashboard only opens on the machine CrayonKat runs on", http.StatusForbidden)
 			return
 		}
+		// Any website could show the dashboard in an invisible frame and get
+		// people to click on its buttons (clickjacking).
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+		w.Header().Set("X-Frame-Options", "DENY") // For older browsers.
 		next.ServeHTTP(w, r)
 	})
 }

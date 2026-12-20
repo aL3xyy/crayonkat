@@ -1,12 +1,17 @@
 package status
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
 )
@@ -132,5 +137,41 @@ func TestDetailPage(t *testing.T) {
 	Handler(s, Options{}).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 	if !strings.Contains(rec.Body.String(), `href="/m/db%20%2F%20main"`) {
 		t.Error("status page has no link to the details page")
+	}
+}
+
+// In a flood of visitors, a page waits its turn and then comes without the
+// history, instead of starting one more read.
+func TestHistoryReadsAreLimited(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := longReader{busy: make(chan struct{}, maxLongReads)}
+		for range maxLongReads {
+			l.busy <- struct{}{}
+		}
+		start := time.Now()
+		// There's no database, so a read that starts anyway panics.
+		_, err := l.read(t.Context(), MonitorStatus{}, start)
+		if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != longReadLimit {
+			t.Errorf("read = %v after %s, want it to give up after %s", err, time.Since(start), longReadLimit)
+		}
+	})
+}
+
+// Every page gives its place back, or the history would disappear for good
+// after a few visitors.
+func TestHistoryReadsGiveTheirPlaceBack(t *testing.T) {
+	db, err := history.Open(t.Context(), filepath.Join(t.TempDir(), "history.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	h := Handler(NewStore([]scheduler.Monitor{mon("blog")}), Options{History: db})
+	for i := range maxLongReads + 1 {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, "GET", "/m/blog", nil))
+		if ctx.Err() != nil {
+			t.Fatalf("page %d had to wait", i+1)
+		}
+		cancel()
 	}
 }

@@ -176,6 +176,7 @@ That code is a pure function over the results, kept apart from the database. It 
 
 - **At startup:** the last 60 checks of each monitor go into the in-memory store. After that, the status page never touches the database. With 10,000 monitors this makes the start about 0.9s slower (1.2s instead of 0.3s on the laptop), and about the same with five times as many stored checks.
 - **Details page:** the uptime numbers add up at most 721 hourly rows. The chart groups 24 hours of checks into a fixed number of points, so a 10 second monitor (8,640 checks) doesn't send a huge page. A point covers 10 minutes, or two intervals if that's longer. Monitors checked less than about every 2 hours get no chart, because only a few points would be left. A group with a failure in it is always shown as one, never averaged away.
+- **Two details pages read at a time** (since 2026-12-20). The page can be public, and it's the only expensive thing a visitor can ask for. Others wait up to 3 seconds and then come without the history. Measured on the Windows laptop with one site checked every 10 seconds, 48 hours of checks and 200 visitors reloading for 10 seconds: memory peaked at 56 MB instead of 291 MB, with 592 pages a second instead of 1,550.
 - **Main status page:** no 30-day numbers, because that would add up every hour of every monitor on each visit. It can come later if people ask.
 
 **Being honest about gaps:**

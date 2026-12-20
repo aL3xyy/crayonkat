@@ -1,11 +1,14 @@
 package status
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
 
+	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/words"
 )
 
@@ -32,8 +35,36 @@ type recentCheck struct {
 	Time, State, Word, Response, Took, What string
 }
 
+const (
+	// Adding up a day of checks is the only expensive thing a visitor can ask
+	// for. With a limit, a flood of visitors can't take the disk and the CPU
+	// away from the checks.
+	maxLongReads = 2
+	// After this long the page comes without the history.
+	longReadLimit = 3 * time.Second
+)
+
+// longReader reads the history for the details pages, a few at a time.
+type longReader struct {
+	db   *history.DB
+	busy chan struct{} // Holds one value per running read.
+}
+
+func (l longReader) read(ctx context.Context, m MonitorStatus, now time.Time) (longView, error) {
+	ctx, cancel := context.WithTimeout(ctx, longReadLimit)
+	defer cancel()
+	select {
+	case l.busy <- struct{}{}:
+		defer func() { <-l.busy }()
+		return readLong(ctx, l.db, m, now)
+	case <-ctx.Done():
+		return longView{}, ctx.Err()
+	}
+}
+
 // detailHandler serves /m/{name}. An unknown name is a 404.
 func detailHandler(store *Store, opts Options) http.HandlerFunc {
+	long := longReader{opts.History, make(chan struct{}, maxLongReads)}
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		for _, m := range store.Snapshot() {
@@ -43,14 +74,15 @@ func detailHandler(store *Store, opts Options) http.HandlerFunc {
 			now := time.Now()
 			p := buildDetail(m, now, opts, fromThisMachine(r))
 			if opts.History != nil {
-				long, err := readLong(r.Context(), opts.History, m, now)
+				view, err := long.read(r.Context(), m, now)
 				// Without it the page still has the recent checks. A
-				// visitor who left isn't an error.
-				if err != nil && r.Context().Err() == nil {
+				// visitor who left isn't an error, and a flood shouldn't
+				// fill the log.
+				if err != nil && r.Context().Err() == nil && !errors.Is(err, context.DeadlineExceeded) {
 					slog.Error("read history for the details page", "err", err)
 				}
-				long.Failed = err != nil
-				p.Long = long
+				view.Failed = err != nil
+				p.Long = view
 			}
 			render(w, "detail", p, http.StatusOK)
 			return

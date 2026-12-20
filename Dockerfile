@@ -1,6 +1,6 @@
 # The whole Go toolchain is only needed to build. Nothing of this stage ends
 # up in the image except what's copied out of it below.
-FROM golang:1.26 AS build
+FROM golang:1.26.12 AS build
 WORKDIR /src
 # The dependencies on their own first: Docker keeps this step until go.mod or
 # go.sum changes, so a code change doesn't download them again.
