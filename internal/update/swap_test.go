@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/aL3xyy/crayonkat/internal/files"
 )
 
 // The programs in these tests are copies of this test program with a word at
@@ -33,8 +35,9 @@ func TestMain(m *testing.M) {
 
 // actAs is what the copies do instead of running tests.
 func actAs(kind, dir string) {
+	// Complete in one step, or the test could read a note that's still empty.
 	note := func(name, text string) {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+		if err := files.Replace(filepath.Join(dir, name), []byte(text)); err != nil {
 			panic(err)
 		}
 	}
@@ -56,6 +59,19 @@ func actAs(kind, dir string) {
 		note("app.db", "changed by the new one")
 		note("app.db-wal", "changed by the new one")
 		os.Exit(3)
+	case "in the way":
+		// Folders that aren't empty take both names, which no rename replaces.
+		exe := filepath.Join(dir, "app.exe")
+		if err := os.Rename(exe, exe+".moved"); err != nil {
+			panic(err)
+		}
+		for _, path := range []string{exe, newPath(exe)} {
+			if err := os.MkdirAll(filepath.Join(path, "x"), 0o700); err != nil {
+				panic(err)
+			}
+		}
+	case "even older":
+		note("even-older-started", "")
 	case "hangs":
 		note("app.db", "changed by the new one")
 		time.Sleep(time.Minute)
@@ -138,6 +154,8 @@ func TestSwap(t *testing.T) {
 				if err := os.WriteFile(db+"-wal", nil, 0o600); err != nil {
 					t.Fatal(err)
 				}
+				// Left from the update before. It must not be what's started.
+				program(t, oldPath(exe), "even older")
 			}
 
 			// Only now, so every program is written before the first one starts.
@@ -162,7 +180,9 @@ func TestSwap(t *testing.T) {
 				if !strings.HasPrefix(got, "v0.2.0|") || !strings.Contains(got, tt.why) {
 					t.Errorf("the old version was told %q, want v0.2.0 and %q", got, tt.why)
 				}
-				if !tt.inUse {
+				if tt.inUse {
+					gone = []string{"app.exe.new", "app.db.before-update", "even-older-started"}
+				} else {
 					gone = append(gone, "app.db-wal")
 				}
 			}
@@ -192,21 +212,22 @@ func TestSwap(t *testing.T) {
 }
 
 // When the old program can't get its name back, it's started under the other
-// one. A folder that isn't empty is in the way here, which no rename replaces.
+// one, so there's always something that runs.
 func TestSwapNameTaken(t *testing.T) {
 	dir := t.TempDir()
-	exe := filepath.Join(dir, "app.exe")
-	program(t, oldPath(exe), "old")
-	if err := os.MkdirAll(filepath.Join(exe, "x"), 0o700); err != nil {
+	exe, db := filepath.Join(dir, "app.exe"), filepath.Join(dir, "app.db")
+	program(t, exe, "old")
+	program(t, newPath(exe), "in the way")
+	if err := os.WriteFile(db, []byte("history"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := &Staged{Version: "v0.2.0", exe: exe, wait: time.Second}
-	if err := s.Run(filepath.Join(dir, "missing.db")); err != nil {
+	s := &Staged{Version: "v0.2.0", exe: exe, wait: 20 * time.Second}
+	if err := s.Run(db); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, filepath.Join(dir, "old-started"))
-	if !exists(oldPath(exe)) {
-		t.Error("the old program is gone")
+	if got := kindOf(t, oldPath(exe)); got != "old" {
+		t.Errorf("the old program is %q", got)
 	}
 	time.Sleep(300 * time.Millisecond)
 }
