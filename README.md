@@ -105,6 +105,8 @@ go build -o crayonkat ./cmd/crayonkat
 ./crayonkat
 ```
 
+Or run it on a server with Docker: `cp monitors.example.json monitors.json`, then `docker compose up -d` ([how](docs/usage.md#docker)).
+
 **[Usage guide](docs/usage.md)** · **[Open it from your phone](docs/usage.md#running-crayonkat)**
 
 ### What's next
@@ -112,7 +114,7 @@ go build -o crayonkat ./cmd/crayonkat
 CrayonKat is early, but it works today. Coming next:
 
 - Checking for an expected status code or a word on the page, since a `200` that says "database error" isn't really up
-- A Docker image
+- A finished Docker image to download, so a server doesn't have to build it
 - A tray icon on Windows, so you can see it's running
 - Alerts by email and webhook
 - Installing a new version from the dashboard with one click

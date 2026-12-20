@@ -1,0 +1,22 @@
+# Private files and local data. They're in .gitignore too, so leaving them out
+# doesn't make the version "+dirty". Files that are in git have to stay for the
+# same reason, and so does .git: the version comes from its tags.
+CLAUDE.md
+docs/ROADMAP.md
+.claude/
+.env
+**/*.env
+.env.*
+crayonkat-alerts.json
+crayonkat-internet.json
+crayonkat-updates.json
+crayonkat-pictures/
+monitors.json
+**/*.db
+**/*.db-wal
+**/*.db-shm
+bin/
+dist/
+graphify-out/
+.playwright-mcp/
+**/*.exe

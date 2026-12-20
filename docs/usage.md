@@ -50,6 +50,30 @@ The monitors, the history, the alert settings and the pictures are all in one fo
 
 **Double-clicking it on Windows** opens the dashboard in the browser, or the status page once there are monitors. A window with the log stays open, and closing it stops CrayonKat. Double-clicking it again just opens the page.
 
+## Docker
+
+For a server. There's no finished image to download yet, so this builds one from the source (needs Docker with Compose 2.24 or newer):
+
+```bash
+git clone https://github.com/aL3xyy/crayonkat
+cd crayonkat
+cp monitors.example.json monitors.json   # put your own sites in it
+docker compose up -d
+```
+
+The status page is on port 8080 of the machine. **The dashboard is off in Docker**, because there's no login yet and the page is open to other machines. So sites are added in `monitors.json`, and `docker compose restart` applies a change.
+
+- **Who can see the page:** everyone who can reach port 8080. Docker opens the port past firewalls like `ufw`. With a reverse proxy or tunnel in front, change the port in `compose.yaml` to `"127.0.0.1:8080:8080"`.
+- **Alerts:** put the [variables](#alerts) into `crayonkat.env` next to `compose.yaml`, then run `docker compose up -d` again.
+- **Time zone:** UTC, unless there's a line like `TZ=Asia/Kolkata` in a file named `.env` next to `compose.yaml`.
+- **The history** is in a Docker volume and survives updates and restarts. `docker compose down --volumes` deletes it.
+- **Backup:** `docker compose stop`, then `docker compose cp crayonkat:/data ./backup`, then `docker compose start`.
+- **Updating:** `git pull`, then `docker compose up -d --build`.
+- **`127.0.0.1` in a target means the container,** not the machine it runs on. Use the machine's address in your network instead.
+- **`monitors.json` has to be readable by others** (`chmod 644`), because CrayonKat doesn't run as root in there.
+- **"monitors.json: is a directory"** means the file was missing at the first start, and Docker Desktop created a folder in its place. Delete that folder, create the file and start again.
+- **Flags** go under `command` in `compose.yaml`, like `command: ["-show-links"]`.
+
 ## History
 
 Results are saved in `crayonkat.db`, next to the monitors file, or wherever `-db` points. It's an SQLite database built into CrayonKat, so there's nothing to install.
@@ -60,7 +84,7 @@ Results are saved in `crayonkat.db`, next to the monitors file, or wherever `-db
 - **Renaming a site** in the dashboard keeps its history. A new address starts over, and so does a rename in the file.
 - **Removing a site** keeps its history until it's too old. Add the same name and address again to get it back.
 - **Backup:** stop CrayonKat, then copy `crayonkat.db`, `monitors.json`, `crayonkat-alerts.json`, `crayonkat-updates.json` and the `crayonkat-pictures` folder. While it runs, the newest data can still be in the `crayonkat.db-wal` file next to it.
-- **Docker:** mount the folder, not only the `crayonkat.db` file, because of that second file.
+- **Docker:** keep the whole `/data` folder in a volume, not only the `crayonkat.db` file, because of that second file.
 - **Where not to put it:** on a network drive, where SQLite can't work safely. And don't let two CrayonKats use the same file, or every check counts twice.
 - **If the file can't be opened,** CrayonKat stops with the reason. It never deletes or replaces the file. To start over, move it away yourself.
 - **If the disk is full,** the checks and the status page keep running, and the log says how many checks weren't saved.
@@ -100,7 +124,7 @@ Put them in a file named `crayonkat.env` that only you can read (`chmod 600 cray
 - **Linux and macOS:** `set -a; . ./crayonkat.env; set +a; ./crayonkat`
 - **Windows (PowerShell):** set each with `$env:CRAYONKAT_DISCORD_WEBHOOK = "…"`, then start it from the same window
 - **systemd:** `EnvironmentFile=/path/to/crayonkat.env` in the service
-- **Docker:** `--env-file crayonkat.env`
+- **Docker:** `compose.yaml` reads it on its own, and `docker run` takes `--env-file crayonkat.env`. Leave out quotes around the values
 
 The log says `alerts on` when the channel answers. Settings that can't be right stop CrayonKat with an error.
 

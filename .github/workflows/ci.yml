@@ -35,3 +35,10 @@ jobs:
           go-version-file: go.mod
       - name: go test
         run: go test -race ./...
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: build and try the image
+        run: scripts/docker-test.sh

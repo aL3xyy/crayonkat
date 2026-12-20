@@ -6,7 +6,7 @@ Status: Written in Phase 0, brought up to date 2026-12-20 · what changed is lis
 
 - **SQLite instead of Postgres** ([ADR 0002](../adr/0002-sqlite-for-history.md)). CrayonKat is one program on one machine, and a file next to it needs nothing extra installed or running.
 - **A web UI is in.** A dashboard adds monitors and sets up alerts, and a status page shows them. Friends without a terminal couldn't use CrayonKat otherwise.
-- **Download and run instead of `docker compose up`.** One file per system, a double-click on Windows ([design note 007](007-releases-and-updates.md)). A Docker image for servers is planned.
+- **Download and run instead of `docker compose up`.** One file per system, a double-click on Windows ([design note 007](007-releases-and-updates.md)). Servers can use the Dockerfile and `compose.yaml`.
 - **Alerts on Discord and Telegram.** Discord was easier to set up for friends. Email isn't built yet.
 - **DOWN and certificates that run out send a message.** A slow site (DEGRADED) only shows on the pages.
 - **Checks every minute by default**, not every 5. A check is cheap, and 5 minutes made an outage take 10 to alert.

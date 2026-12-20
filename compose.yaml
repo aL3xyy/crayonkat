@@ -1,0 +1,39 @@
+# Start it with: docker compose up -d
+# It needs a monitors.json next to this file, see docs/usage.md#docker.
+services:
+  crayonkat:
+    build: .
+    restart: unless-stopped
+    ports:
+      # Everyone who can reach this machine can open the status page. Use
+      # "127.0.0.1:8080:8080" when a reverse proxy or tunnel is in front.
+      - "8080:8080"
+    volumes:
+      # The history. A volume and not a folder: SQLite can't work safely on
+      # folders that Docker shares from Windows or macOS.
+      - data:/data
+      - type: bind
+        source: ./monitors.json
+        target: /data/monitors.json
+        read_only: true
+        bind:
+          # Say so when the file is missing, instead of creating a folder with
+          # its name. Docker Desktop creates one anyway.
+          create_host_path: false
+    environment:
+      # The time zone in alerts and on the page. Set it in a file named .env,
+      # with a line like TZ=Asia/Kolkata.
+      TZ: ${TZ:-UTC}
+    env_file:
+      # Where alerts go. Alerts are off without it.
+      - path: crayonkat.env
+        required: false
+    logging:
+      # There's a line for every check, and Docker keeps them all by default.
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  data:
