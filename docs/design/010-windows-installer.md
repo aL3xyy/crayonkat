@@ -1,4 +1,4 @@
-# 009 — A Windows installer
+# 010 — A Windows installer
 
 Status: Built, waiting for a test on Windows
 
