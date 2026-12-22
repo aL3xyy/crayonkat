@@ -80,7 +80,7 @@ func TestSettingsMenu(t *testing.T) {
 	}
 }
 
-// The gear is on every page, and comes back to the page it was used on.
+// The settings are on every page, and come back to the page they were used on.
 func TestSettingsOnEveryPage(t *testing.T) {
 	h := settingsServer(t)
 	for _, path := range []string{"/", "/m/shop%20one", "/admin", "/admin/new", "/admin/alerts"} {
@@ -99,8 +99,8 @@ func TestSettingsOnEveryPage(t *testing.T) {
 	}
 }
 
-// Strangers can see the status page: no settings, and no version, which tells
-// them which bugs to try.
+// Strangers can see the status page: no settings, no menu with links they'd
+// only get a 403 from, and no version, which tells them which bugs to try.
 func TestSettingsNotForStrangers(t *testing.T) {
 	stranger := map[string]func(*http.Request){
 		"through a tunnel":     func(r *http.Request) { r.Header.Set("Cf-Connecting-Ip", "203.0.113.9") },
@@ -121,6 +121,9 @@ func TestSettingsNotForStrangers(t *testing.T) {
 			}
 			if strings.Contains(body, "v0.1") || strings.Contains(body, `id="settings"`) {
 				t.Errorf("%s %s shows the settings or a version", path, name)
+			}
+			if strings.Contains(body, `href="/admin`) {
+				t.Errorf("%s %s links to the dashboard", path, name)
 			}
 		}
 	}

@@ -8,6 +8,7 @@ theme switch script. */}}
 // Runs before the page paints, so a saved dark theme never flashes white.
 // localStorage throws when storage is blocked; the page then just follows the system.
 (function(){var d=document.documentElement,p="system";d.classList.add("js");try{p=localStorage.getItem("ck-theme")||p}catch(e){}d.dataset.pref=p;if(p!=="system")d.dataset.theme=p;
+try{if(localStorage.getItem("ck-rail")==="small")d.classList.add("rail-small")}catch(e){}
 // The theme switch only moves when CrayonKat opens, not on every page.
 try{if(!sessionStorage.getItem("ck-opened")){sessionStorage.setItem("ck-opened","1");d.classList.add("theme-pop")}}catch(e){}
 // "enter" turns on the opening animations. Not for a reload, the status page does that every 30 seconds.
@@ -61,7 +62,7 @@ h2{font-size:16px;font-weight:500;margin:0}
 .unit{color:var(--text-3);font-size:.8em;font-weight:400;margin-left:.12em}
 :focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:8px}
 .wrap{max-width:1120px;margin:0 auto;padding:0 32px}
-main.wrap{padding-top:36px;padding-bottom:64px}
+main.wrap{padding-top:36px;padding-bottom:64px;container-type:inline-size}
 
 /* These stay dark in light mode too. The text colour has to be set again,
    it was inherited already worked out. */
@@ -71,30 +72,95 @@ main.wrap{padding-top:36px;padding-bottom:64px}
 /* top bar */
 .top-in{min-height:84px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:20px}
 .brand{font-weight:600;font-size:17px;letter-spacing:-.01em}
-.tabs{display:flex;gap:2px;padding:5px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--surface)}
+.tabs{grid-column:2;display:flex;gap:2px;padding:5px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--surface)}
 .tab{position:relative;z-index:0;padding:8px 20px;border-radius:var(--r-pill);color:var(--text-2);text-decoration:none;transition:background .15s,color .15s}
 .tab:hover{color:var(--text);background:var(--tile)}
 .tab.on{color:var(--on-accent);font-weight:500}
 .tab.on:hover{background:none}
 .tab.on::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--accent)}
 .tab:focus-visible{border-radius:var(--r-pill)}
+/* A registered length can be animated, so the sidebar and the page next to it move as one. */
+@property --rail{syntax:"<length>";inherits:true;initial-value:0px}
+/* The sidebar has every page, the tabs only the pinned ones. A narrow window
+   has no room for a sidebar, so there the tabs show every page. */
+.rail{display:none}
+@media (min-width:1100px){
+  body:has(.rail){--rail:208px;padding-left:var(--rail);transition:--rail .35s var(--ease)}
+  .rail-small body:has(.rail){--rail:77px}
+  .rail{position:fixed;inset:0 auto 0 0;width:var(--rail);display:flex;flex-direction:column;gap:24px;padding:22px 14px 20px;overflow:hidden auto;border-right:1px solid var(--line)}
+  .rail~.top :is(.brand,.gear,.tab.extra),.rail~.top .tabs:not(:has(.tab:not(.extra))){display:none}
+}
+.rail svg[viewBox="0 0 24 24"]{stroke-width:2}
+.rail nav{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.rail-row{position:relative}
+.rail-head{display:flex;align-items:center;min-height:40px}
+.rail-head .brand{flex:1 1 0;min-width:0;padding-left:14px;overflow:hidden;white-space:nowrap;transition:opacity .2s,padding .35s var(--ease)}
+.rail-fold{flex:none;width:40px;height:40px;margin-right:4px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--text-3);cursor:pointer;transition:background .15s,color .15s}
+.rail-fold:hover{background:var(--tile);color:var(--text)}
+.rail-fold path:last-child{transform-origin:15.5px 12px;transition:transform .35s var(--ease)}
+.rail-text{white-space:nowrap;transition:opacity .2s}
+/* Retracted: only the icons. The words stay for screen readers. */
+.rail-small :is(.rail-text,.rail-head .brand){opacity:0}
+.rail-small .rail-head .brand{padding-left:0}
+.rail-small .pin{visibility:hidden}
+.rail-small .rail-fold path:last-child{transform:scaleX(-1)}
+.rail-small .rail .gear-dot{position:absolute;top:8px;right:8px}
+.rail-link{position:relative;width:100%;overflow:hidden;display:flex;align-items:center;gap:12px;padding:10px 14px;border:0;border-radius:var(--r-tile);background:none;color:var(--text-2);font:inherit;text-align:left;text-decoration:none;cursor:pointer;transition:background .15s,color .15s}
+.rail-link:hover,.rail-link.on,.rail-link:has(+ :popover-open){background:var(--tile);color:var(--text)}
+.rail-link.on{font-weight:500}
+.rail svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+.rail .rail-set{margin-top:auto}
+.rail .gear-dot{position:static;margin-left:auto}
+.pin{position:absolute;top:50%;right:6px;width:30px;height:30px;margin-top:-15px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--text-3);cursor:pointer;transition:opacity .15s,color .15s}
+.tab{white-space:nowrap}
+.pin:hover{color:var(--text)}
+.rail .pin svg{width:15px;height:15px}
+.rail .pin svg{transition:fill .2s}
+.rail .pin[aria-pressed=true] svg{fill:currentColor}
+/* An empty pin only shows up when the mouse or the keyboard is there. */
+@media (hover:hover){.pin[aria-pressed=false]:not(:focus-visible){opacity:0}.rail-row:hover .pin{opacity:1!important}}
 .top-r{grid-column:3;justify-self:end;display:flex;align-items:center;gap:10px}
 
-/* gear menu: the browser's popover closes it on a click outside or Esc */
+/* The gear opens the settings where there's no sidebar. The browser's popover
+   closes them on a click outside or Esc. */
 .gear{position:relative;width:44px;height:44px;display:grid;place-items:center;padding:0;border:1px solid var(--line);border-radius:50%;
   background:var(--surface);color:var(--text-3);cursor:pointer;transition:color .2s}
 .gear:hover,.gear:has(+ :popover-open){color:var(--text)}
+.set-tab svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .gear svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.4;transition:transform .6s var(--ease)}
 .gear:hover svg,.gear:has(+ :popover-open) svg{transform:rotate(45deg)}
-.gear .gear-teeth{stroke-width:2.2;stroke-dasharray:1.85 2.78}
+.gear-teeth{stroke-width:2.2;stroke-linecap:butt;stroke-dasharray:1.85 2.78}
 .gear-dot{position:absolute;top:5px;right:5px;width:10px;height:10px;border-radius:50%;background:var(--accent);border:1px solid var(--up-edge);box-shadow:0 0 0 2px var(--surface)}
 .gear:focus-visible{border-radius:50%}
-.settings{position:fixed;inset:auto;top:76px;right:max(14px,min(32px,100vw - 400px),calc((100vw - 1120px)/2 + 32px));margin:0;width:360px;max-width:calc(100vw - 28px);
-  padding:22px 22px 8px;color:var(--text);box-shadow:0 18px 50px rgb(0 0 0/.18);
-  opacity:0;translate:0 -6px;transition:opacity .2s,translate .25s var(--ease),overlay .25s allow-discrete,display .25s allow-discrete}
-.settings:popover-open{opacity:1;translate:0}
-@starting-style{.settings:popover-open{opacity:0;translate:0 -6px}}
-.settings h2{margin-bottom:6px}
+/* The settings: a window over the page, sections on the left. */
+.settings{position:fixed;inset:0;margin:auto;width:700px;height:460px;max-width:calc(100vw - 28px);max-height:calc(100dvh - 28px);
+  padding:0;overflow:hidden;color:var(--text);box-shadow:0 24px 70px rgb(0 0 0/.3);
+  opacity:0;scale:.97;transition:opacity .2s,scale .25s var(--ease),overlay .25s allow-discrete,display .25s allow-discrete}
+.settings:popover-open{display:grid;grid-template-columns:196px 1fr;opacity:1;scale:1}
+@starting-style{.settings:popover-open{opacity:0;scale:.97}}
+.settings::backdrop{background:rgb(0 0 0/.45)}
+.set-nav{padding:24px 12px;border-right:1px solid var(--line);background:var(--bg)}
+.set-nav h2{padding:0 14px;margin-bottom:16px}
+.set-tabs{display:grid;gap:4px}
+.set-tab{position:relative;display:flex;align-items:center;gap:12px;padding:9px 14px;border-radius:var(--r-tile);color:var(--text-2);cursor:pointer;transition:background .15s,color .15s}
+.set-tab:hover{color:var(--text)}
+.set-tab:has(:checked){background:var(--tile);color:var(--text);font-weight:500}
+.set-tab:has(:focus-visible){outline:2px solid var(--text);outline-offset:2px}
+.set-tab input{position:absolute;opacity:0;pointer-events:none}
+.set-tab .gear-dot{position:static;margin-left:auto}
+.set-main{position:relative;overflow-y:auto;padding:24px 28px}
+.set-main h3{margin:0 0 16px;font-size:16px;font-weight:500}
+.settings:has([value=general]:checked) [data-pane=updates],.settings:has([value=updates]:checked) [data-pane=general]{display:none}
+.set-x{position:absolute;z-index:1;top:16px;right:18px;width:36px;height:36px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--text-3);cursor:pointer}
+.set-x:hover{background:var(--tile);color:var(--text)}
+.set-x svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round}
+@media (max-width:640px){
+  .settings:popover-open{grid-template:auto 1fr/1fr}
+  .set-nav{padding:18px 14px 12px;border-right:0;border-bottom:1px solid var(--line)}
+  .set-nav h2{padding:0 6px;margin-bottom:12px}
+  .set-tabs{grid-auto-flow:column;justify-content:start}
+  .set-main{padding:20px}
+}
 .set-row{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0;padding:14px 0;border-top:1px solid var(--line)}
 .set-row b{display:block;font-weight:500}
 .set-row .dim{display:block}
@@ -302,7 +368,7 @@ html:not(.js) .grip{visibility:hidden}
 .drow.lift{z-index:2;scale:1.02;background:var(--tile);box-shadow:0 0 0 1px var(--line),0 14px 34px rgb(0 0 0/.28);transition:scale .25s var(--ease),box-shadow .25s var(--ease)}
 /* only a failed save is shown, the rest is for screen readers */
 .toast{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.toast.show{position:fixed;left:50%;bottom:24px;width:max-content;max-width:calc(100vw - 28px);height:auto;padding:12px 20px;transform:translateX(-50%);
+.toast.show{position:fixed;left:calc(50% + var(--rail,0px)/2);bottom:24px;width:max-content;max-width:calc(100vw - 28px);height:auto;padding:12px 20px;transform:translateX(-50%);
   clip-path:none;white-space:normal;border-radius:var(--r-pill);background:var(--down);color:var(--on-accent);font-weight:500;animation:rise .4s var(--ease)}
 .c-target{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .c-int{color:var(--text-2)}
@@ -467,10 +533,11 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 .kv dd{margin:0;text-align:right}
 .kv .mono{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
 
-@media (max-width:1080px){
+/* These two go by the width of the page's own column, which the sidebar makes smaller. */
+@container (max-width:1016px){
   .row .bars i{width:3px}
 }
-@media (max-width:960px){
+@container (max-width:896px){
   .band{grid-template-columns:repeat(2,1fr)}
   .mp-cols{grid-template-columns:1fr}
   .thead,.row>summary{grid-template-columns:minmax(170px,1.2fr) 118px minmax(240px,2.6fr) 64px 72px 16px;gap:12px;padding:0 16px}
@@ -557,40 +624,66 @@ and a Picture. */}}
 pages have no version, so nothing shows there. */}}
 {{define "version"}}{{with .Version}}<p class="foot about">CrayonKat {{.}}</p>{{end}}{{end}}
 
-{{/* The top bar. Takes a nav. */}}
-{{define "top"}}<header class="top"><div class="wrap top-in">
+{{define "theme"}}<div class="theme" role="radiogroup" aria-label="Theme">
+  <span class="theme-thumb" aria-hidden="true"></span>
+  <button type="button" role="radio" data-theme="system" aria-label="Match system"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 14h4M8 11v3"/></svg></button>
+  <button type="button" role="radio" data-theme="light" aria-label="Light"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg></button>
+  <button type="button" role="radio" data-theme="dark" aria-label="Dark"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z"/></svg></button>
+</div>{{end}}
+
+{{define "gear-icon"}}<svg viewBox="0 0 16 16" aria-hidden="true"><circle class="gear-teeth" cx="8" cy="8" r="5.9"/><circle cx="8" cy="8" r="4.3"/><circle cx="8" cy="8" r="1.7"/></svg>{{end}}
+
+{{/* A page's icon in the sidebar. Takes its ID. */}}
+{{define "page-icon"}}{{if eq . "status"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 14v5M12 5v14M19 10v9"/></svg>
+{{- else if eq . "admin"}}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></svg>
+{{- else if eq . "alerts"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 3.5.8 5.3 2 6.5H4c1.2-1.2 2-3 2-6.5zM10 20h4"/></svg>{{end}}{{end}}
+
+{{/* The top bar, with the menu for someone at this machine. Takes a nav. */}}
+{{define "top"}}{{if .Admin}}<aside class="rail">
+  <div class="rail-head"><span class="brand">CrayonKat</span><button type="button" class="rail-fold js-only" aria-label="Sidebar" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3.5"/><path d="M9.5 4.5v15"/><path d="M16.5 9.5L14 12l2.5 2.5"/></svg></button></div>
+  <nav aria-label="All pages">{{range .Pages}}
+    <div class="rail-row">
+      <a href="{{.Path}}" class="rail-link{{if .Open}} on{{end}}"{{if .Open}} aria-current="page"{{end}} title="{{.Name}}">{{template "page-icon" .ID}}<span class="rail-text">{{.Name}}</span></a>
+      <form method="post" action="/admin/menu" data-pin>
+        <input type="hidden" name="back" value="{{$.Settings.Back}}"><input type="hidden" name="page" value="{{.ID}}">
+        <button class="pin" name="on" value="{{if .Pinned}}0{{else}}1{{end}}" aria-pressed="{{.Pinned}}" aria-label="{{.Name}} at the top" title="{{if .Pinned}}Take off the top{{else}}Put at the top{{end}}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 2h5l-.8 4.5 2.3 2.5H4l2.3-2.5zM8 9v5"/></svg></button>
+      </form>
+    </div>{{end}}
+  </nav>
+  <button type="button" class="rail-link rail-set" popovertarget="settings" title="Settings">{{template "gear-icon"}}<span class="rail-text">Settings</span>{{if .Settings.Newer}}<span class="gear-dot" role="img" aria-label="a new version is out"></span>{{end}}</button>
+</aside>
+{{template "rail-script"}}
+{{end}}<header class="top"><div class="wrap top-in">
   <span class="brand">CrayonKat</span>
-  {{if .Admin}}<nav class="tabs">
-    <a href="/" class="tab{{if eq .Active "status"}} on{{end}}"{{if eq .Active "status"}} aria-current="page"{{end}}>Status</a>
-    <a href="/admin" class="tab{{if eq .Active "admin"}} on{{end}}"{{if eq .Active "admin"}} aria-current="page"{{end}}>Dashboard</a>
-    <a href="/admin/alerts" class="tab{{if eq .Active "alerts"}} on{{end}}"{{if eq .Active "alerts"}} aria-current="page"{{end}}>Alerts</a>
+  {{if .Admin}}<nav class="tabs" aria-label="Pinned pages">{{range .Tabs}}
+    <a href="{{.Path}}" class="tab{{if .Open}} on{{end}}{{if not .Pinned}} extra{{end}}" data-page="{{.ID}}"{{if .Open}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}
   </nav>
   <script>
   // The lime pill slides over from the tab that was open before.
   (function(){
     var from=document.referrer,here=location.origin;
     if(!document.documentElement.classList.contains("enter")||from.indexOf(here+"/")!==0)return;
-    var path=from.slice(here.length),tabs=document.querySelectorAll(".tab"),on=document.querySelector(".tab.on"),
-      old=tabs[/^\/admin\/alerts/.test(path)?2:/^\/admin/.test(path)?1:0];
-    if(old===on)return;
+    var path=from.slice(here.length),on=document.querySelector(".tab.on"),old=document.querySelector(".tab[data-page=status]");
+    // The longest address that fits: /admin/alerts is under /admin too.
+    document.querySelectorAll(".tab").forEach(function(t){
+      var h=t.getAttribute("href"),best=old.getAttribute("href");
+      if(path.indexOf(h)===0&&h.length>best.length)old=t;
+    });
+    // An unpinned page has no tab to slide from or to.
+    if(!on||old===on||!old.offsetWidth||!on.offsetWidth)return;
     var a=old.getBoundingClientRect(),b=on.getBoundingClientRect();
     on.animate({translate:[(a.left-b.left)+"px","0px"],width:[a.width+"px",b.width+"px"]},
       {duration:450,easing:"cubic-bezier(.2,.8,.2,1)",pseudoElement:"::before"});
   })();
   </script>{{end}}
   <div class="top-r">
-    <div class="theme" role="radiogroup" aria-label="Theme">
-      <span class="theme-thumb" aria-hidden="true"></span>
-      <button type="button" role="radio" data-theme="system" aria-label="Match system"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 14h4M8 11v3"/></svg></button>
-      <button type="button" role="radio" data-theme="light" aria-label="Light"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg></button>
-      <button type="button" role="radio" data-theme="dark" aria-label="Dark"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z"/></svg></button>
-    </div>
+    {{template "theme"}}
     {{with .Settings}}
     <button type="button" class="gear" popovertarget="settings" aria-label="Settings{{if .Newer}}, a new version is out{{end}}">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><circle class="gear-teeth" cx="8" cy="8" r="5.9"/><circle cx="8" cy="8" r="4.3"/><circle cx="8" cy="8" r="1.7"/></svg>
+      {{template "gear-icon"}}
       {{if .Newer}}<span class="gear-dot" aria-hidden="true"></span>{{end}}
     </button>
-    <div id="settings" class="settings card" popover>{{template "settings-body" .}}</div>
+    <div id="settings" class="settings card" popover role="dialog" aria-labelledby="settings-h">{{template "settings-body" .}}</div>
     {{with .Newer}}
     <dialog class="card popup" data-version="{{.Version}}" aria-labelledby="popup-h">
       <h2 id="popup-h">CrayonKat {{.Version}} is out</h2>
@@ -615,9 +708,20 @@ pages have no version, so nothing shows there. */}}
   </div>
 </div></header>{{if .Settings}}{{template "settings-script"}}{{end}}{{end}}
 
-{{/* Inside the gear menu. Plain forms, so they work without scripts too;
+{{/* Inside the settings window. Plain forms, so they work without scripts too;
 settings-script then sends them without leaving the page. */}}
-{{define "settings-body"}}<h2>Settings</h2>
+{{define "settings-body"}}<div class="set-nav">
+    <h2 id="settings-h">Settings</h2>
+    <div class="set-tabs" role="radiogroup" aria-label="Section">
+      <label class="set-tab"><input type="radio" name="section" value="general"{{if not .Newer}} checked{{end}}>{{template "gear-icon"}}General</label>
+      <label class="set-tab"><input type="radio" name="section" value="updates"{{if .Newer}} checked{{end}}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 13.5h11"/></svg>Updates{{if .Newer}}<span class="gear-dot" aria-hidden="true"></span>{{end}}</label>
+    </div>
+  </div>
+  <button type="button" class="set-x" popovertarget="settings" popovertargetaction="hide" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+  <div class="set-main">
+  <section data-pane="general">
+  <h3>General</h3>
+  <div class="set-row js-only"><span><b>Theme</b><span class="dim">Match system, light or dark</span></span>{{template "theme"}}</div>
   {{if .Internet}}
   <form method="post" action="/admin/internet" class="set-row">
     <input type="hidden" name="back" value="{{.Back}}">
@@ -625,6 +729,9 @@ settings-script then sends them without leaving the page. */}}
     <button type="submit" class="switch" role="switch" aria-checked="{{.InternetOn}}" aria-label="Internet check" name="on" value="{{if .InternetOn}}0{{else}}1{{end}}"><i></i></button>
   </form>
   {{end}}
+  </section>
+  <section data-pane="updates">
+  <h3>Updates</h3>
   {{if .Updates}}
   <form method="post" action="/admin/updates" class="set-row">
     <input type="hidden" name="back" value="{{.Back}}">
@@ -648,14 +755,100 @@ settings-script then sends them without leaving the page. */}}
   {{else}}
   <p class="set-row dim">This version doesn't look for updates.</p>
   {{end}}
+  </section>
+  </div>
 {{end}}
 
-{{/* Sends the gear menu's forms in the background and puts the menu the
-server sends back in place, so the menu stays open with the answer in it.
+{{/* Retracting the sidebar, and pinning pages to the top. Without scripts the
+pins still work as plain forms. */}}
+{{define "rail-script"}}<script>
+(function(){
+  var d=document.documentElement,rail=document.querySelector(".rail"),fold=rail.querySelector(".rail-fold"),
+    still=matchMedia("(prefers-reduced-motion: reduce)"),ease="cubic-bezier(.2,.8,.2,1)",saving=Promise.resolve(),waiting=0,saved;
+  function mark(){
+    var open=!d.classList.contains("rail-small");
+    fold.setAttribute("aria-expanded",open);fold.title=open?"Retract the sidebar":"Extend the sidebar";
+  }
+  fold.addEventListener("click",function(){
+    var small=d.classList.toggle("rail-small");
+    try{localStorage.setItem("ck-rail",small?"small":"wide")}catch(e){}
+    mark();
+  });
+  mark();
+
+  function move(el,frames,ms,then){
+    el.getAnimations().forEach(function(a){a.cancel()});
+    if(still.matches){if(then)then();return}
+    var a=el.animate(frames,{duration:ms,easing:ease,fill:then?"forwards":"none"});
+    // Held at the last frame until the tab is hidden, or it would flash back.
+    if(then)a.onfinish=function(){then();a.cancel()};
+  }
+  function tabOf(id){return document.querySelector('.tab[data-page="'+id+'"]')}
+  // The pinned pages, from left to right.
+  function pinned(){
+    return Array.from(document.querySelectorAll(".tab")).map(function(t){return t.dataset.page}).filter(function(id){return isOn(formOf(id))});
+  }
+  function formOf(id){return rail.querySelector('input[name=page][value="'+id+'"]').form}
+  function isOn(form){return form.querySelector(".pin").value==="0"}
+  // The tab grows into the top bar and the others make room, or the reverse.
+  function show(form,on){
+    var pin=form.querySelector(".pin"),tab=tabOf(form.elements.page.value),
+      gone={width:"0px",paddingLeft:"0px",paddingRight:"0px",opacity:0,scale:.6,overflow:"hidden"};
+    pin.value=on?"0":"1";
+    pin.setAttribute("aria-pressed",on);
+    pin.title=on?"Take off the top":"Put at the top";
+    // In: it drops and sinks in. Out: it's pulled up and falls back loose.
+    move(pin.querySelector("svg"),on?
+      [{translate:"0 -9px",rotate:"-25deg"},{translate:"0 3px",rotate:"0deg",offset:.55},{translate:"0 0",rotate:"0deg"}]:
+      [{translate:"0 0",rotate:"0deg"},{translate:"0 -7px",rotate:"25deg",offset:.45},{translate:"0 0",rotate:"0deg"}],420);
+    if(on){
+      // Last pinned, last in the row.
+      tab.parentNode.append(tab);
+      tab.classList.remove("extra");
+      move(tab,[gone,{width:tab.offsetWidth+"px",opacity:1,scale:1,overflow:"hidden"}],550);
+    }else move(tab,[{width:tab.offsetWidth+"px",opacity:1,scale:1,overflow:"hidden"},gone],300,function(){tab.classList.add("extra")});
+  }
+  function sorry(){
+    var p=document.querySelector(".pin-sorry");
+    if(p)p.remove();
+    p=document.createElement("p");
+    p.className="toast bad show pin-sorry";p.setAttribute("role","alert");
+    p.textContent="Couldn't save the pin. Is CrayonKat still running?";
+    document.body.append(p);setTimeout(function(){p.remove()},6000);
+  }
+  rail.addEventListener("submit",function(e){
+    var form=e.target;
+    if(!form.matches("[data-pin]"))return;
+    e.preventDefault();
+    var id=form.elements.page.value,on=!isOn(form),body=new URLSearchParams(new FormData(form,e.submitter));
+    // What the server has, to go back to when saving fails.
+    if(!waiting++)saved=pinned();
+    show(form,on);
+    // One after the other, so quick clicks are saved in the order they came.
+    saving=saving.then(function(){return fetch(form.action,{method:"POST",body:body})}).then(function(r){
+      if(!r.ok)throw new Error(r.status);
+      // Like Menu.Pin: a page that's already pinned keeps its place.
+      if(!on)saved=saved.filter(function(other){return other!==id});
+      else if(saved.indexOf(id)<0)saved.push(id);
+    }).catch(sorry).then(function(){
+      // Only after the last click's answer: until then the page is ahead on purpose.
+      if(--waiting||pinned().join()===saved.join())return;
+      pinned().forEach(function(id){if(saved.indexOf(id)<0)show(formOf(id),false)});
+      saved.forEach(function(id){
+        if(!isOn(formOf(id)))show(formOf(id),true);
+        else tabOf(id).parentNode.append(tabOf(id));
+      });
+    });
+  });
+})();
+</script>{{end}}
+
+{{/* Sends the settings in the background and puts what the server
+sends back in place, so the window stays open with the answer in it.
 Also opens the popup once for each new version. */}}
 {{define "settings-script"}}<script>
 (function(){
-  var menu=document.getElementById("settings"),gear=document.querySelector(".gear"),pop=document.querySelector(".popup");
+  var menu=document.getElementById("settings"),pop=document.querySelector(".popup");
   function offer(){
     // Remembered in this browser: another browser shows it once more.
     var v=pop.dataset.version,key="ck-update-closed",closed=null;
@@ -700,8 +893,32 @@ Also opens the popup once for each new version. */}}
     }).catch(function(){tell("Couldn't start. Try again in a moment.",false)});
   },true);
   if(document.querySelector("[data-installing]"))follow();
+  // Everything but the switches is swapped for the new section. A switch
+  // stays the same element, or its slide would be cut off halfway: its
+  // form is matched to the new one by where it posts, and kept in place.
+  // The theme switch isn't in a form and stays too, it only lives in the browser.
+  function swap(pane,fresh){
+    var kept=[],nodes=Array.from(fresh.children).map(function(n){
+      var theme=n.querySelector(".theme")&&pane.querySelector(".theme");
+      if(theme){kept.push(theme.parentNode);return theme.parentNode}
+      var old=n.matches("form")&&pane.querySelector('form[action="'+n.getAttribute("action")+'"]'),
+        a=old&&old.querySelector(".switch"),b=n.querySelector(".switch");
+      if(!a||!b)return n;
+      a.setAttribute("aria-checked",b.getAttribute("aria-checked"));
+      a.value=b.value;a.disabled=false;
+      kept.push(old);
+      return old;
+    });
+    Array.from(pane.children).forEach(function(c){if(kept.indexOf(c)<0)c.remove()});
+    // Kept ones are already in order, so the rest goes in around them.
+    var prev=null;
+    nodes.forEach(function(n){
+      if(kept.indexOf(n)<0){if(prev)prev.after(n);else pane.prepend(n)}
+      prev=n;
+    });
+  }
   menu.addEventListener("submit",function(e){
-    var form=e.target,btn=e.submitter,say=menu.querySelector("[role=status]");
+    var form=e.target,btn=e.submitter,pane=form.closest("[data-pane]"),say=pane.querySelector("[role=status],[role=alert]");
     e.preventDefault();
     // The switch says on or off with its own name and value.
     var body=new URLSearchParams(new FormData(form,btn)),flip=btn&&btn.getAttribute("role")==="switch";
@@ -715,37 +932,27 @@ Also opens the popup once for each new version. */}}
     }).then(function(html){
       var page=new DOMParser().parseFromString(html,"text/html"),fresh=page.getElementById("settings");
       if(!fresh)throw new Error("no menu");
-      // Everything but the switches is swapped for the new menu. A switch
-      // stays the same element, or its slide would be cut off halfway: its
-      // form is matched to the new one by where it posts, and kept in place.
-      var kept=[],nodes=Array.from(fresh.children).map(function(n){
-        var old=n.matches("form")&&menu.querySelector('form[action="'+n.getAttribute("action")+'"]'),
-          a=old&&old.querySelector(".switch"),b=n.querySelector(".switch");
-        if(!a||!b)return n;
-        a.setAttribute("aria-checked",b.getAttribute("aria-checked"));
-        a.value=b.value;a.disabled=false;
-        kept.push(old);
-        return old;
-      });
-      Array.from(menu.children).forEach(function(c){if(kept.indexOf(c)<0)c.remove()});
-      // Kept forms are already in order, so the rest goes in around them.
-      var prev=null;
-      nodes.forEach(function(n){
-        if(kept.indexOf(n)<0){if(prev)prev.after(n);else menu.prepend(n)}
-        prev=n;
-      });
+      all(".set-main [data-pane]",function(pane){swap(pane,fresh.querySelector('[data-pane="'+pane.dataset.pane+'"]'))});
       // Check now found one: the popup comes with the same answer.
       var found=page.querySelector(".popup");
       if(found&&!pop){pop=found;menu.after(pop);menu.hidePopover();offer()}
-      var dot=page.querySelector(".gear-dot"),old=gear.querySelector(".gear-dot");
-      if(dot&&!old)gear.appendChild(dot);
-      if(!dot&&old)old.remove();
-      gear.setAttribute("aria-label",page.querySelector(".gear").getAttribute("aria-label"));
+      // The dots for a new version, on both ways in and on the section.
+      [".gear",".rail-set",".set-tab:has([value=updates])"].forEach(function(css){
+        var now=document.querySelector(css),next=page.querySelector(css),dot=next.querySelector(".gear-dot"),old=now.querySelector(".gear-dot");
+        if(dot&&!old)now.appendChild(dot);
+        if(!dot&&old)old.remove();
+        if(next.hasAttribute("aria-label"))now.setAttribute("aria-label",next.getAttribute("aria-label"));
+      });
     }).catch(function(){
       if(btn)btn.disabled=false;
       if(flip)btn.setAttribute("aria-checked",btn.getAttribute("aria-checked")==="true"?"false":"true");
-      say=menu.querySelector("[role=status]");
-      if(say)say.textContent="Couldn't reach CrayonKat. Is it still running?";
+      // In the section that's open. The next answer that works takes it away again.
+      say=pane.querySelector("[role=status],[role=alert]");
+      if(!say){
+        say=document.createElement("p");say.className="set-row";say.setAttribute("role","alert");
+        pane.append(say);
+      }
+      say.textContent="Couldn't reach CrayonKat. Is it still running?";
     });
   });
 })();

@@ -134,7 +134,7 @@ func upload(t *testing.T, h http.Handler, path string, fields map[string]string,
 	return rec
 }
 
-func files(t *testing.T, p Pictures) []string {
+func pictureFiles(t *testing.T, p Pictures) []string {
 	t.Helper()
 	entries, err := os.ReadDir(string(p))
 	if err != nil && !os.IsNotExist(err) {
@@ -168,7 +168,7 @@ func TestPictureLife(t *testing.T) {
 
 	must("add", upload(t, h, "/admin/monitors", nil, pngOf(t, 20)))
 	first := picture("blog")
-	if got := files(t, pics); len(got) != 1 || got[0] != first {
+	if got := pictureFiles(t, pics); len(got) != 1 || got[0] != first {
 		t.Fatalf("folder = %v, monitor has %q", got, first)
 	}
 	for _, page := range []string{"/", "/admin", "/m/blog", "/admin/monitors/blog/edit"} {
@@ -184,18 +184,18 @@ func TestPictureLife(t *testing.T) {
 
 	must("replace", upload(t, h, "/admin/monitors/news", map[string]string{"name": "news"}, pngOf(t, 30)))
 	second := picture("news")
-	if got := files(t, pics); second == first || len(got) != 1 || got[0] != second {
+	if got := pictureFiles(t, pics); second == first || len(got) != 1 || got[0] != second {
 		t.Errorf("folder after replacing = %v, want only %q", got, second)
 	}
 
 	must("remove picture", upload(t, h, "/admin/monitors/news", map[string]string{"name": "news", "remove-picture": "1"}, nil))
-	if got := files(t, pics); picture("news") != "" || len(got) != 0 {
+	if got := pictureFiles(t, pics); picture("news") != "" || len(got) != 0 {
 		t.Errorf("after removing: monitor has %q, folder %v", picture("news"), got)
 	}
 
 	must("add again", upload(t, h, "/admin/monitors/news", map[string]string{"name": "news"}, pngOf(t, 20)))
 	must("delete monitor", do(h, "POST", "/admin/monitors/news/delete", nil))
-	if got := files(t, pics); len(got) != 0 {
+	if got := pictureFiles(t, pics); len(got) != 0 {
 		t.Errorf("folder after deleting the monitor = %v, want it empty", got)
 	}
 }
@@ -213,7 +213,7 @@ func TestPictureShared(t *testing.T) {
 		t.Fatal(err)
 	}
 	do(h, "POST", "/admin/monitors/a/delete", nil)
-	if got := files(t, pics); len(got) != 1 {
+	if got := pictureFiles(t, pics); len(got) != 1 {
 		t.Errorf("folder = %v, but b still uses the picture", got)
 	}
 }
@@ -230,7 +230,7 @@ func TestPictureRefused(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `src="data:image/png;base64,`) {
 		t.Error("the form doesn't show the picked picture")
 	}
-	if got := files(t, pics); len(got) != 0 {
+	if got := pictureFiles(t, pics); len(got) != 0 {
 		t.Errorf("folder after a refused form = %v, want it empty", got)
 	}
 	value := strings.NewReplacer("&#43;", "+", "&#61;", "=").Replace(picked[1])

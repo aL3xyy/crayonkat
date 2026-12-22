@@ -30,12 +30,17 @@ type admin struct {
 	updates  Updates
 	install  Install
 	internet Internet
+	menu     *Menu
 
 	version, folder string
 }
 
 func newAdmin(store *Store, opts Options) *admin {
-	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, version: opts.Version, folder: opts.Folder}
+	menu := opts.Menu
+	if menu == nil {
+		menu = NewMenu("")
+	}
+	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, menu: menu, version: opts.Version, folder: opts.Folder}
 }
 
 func (a *admin) handler() http.Handler {
@@ -58,6 +63,7 @@ func (a *admin) handler() http.Handler {
 	mux.HandleFunc("POST /admin/updates/install", a.startInstall)
 	mux.HandleFunc("GET /admin/updates/install", a.installProgress)
 	mux.HandleFunc("POST /admin/internet", a.switchInternet)
+	mux.HandleFunc("POST /admin/menu", a.pinPage)
 	// Even on localhost, any website open in the browser could post a form
 	// to 127.0.0.1 (cross-site request forgery). CrossOriginProtection
 	// refuses POSTs that come from another site.
@@ -268,9 +274,11 @@ func (a *admin) save(w http.ResponseWriter, r *http.Request, f monitorForm, appl
 	http.Redirect(w, r, "/admin", http.StatusSeeOther)
 }
 
-// nav is the header and footer data every dashboard page shares.
-func (a *admin) nav(r *http.Request, active string) nav {
-	return nav{Active: active, Admin: true, Version: a.version, Settings: a.settings(r)}
+// nav is the header and footer data every page shares for someone at this
+// machine. open is the ID of the page it's for.
+func (a *admin) nav(r *http.Request, open string) nav {
+	side, tabs := a.menu.pages(open)
+	return nav{Pages: side, Tabs: tabs, Admin: true, Version: a.version, Settings: a.settings(r)}
 }
 
 func (a *admin) renderForm(w http.ResponseWriter, r *http.Request, f monitorForm, code int) {

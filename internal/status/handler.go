@@ -50,17 +50,20 @@ type Options struct {
 	History *history.DB
 	// Version and Folder, where everything is saved, show up in the dashboard.
 	Version, Folder string
-	// Updates fills the gear menu: the switch, Check now, and the popup
+	// Updates fills the settings: the switch, Check now, and the popup
 	// when a newer release is out. Nil for a build between tags, which
 	// never looks.
 	Updates Updates
 	// Install adds an Install button next to a newer release. Nil where
 	// CrayonKat can't replace itself, which leaves a download link.
 	Install Install
-	// Internet adds the internet check's switch to the gear menu, and a line
+	// Internet adds the internet check's switch to the settings, and a line
 	// to the dashboard while this machine is offline. Nil when there are no
 	// hosts to test.
 	Internet Internet
+	// Menu has the pages pinned to the top. Nil means the usual ones, and
+	// changes last until CrayonKat stops.
+	Menu *Menu
 }
 
 // Internet is what the dashboard needs from online.Checker.
@@ -82,15 +85,15 @@ type Install interface {
 	Progress() update.Progress
 }
 
-// nav is what the top bar needs: which tab is open, and whether the
-// dashboard exists at all.
+// nav is what the menu and the top bar need.
 type nav struct {
-	Active string // "status", "admin" or "alerts"
-	Admin  bool
+	Pages, Tabs []navPage // for the sidebar and for the top, see Menu.pages
+	// Admin shows the menu: the dashboard is on, and the visitor may open it.
+	Admin bool
 	// Version goes in the footer of dashboard pages, for bug reports. It's
 	// empty for strangers: a version tells them which bugs to try.
 	Version string
-	// Settings is the gear menu, only for someone at this machine.
+	// Settings is only for someone at this machine.
 	Settings *settingsMenu
 }
 
@@ -125,14 +128,13 @@ func Handler(store *Store, opts Options) http.Handler {
 }
 
 // publicNav is the top bar of the pages everyone may see. Only someone at this
-// machine gets the gear menu, and with it the version.
+// machine gets the menu and the settings, and with it the version.
 func (a *admin) publicNav(w http.ResponseWriter, r *http.Request) nav {
-	n := nav{Active: "status", Admin: a != nil}
-	if a != nil && fromThisMachine(r) {
-		noFrames(w)
-		n.Version, n.Settings = a.version, a.settings(r)
+	if a == nil || !fromThisMachine(r) {
+		return nav{}
 	}
-	return n
+	noFrames(w)
+	return a.nav(r, "status")
 }
 
 // render runs a template into a buffer first. If it fails halfway, the

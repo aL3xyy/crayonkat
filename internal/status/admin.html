@@ -27,7 +27,6 @@
     {{end}}
   </div>
   <p class="foot"><span class="js-only" id="order-help">Drag the dots or use the arrow keys to change the order.</span> Changes apply right away.</p>
-  <p class="toast" id="order-say" role="status"></p>
   {{else}}
   <section class="empty s-empty">
     {{.Cat}}
@@ -38,6 +37,8 @@
   {{end}}
   <p class="foot about">CrayonKat {{.Nav.Version}} · saved in <code>{{.Folder}}</code></p>
 </main>
+{{/* Outside main: some browsers would pin it to the bottom of main, not of the window. */}}
+{{if .Rows}}<p class="toast" id="order-say" role="status"></p>{{end}}
 {{template "enter-script"}}
 {{template "theme-script"}}
 {{if .Rows}}{{template "order-script"}}{{end}}

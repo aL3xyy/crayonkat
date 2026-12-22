@@ -73,7 +73,7 @@ Uptime over 24 hours, 7 days and 30 days, every outage with its length and reaso
 
 #### A dashboard to manage your sites
 
-Add, edit and remove sites from the browser. Changes apply right away, no restart. The gear in the top bar turns the internet check and the update check on or off, and **Check now** looks for a new version right away.
+Add, edit and remove sites from the browser. Changes apply right away, no restart. The sidebar has every page, and the pin next to a page puts it at the top too. **Settings** turns the internet check and the update check on or off, and **Check now** looks for a new version right away.
 
 <p align="center">
   <img src="docs/assets/screens/admin.png" width="900" alt="The dashboard in light and dark, listing nine monitors with their target, interval, status and an Edit button">

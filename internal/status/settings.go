@@ -13,10 +13,10 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/update"
 )
 
-// This file is the gear menu in the top bar: looking for
+// This file is the settings window: the internet check and looking for
 // updates on or off, Check now, and the popup when a newer version is out.
 
-// settingsMenu is what the gear menu shows.
+// settingsMenu is what the settings window shows.
 type settingsMenu struct {
 	// Back is the page the menu is on. A change comes back to it, so using
 	// the menu never moves anyone to another page.
