@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -447,5 +448,36 @@ func TestAConnectionThatJoinsGetsItsSpeed(t *testing.T) {
 		if len(f.helpers[0].orders) != before {
 			t.Error("it sends them every second")
 		}
+	})
+}
+
+// The Connection page has to know before the network is gone, and when it's on
+// again after that.
+func TestSaysWhenItSwitches(t *testing.T) {
+	f := &fake{}
+	try(t, f, func(b *Fusion) {
+		var n atomic.Int32
+		b.OnSwitch(func() { n.Add(1) })
+		want := func(what string, more int32) {
+			t.Helper()
+			synctest.Wait()
+			if got := n.Swap(0); got < more {
+				t.Errorf("%s: told %d times, want %d", what, got, more)
+			}
+		}
+		if err := b.SetOn(true); err != nil {
+			t.Fatal(err)
+		}
+		want("on", 2)
+		f.play("VALORANT")
+		time.Sleep(2 * gameEvery)
+		want("a game starts", 1)
+		f.play("")
+		time.Sleep(calmAfter + 2*gameEvery)
+		want("the game ended", 2)
+		if err := b.SetOn(false); err != nil {
+			t.Fatal(err)
+		}
+		want("off", 1)
 	})
 }

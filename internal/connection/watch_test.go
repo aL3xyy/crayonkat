@@ -955,3 +955,42 @@ func TestMinuteIsFull(t *testing.T) {
 		}
 	})
 }
+
+// Turning Net Fusion on or off takes the network away for a moment. Nobody is to
+// blame for that, but a real outage right after still counts.
+func TestWatchNetFusionSwitches(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		take := listen(w)
+		gone := func(yes bool) {
+			n.set(func() { n.dead[homeRouter], n.dead[first], n.dead[second] = yes, yes, yes })
+		}
+		time.Sleep(time.Minute)
+		w.Switching()
+		gone(true)
+		time.Sleep(6 * time.Second)
+		gone(false)
+		time.Sleep(3 * time.Second)
+		if s := w.Status(); s.Router.Numbers.Lost != 0 || s.Internet.Numbers.Lost != 0 || s.Verdict != (Verdict{Fine, Good}) {
+			t.Errorf("after the switch: %+v, router %+v, internet %+v", s.Verdict, s.Router.Numbers, s.Internet.Numbers)
+		}
+		if got := take(); len(got) != 0 {
+			t.Errorf("logged %+v", got)
+		}
+		w.Switching()
+		gone(true)
+		time.Sleep(time.Minute)
+		if got := take(); len(got) == 0 {
+			t.Error("the internet stayed away, and no outage")
+		}
+		// One that goes on stays one, also with two switches in a row.
+		w.Switching()
+		time.Sleep(6 * time.Second)
+		w.Switching()
+		time.Sleep(time.Minute)
+		for _, o := range take() {
+			if o.State != Going {
+				t.Errorf("cut in two: %+v", o)
+			}
+		}
+	})
+}

@@ -153,11 +153,16 @@ type Fusion struct {
 	testing  bool
 	endTest  context.CancelCauseFunc // Ends a running test, nil without one.
 
-	pings sync.Mutex // Held while the way of the pings changes.
+	pings    sync.Mutex // Held while the way of the pings changes.
+	onSwitch func()
 }
 
+// OnSwitch sets what runs around every moment the network is gone. Call it before
+// anything else.
+func (f *Fusion) OnSwitch(fn func()) { f.onSwitch = fn }
+
 func newFusion(ctx context.Context, path string, sys *system) *Fusion {
-	f := &Fusion{sys: sys, path: path, ctx: ctx, state: Off}
+	f := &Fusion{sys: sys, path: path, ctx: ctx, state: Off, onSwitch: func() {}}
 	data, err := os.ReadFile(path)
 	if err == nil {
 		err = json.Unmarshal(data, &f.test)
@@ -248,6 +253,7 @@ func (f *Fusion) start(run int) {
 	o := order{On: true, Speeds: f.speeds()}
 	f.mu.Unlock()
 	f.sendPings()
+	f.onSwitch()
 	if err := h.Send(o); err != nil {
 		slog.Error("tell the Net Fusion helper to start", "err", err)
 	}
@@ -276,6 +282,7 @@ func (f *Fusion) stop() error {
 // closeHelper waits until h has put everything back. f.closing counts it, so
 // no new one starts meanwhile.
 func (f *Fusion) closeHelper(h helper) {
+	f.onSwitch()
 	h.Close()
 	f.mu.Lock()
 	f.closing--
@@ -327,6 +334,7 @@ func (f *Fusion) heard(run int, r report) {
 		return
 	}
 	var h helper
+	var switched bool
 	o := order{Note: true}
 	if r.On && f.state != Paused {
 		joined := slices.ContainsFunc(r.Links, func(l Link) bool {
@@ -334,6 +342,7 @@ func (f *Fusion) heard(run int, r report) {
 		})
 		if f.state != On {
 			slog.Info("Net Fusion on", "connections", len(r.Links))
+			switched = true
 		}
 		f.state, f.links, f.linksAt = On, r.Links, time.Now()
 		if joined { // The helper doesn't know how fast that one is.
@@ -341,6 +350,9 @@ func (f *Fusion) heard(run int, r report) {
 		}
 	}
 	f.mu.Unlock()
+	if switched {
+		f.onSwitch() // Again: on a slow computer the network only changed just now.
+	}
 	if h != nil {
 		if err := h.Send(o); err != nil {
 			slog.Error("tell the Net Fusion helper the speeds", "err", err)
@@ -359,6 +371,7 @@ func (f *Fusion) gone(run int) {
 	f.stopTest(errSwitched)
 	f.run++
 	f.mu.Unlock()
+	f.onSwitch()
 	f.sendPings()
 	slog.Error("the Net Fusion helper ended by itself")
 }
@@ -408,6 +421,7 @@ func (f *Fusion) lookForGames(run int, now time.Time) bool {
 	// pause changes nothing.
 	f.sendPings()
 	if send {
+		f.onSwitch()
 		if err := h.Send(o); err != nil {
 			slog.Error("tell the Net Fusion helper", "on", o.On, "err", err)
 		}

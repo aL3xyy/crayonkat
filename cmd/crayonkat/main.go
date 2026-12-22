@@ -257,6 +257,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 	if local {
 		opts.Alerts = control
 		mixed = fusion.New(ctx, filepath.Join(filepath.Dir(file), "crayonkat-fusion.json"))
+		mixed.OnSwitch(watch.Switching)
 		// The normal way comes back before anything else ends, and also if
 		// something below fails.
 		defer mixed.Close()

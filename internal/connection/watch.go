@@ -28,6 +28,9 @@ const (
 	answerWithin = time.Second
 	// lookAgain is how often the router is looked up. Laptops change networks.
 	lookAgain = 10 * time.Second
+	// switchTakes is how many seconds Windows may lose packets while Net Fusion
+	// turns on or off. Shorter than unseenAfter, or it would look like sleep.
+	switchTakes = 8
 )
 
 // internetHosts are Cloudflare and Google. If one stops and the other still
@@ -107,6 +110,7 @@ type Watch struct {
 	mu      sync.Mutex
 	saved   settings
 	paused  bool               // Checkup fills the line, so the pings would only measure that.
+	cut     int64              // Until this second, a lost ping is because of Net Fusion.
 	cancel  context.CancelFunc // Ends the pings that run now.
 	places  []place            // Whoever changes the length calls cancel too, see ping.
 	looked  time.Time          // When the router was last looked up.
@@ -445,6 +449,9 @@ func (w *Watch) ping(ctx context.Context, i int, p pinger, second int64) {
 		reply, err = w.asking.ping(p, addr)
 	}
 	result, err := outcome(reply, err)
+	if _, ok := result.RTT(); !ok && w.switching() {
+		return
+	}
 	works := i == internet && result == Lost && w.worksAnyway(ctx, second)
 
 	w.mu.Lock()
@@ -480,6 +487,23 @@ func (w *Watch) ping(ctx context.Context, i int, p pinger, second int64) {
 	for _, s := range pl.hosts.heard(second, result) {
 		pl.track.erase(s)
 	}
+}
+
+// Switching is for when Net Fusion turns on or off. The network is gone for a
+// moment then, and that's not the router's fault or the provider's. Pings that
+// come back still count, and so do all of them in an outage that's going on:
+// left out, they would cut it in two.
+func (w *Watch) Switching() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.cut = w.now().Unix() + switchTakes
+}
+
+func (w *Watch) switching() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	left := w.cut - w.now().Unix()
+	return !w.log.open && left > 0 && left <= switchTakes // More: the clock was set back.
 }
 
 // homeBlocked notices a VPN that blocks the home network: Windows refuses
