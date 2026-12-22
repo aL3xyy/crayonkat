@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Claude Code PreToolUse hook for Bash. Exit 2 blocks the command and shows Claude the reason.
 #
-# git commit: a commit that touches more than Markdown and docs/ needs
-#   - a "verified" stamp of the working copy as it is now (scripts/check.sh passed on it), and
-#   - a "reviewed" stamp for the current HEAD (scripts/review-package.sh ran for this commit).
+# git commit: the stamps are checked by scripts/githooks/pre-commit, because only git knows which
+#   folder a commit is made in. This makes sure that hook is on and isn't skipped.
 # git push: refuses if a commit that isn't on GitHub yet holds a private file (lib.sh lists them).
 #   scripts/githooks/pre-push checks the same thing for pushes made outside Claude Code.
 set -uo pipefail
@@ -29,17 +28,13 @@ has "${start}git( +-[cC] +[^ ]+)* +push$end" && push=1
 
 cd "${CLAUDE_PROJECT_DIR:-.}" || block "can't find the project folder"
 . scripts/hooks/lib.sh
-dir="$(stamp_dir)" || block "not a git repository"
-
 if [ "$commit" = 1 ]; then
-	tree="$(worktree_tree)" || block "couldn't read the working copy"
-	code="$(git diff --name-only HEAD "$tree" | grep -Ev '\.md$|^docs/')"
-	if [ -n "$code" ]; then
-		[ "$(cat "$dir/verified" 2>/dev/null)" = "$tree" ] ||
-			block "files changed since scripts/check.sh last passed. Run it again before committing."
-		[ "$(cat "$dir/reviewed" 2>/dev/null)" = "$(git rev-parse HEAD)" ] ||
-			block "no review for this commit. Run scripts/review-package.sh and the reviewer agent first."
-	fi
+	[ "$(git config core.hooksPath)" = scripts/githooks ] ||
+		block "git's hooks are off. Turn them on: git config core.hooksPath scripts/githooks"
+	has 'core\.hooksPath=' && block "don't skip the commit hook."
+	# In a quoted message it's only text, so quoted parts and heredocs don't count.
+	bare="$(sed -E 's/<<.*//; s/\\"[^"]*\\"//g; s/'"'[^']*'"'//g' <<<"$input")"
+	grep -Eq -- 'commit[^;&|]* (--no-verify|-[a-zA-Z]*n[a-zA-Z]*)([^a-z-]|$)' <<<"$bare" && block "don't skip the commit hook."
 fi
 
 if [ "$push" = 1 ]; then
