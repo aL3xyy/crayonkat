@@ -370,3 +370,12 @@ func TestColoredTexts(t *testing.T) {
 		t.Errorf("no jitter is %q", got)
 	}
 }
+
+func TestNetwork(t *testing.T) {
+	home := connection.Status{Router: connection.Box{Address: netip.MustParseAddr("192.168.1.1")}}
+	tunnel := home
+	tunnel.Tunnel = true
+	if network(home) == network(tunnel) {
+		t.Errorf("a tunnel is the same network: %q", network(home))
+	}
+}

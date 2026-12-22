@@ -80,6 +80,9 @@ type place struct {
 	track    track
 	answered bool  // Ever, at least one of the hosts.
 	err      error // A mistake of ours in the last ping, not a lost one.
+	// blocked: a VPN refuses pings to the router at home, though the internet
+	// answers through it. Then the router can't be measured.
+	blocked bool
 }
 
 // Watch pings all places once a second while it's on. It starts off, and
@@ -101,14 +104,16 @@ type Watch struct {
 
 	refreshed atomic.Int64 // When a check last looked up addresses, Unix seconds.
 
-	mu     sync.Mutex
-	saved  settings
-	paused bool               // Checkup fills the line, so the pings would only measure that.
-	cancel context.CancelFunc // Ends the pings that run now.
-	places []place            // Whoever changes the length calls cancel too, see ping.
-	looked time.Time          // When the router was last looked up.
-	link   ping.Link
-	shown  steady
+	mu      sync.Mutex
+	saved   settings
+	paused  bool               // Checkup fills the line, so the pings would only measure that.
+	cancel  context.CancelFunc // Ends the pings that run now.
+	places  []place            // Whoever changes the length calls cancel too, see ping.
+	looked  time.Time          // When the router was last looked up.
+	link    ping.Link
+	tunnel  bool // Through a tunnel without a router, see ping.Route.
+	network int  // Counts up with every other network, so a slow check can tell.
+	shown   steady
 
 	linkBefore ping.Link // The one until linkSince. The game's pings are counted a bit late.
 	linkSince  int64
@@ -135,6 +140,7 @@ type Status struct {
 	Err      error  // Why it can't ping at all, though it's on.
 	Verdict  Verdict
 	Link     ping.Link // WiFi or cable, "" if it can't tell.
+	Tunnel   bool      // Through a tunnel like the Cloudflare 1.1.1.1 app's.
 	Router   Box
 	Internet Box
 	Servers  []Box // In the order they were added.
@@ -215,7 +221,7 @@ func (w *Watch) forget() {
 	clear(w.running)
 	clear(w.ways)
 	w.tell(w.log.stop())
-	w.looked, w.link, w.shown, w.err = time.Time{}, "", steady{}, nil
+	w.looked, w.link, w.tunnel, w.shown, w.err = time.Time{}, "", false, steady{}, nil
 	w.places = []place{
 		router: {},
 		// These hosts are known to answer pings. If they don't, it's never
@@ -451,11 +457,15 @@ func (w *Watch) ping(ctx context.Context, i int, p pinger, second int64) {
 	pl.err = err
 	w.note(w.now().Unix())
 	w.stopIfLost(w.now().Unix())
+	if i == router {
+		result = w.homeBlocked(pl, result)
+	}
 	pl.track.put(second, result)
 	if _, ok := result.RTT(); ok {
 		pl.answered = true
 	}
 	if i == internet {
+		w.blockedSince(second)
 		if works {
 			w.tell(w.log.works(second))
 		} else {
@@ -463,6 +473,46 @@ func (w *Watch) ping(ctx context.Context, i int, p pinger, second int64) {
 		}
 	}
 	for _, s := range pl.hosts.heard(second, result) {
+		pl.track.erase(s)
+	}
+}
+
+// homeBlocked notices a VPN that blocks the home network: Windows refuses
+// every ping to the router at once, while the internet answers through the
+// VPN. That's no network problem, so those pings aren't counted. It returns
+// what to write down for the router. mu must be held.
+func (w *Watch) homeBlocked(pl *place, result Ping) Ping {
+	switch {
+	case result != NoNetwork:
+		if result != NotMeasured {
+			pl.blocked = false // Like turning on the VPN's local network sharing.
+		}
+	case pl.blocked && w.tunnel:
+		return NotMeasured
+	}
+	return result
+}
+
+// blockedSince decides homeBlocked, after the internet's ping. The router is
+// pinged first in a second, so only both together for a few seconds tell it
+// from the moment a real outage ends: the router at home comes back first.
+// mu must be held.
+func (w *Watch) blockedSince(second int64) {
+	pl := &w.places[router]
+	if !w.tunnel || pl.blocked || !pl.hosts.addr().IsValid() {
+		return
+	}
+	const together = 3
+	refused := pl.track.upTo(second, together)
+	answers := w.places[internet].track.upTo(second, together)
+	for i := range together {
+		if _, ok := answers[i].RTT(); !ok || refused[i] != NoNetwork {
+			return
+		}
+	}
+	pl.blocked = true
+	// The refused ones before weren't outages either.
+	for s := second; s > second-window && pl.track.upTo(s, 1)[0] == NoNetwork; s-- {
 		pl.track.erase(s)
 	}
 }
@@ -531,10 +581,16 @@ func (w *Watch) findRouter(ctx context.Context) error {
 	// count below would skip its last seconds.
 	w.stopIfLost(w.now().Unix())
 	before := w.places[router].hosts.addr()
+	// Turning a tunnel on or off keeps the router, but the way to everything
+	// behind it is another one.
+	moved := before != route.Router || w.tunnel != route.Tunnel
+	if moved {
+		w.network++
+	}
 	// The game's seconds until now belong to the old network, and a spike in
 	// them is compared with the old router.
 	now := w.now().Unix()
-	if before != route.Router {
+	if moved {
 		w.count(now)
 		w.playing.sum.newNetwork()
 		clear(w.ways)
@@ -543,21 +599,21 @@ func (w *Watch) findRouter(ctx context.Context) error {
 	if w.link != route.Link {
 		w.linkBefore, w.linkSince = w.link, now
 	}
-	w.looked, w.link = time.Now(), route.Link
+	w.looked, w.link, w.tunnel = time.Now(), route.Link, route.Tunnel
 	// Without a router there's nothing to keep, not even the seconds without
 	// a network before it.
-	if before != route.Router {
+	if moved {
 		w.noteAll(everyone) // The rest is forgotten below.
 	}
 	if !route.Router.IsValid() {
 		w.places[router] = place{}
-	} else if before != route.Router {
+	} else if moved {
 		w.places[router] = place{hosts: hosts{addrs: []netip.Addr{route.Router}}}
 	}
 	// Another router is another network, and what the old one did, or being
 	// without one, says nothing about it. Kept, it would look like the
 	// provider's fault: a new router without a history is good at once.
-	if before != route.Router {
+	if moved {
 		for i := internet; i < len(w.places); i++ {
 			w.places[i].track = track{}
 		}
@@ -581,6 +637,9 @@ func (w *Watch) state(i int, now int64) State {
 		return None
 	}
 	pl := &w.places[i]
+	if pl.blocked {
+		return None
+	}
 	// Without a network there's no router to find either, but that's Offline.
 	if !pl.hosts.addr().IsValid() && pl.track.last == 0 {
 		return None
@@ -610,7 +669,7 @@ func (w *Watch) Status() Status {
 		}
 	}
 	if s.On {
-		s.Err, s.Verdict, s.Link, s.Router, s.Internet = w.err, w.shown.shown, w.link, box(router), box(internet)
+		s.Err, s.Verdict, s.Link, s.Tunnel, s.Router, s.Internet = w.err, w.shown.shown, w.link, w.tunnel, box(router), box(internet)
 	}
 	return s
 }

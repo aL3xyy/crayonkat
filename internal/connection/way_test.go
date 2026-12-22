@@ -247,3 +247,26 @@ func TestQuietPart(t *testing.T) {
 		}
 	}
 }
+
+// Turning a tunnel on during a check keeps the router, but the way the check
+// found isn't the one on this network.
+func TestCheckWayTunnelTurnedOn(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		twoInMumbai(w, n)
+		n.set(func() {
+			n.way = []netip.Addr{homeRouter, secondRouter, {}, {}, fifthRouter, {}, {}, {}, {}, {}}
+			n.far = map[netip.Addr]time.Duration{mumbai: 90 * time.Millisecond, mumbai2: 40 * time.Millisecond}
+		})
+		time.Sleep(20 * time.Second)
+		go func() {
+			time.Sleep(time.Second)
+			n.set(func() { n.tunnel = true })
+		}()
+		if err := w.CheckWay(t.Context(), "cs2-mumbai"); !errors.Is(err, ErrNotWatched) {
+			t.Errorf("err = %v", err)
+		}
+		if got := w.Status().Way; !got.Checked.IsZero() {
+			t.Errorf("kept the way from before the tunnel: %+v", got)
+		}
+	})
+}

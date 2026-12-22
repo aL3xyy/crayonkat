@@ -259,3 +259,19 @@ func TestLookUpTime(t *testing.T) {
 		t.Errorf("gave up after %v", took)
 	}
 }
+
+// A VPN that blocks the home network: the router can't be measured, and
+// that's no network problem.
+func TestCheckupTunnelBlocksHome(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		n.set(func() { n.tunnel, n.refused = true, map[netip.Addr]bool{homeRouter: true} })
+		time.Sleep(20 * time.Second)
+		c, err := w.Checkup(t.Context(), false, func(Step) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.Router.State != None || c.Internet.State != Good {
+			t.Errorf("router %+v, internet %+v", c.Router, c.Internet)
+		}
+	})
+}

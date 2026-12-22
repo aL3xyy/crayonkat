@@ -120,7 +120,7 @@ func (a *admin) connectionView(ctx context.Context) connectionPage {
 	internet := toHop("internet", "Internet", s.Internet)
 	internet.About = "Through your provider"
 	if a.provider != nil {
-		name, on := a.provider.Name(s.Router.Address.String())
+		name, on := a.provider.Name(network(s))
 		internet.Naming = "off"
 		if on {
 			internet.Naming = "on"
@@ -587,4 +587,14 @@ func (a *admin) serverPings(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(ms)
+}
+
+// network is what tells one network from another for the provider's name. A
+// tunnel like the Cloudflare 1.1.1.1 app's keeps the router, but the internet
+// is reached through Cloudflare then.
+func network(s connection.Status) string {
+	if s.Tunnel {
+		return s.Router.Address.String() + " tunnel"
+	}
+	return s.Router.Address.String()
 }

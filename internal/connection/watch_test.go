@@ -88,7 +88,9 @@ type fakeNet struct {
 	mu        sync.Mutex
 	router    netip.Addr
 	routerErr error
-	link      ping.Link // Cable if it's empty.
+	link      ping.Link           // Cable if it's empty.
+	tunnel    bool                // Like the Cloudflare 1.1.1.1 app's.
+	refused   map[netip.Addr]bool // A firewall refuses pings to them at once.
 	dead      map[netip.Addr]bool
 	err       error                        // What every ping ends with, if set.
 	stuck     time.Duration                // How long the next ping hangs.
@@ -114,6 +116,9 @@ func (n *fakeNet) Ping(addr netip.Addr, timeout time.Duration) (ping.Reply, erro
 	n.mu.Lock()
 	n.sent = append(n.sent, sent{addr, time.Now()})
 	dead, err, stuck := n.dead[addr] || n.loseFirst[addr], n.err, n.stuck
+	if n.refused[addr] {
+		err = ping.ErrNoNetwork
+	}
 	delete(n.loseFirst, addr)
 	rtt := cmp.Or(n.far[addr], 20*time.Millisecond)
 	n.stuck = 0
@@ -220,7 +225,7 @@ func newTestWatch(t *testing.T, n *fakeNet) *Watch {
 	w.route = func() (ping.Route, error) {
 		n.mu.Lock()
 		defer n.mu.Unlock()
-		return ping.Route{Router: n.router, Link: cmp.Or(n.link, ping.Cable)}, n.routerErr
+		return ping.Route{Router: n.router, Link: cmp.Or(n.link, ping.Cable), Tunnel: n.tunnel}, n.routerErr
 	}
 	return w
 }
@@ -407,6 +412,93 @@ func TestWatchRouterChanges(t *testing.T) {
 		time.Sleep(20 * time.Second)
 		if s := w.Status(); s.Router.State != None || s.Verdict != (Verdict{Fine, Good}) {
 			t.Errorf("no router: %+v, verdict %+v", s.Router, s.Verdict)
+		}
+	})
+}
+
+// A tunnel like the Cloudflare 1.1.1.1 app's keeps the router at home, but the
+// way to everything else changes. What was measured before says nothing.
+func TestWatchTunnelIsAnotherNetwork(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		n.set(func() { n.dead[homeRouter] = true })
+		time.Sleep(time.Minute)
+		w.mu.Lock()
+		w.ways["cs2-mumbai"] = Way{Checked: time.Now()}
+		w.mu.Unlock()
+		n.set(func() { n.tunnel, n.dead[homeRouter] = true, false })
+		time.Sleep(20 * time.Second)
+		s := w.Status()
+		if !s.Tunnel || s.Router.Address != homeRouter || s.Router.State != Good || s.Router.Numbers.Lost != 0 {
+			t.Errorf("tunnel on: tunnel %v, router %+v", s.Tunnel, s.Router)
+		}
+		if !s.Way.Checked.IsZero() {
+			t.Errorf("the way from before the tunnel is still there: %+v", s.Way)
+		}
+		n.set(func() { n.tunnel = false })
+		time.Sleep(20 * time.Second)
+		if s := w.Status(); s.Tunnel {
+			t.Error("tunnel still on")
+		}
+	})
+}
+
+// Many VPNs block the home network, and Windows refuses those pings at once.
+// That's no outage and nobody's fault: the router just can't be measured.
+func TestWatchTunnelBlocksHome(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		heard := listen(w)
+		time.Sleep(time.Minute)
+		n.set(func() { n.tunnel, n.refused = true, map[netip.Addr]bool{homeRouter: true} })
+		time.Sleep(time.Minute)
+		s := w.Status()
+		if s.Router.State != None || s.Verdict != (Verdict{Fine, Good}) {
+			t.Errorf("blocked: router %+v, verdict %+v", s.Router, s.Verdict)
+		}
+		if got := heard(); len(got) != 0 {
+			t.Errorf("outages: %+v", got)
+		}
+		// Like turning on the VPN's local network sharing.
+		n.set(func() { n.refused = nil })
+		time.Sleep(20 * time.Second)
+		if s := w.Status(); s.Router.State != Good {
+			t.Errorf("let through again: %+v", s.Router)
+		}
+	})
+}
+
+// Through a tunnel, a network that's really gone still is.
+func TestWatchTunnelNoNetwork(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		n.set(func() { n.tunnel = true })
+		time.Sleep(time.Minute)
+		n.set(func() { n.err = ping.ErrNoNetwork })
+		time.Sleep(20 * time.Second)
+		if s := w.Status(); s.Verdict.Cause != NoConnection || s.Router.State != Offline {
+			t.Errorf("verdict %+v, router %v", s.Verdict, s.Router.State)
+		}
+		// What the router did before is still there.
+		pings, _ := w.Recent(RouterID)
+		if s := Sum(pings); s.Measured-s.Lost < 30 {
+			t.Errorf("router before the outage: %+v", s)
+		}
+	})
+}
+
+// The WiFi under a tunnel is gone. The tunnel stays, and Windows has no router
+// under it. It's the same as no network without a tunnel.
+func TestWatchTunnelWiFiGone(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		n.set(func() { n.tunnel = true })
+		time.Sleep(time.Minute)
+		n.set(func() { n.err, n.routerErr = ping.ErrNoNetwork, ping.ErrNoNetwork })
+		time.Sleep(20 * time.Second)
+		s := w.Status()
+		if s.Verdict.Cause != NoConnection || s.Router.State != Offline || !s.Tunnel {
+			t.Errorf("verdict %+v, router %v, tunnel %v", s.Verdict, s.Router.State, s.Tunnel)
+		}
+		pings, _ := w.Recent(RouterID)
+		if s := Sum(pings); s.Measured-s.Lost < 30 {
+			t.Errorf("router before the WiFi went: %+v", s)
 		}
 	})
 }

@@ -95,7 +95,7 @@ func (w *Watch) CheckWay(ctx context.Context, id string) error {
 		return ErrNotWatched
 	}
 	way := Way{Server: w.places[i].server, Address: w.places[i].hosts.addr()}
-	home := w.places[router].hosts.addr()
+	network := w.network
 	var normal []time.Duration
 	for n, p := range w.places { // Two games can share a server.
 		if p.hosts.addr() == way.Address {
@@ -117,7 +117,7 @@ func (w *Watch) CheckWay(ctx context.Context, id string) error {
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if home != w.places[router].hosts.addr() || !slices.ContainsFunc(w.places, func(p place) bool { return p.server.ID == id }) {
+	if network != w.network || !slices.ContainsFunc(w.places, func(p place) bool { return p.server.ID == id }) {
 		return ErrNotWatched // Another network by now, or the server is gone.
 	}
 	way.Checked = w.now()

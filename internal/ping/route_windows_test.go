@@ -72,3 +72,36 @@ func TestLinkOf(t *testing.T) {
 		}
 	}
 }
+
+func TestBeneathTunnel(t *testing.T) {
+	// Whatever network the test runs on, a router found is a real address.
+	r, err := beneathTunnel()
+	if err != nil && !errors.Is(err, ErrNoNetwork) {
+		t.Error(err)
+	}
+	if err == nil && (!r.Router.IsValid() || r.Router.IsUnspecified() || !r.Tunnel) {
+		t.Errorf("found %+v", r)
+	}
+	t.Logf("beneath a tunnel: %+v, %v", r, err)
+}
+
+func TestIsTunnel(t *testing.T) {
+	tests := []struct {
+		name  string
+		kind  uint32
+		flags uint8
+		want  bool
+	}{
+		{"Cloudflare's or WireGuard's", ifTypePropVirtual, 0, true},
+		{"TAP adapter", windows.IF_TYPE_ETHERNET_CSMACD, 4, true},
+		{"tunnel", windows.IF_TYPE_TUNNEL, 0, true},
+		{"network card", windows.IF_TYPE_ETHERNET_CSMACD, 1, false},
+		{"PPPoE or dial-up", windows.IF_TYPE_PPP, 0, false},
+		{"this machine", windows.IF_TYPE_SOFTWARE_LOOPBACK, 0, false},
+	}
+	for _, tt := range tests {
+		if got := isTunnel(windows.MibIfRow2{Type: tt.kind, InterfaceAndOperStatusFlags: tt.flags}); got != tt.want {
+			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}

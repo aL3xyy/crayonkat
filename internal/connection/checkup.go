@@ -123,6 +123,11 @@ func (w *Watch) Checkup(ctx context.Context, busy bool, step func(Step)) (Checku
 	if err := cmp.Or(ctx.Err(), errors.Join(errs[:]...)); err != nil {
 		return Checkup{}, err
 	}
+	// A VPN that blocks the home network refuses every ping to the router,
+	// while the internet answers through it. See homeBlocked.
+	if route.Tunnel && c.Router.State == Offline && c.Internet.Numbers.Average > 0 {
+		c.Router = Box{State: None}
+	}
 	host = c.Internet.Address
 
 	step(StepDNS)

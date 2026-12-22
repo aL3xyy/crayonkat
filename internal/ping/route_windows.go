@@ -47,19 +47,96 @@ func RouteTo(addr netip.Addr) (Route, error) {
 	if err := windows.GetIfEntry2Ex(windows.MibIfEntryNormalWithoutStatistics, &adapter); err != nil {
 		return Route{Router: router}, nil
 	}
+	// A tunnel without a router, like the Cloudflare 1.1.1.1 app's. Its own
+	// packets still go out through the router at home, the one to measure.
+	if !router.IsValid() && isTunnel(adapter) {
+		return beneathTunnel()
+	}
+	return routeOn(router, adapter), nil
+}
+
+// routeOn is the way out through router on adapter.
+func routeOn(router netip.Addr, adapter windows.MibIfRow2) Route {
 	r := Route{Router: router, Link: linkOf(adapter)}
 	if s := adapter.ReceiveLinkSpeed; r.Link != "" && s != ^uint64(0) { // All ones: unknown.
 		r.Speed = s
 	}
+	return r
+}
+
+// beneathTunnel finds the router that a tunnel runs over. Without one it's
+// ErrNoNetwork: the tunnel stays when the WiFi or cable under it is gone. A
+// tunnel that blocks the home network is found by the watch, its pings to the
+// router are refused.
+func beneathTunnel() (Route, error) {
+	var table *windows.MibIpForwardTable2
+	if err := windows.GetIpForwardTable2(windows.AF_INET, &table); err != nil {
+		return Route{}, fmt.Errorf("find the router under a tunnel: %w", err)
+	}
+	defer windows.FreeMibTable(unsafe.Pointer(table))
+	var routes []tableRoute
+	adapters := map[uint32]windows.MibIfRow2{}
+	for _, row := range table.Rows() {
+		if row.NextHop.Family != windows.AF_INET {
+			continue
+		}
+		adapter := windows.MibIfRow2{InterfaceIndex: row.InterfaceIndex}
+		if err := windows.GetIfEntry2Ex(windows.MibIfEntryNormalWithoutStatistics, &adapter); err != nil {
+			continue
+		}
+		// Windows adds the adapter's metric to the route's before it picks.
+		ip := windows.MibIpInterfaceRow{Family: windows.AF_INET, InterfaceLuid: row.InterfaceLuid, InterfaceIndex: row.InterfaceIndex}
+		if err := windows.GetIpInterfaceEntry(&ip); err != nil {
+			continue
+		}
+		var hop [4]byte // Right after the family and port, as it goes over the wire.
+		binary.NativeEndian.PutUint32(hop[:], row.NextHop.Data[0])
+		routes = append(routes, tableRoute{
+			adapter: row.InterfaceIndex,
+			router:  netip.AddrFrom4(hop),
+			metric:  row.Metric + ip.Metric,
+			up:      adapter.OperStatus == windows.IfOperStatusUp,
+			all:     row.DestinationPrefix.PrefixLength == 0,
+		})
+		adapters[row.InterfaceIndex] = adapter
+	}
+	best, ok := beneath(routes)
+	if !ok {
+		return Route{}, fmt.Errorf("find the router under a tunnel: %w", ErrNoNetwork)
+	}
+	r := routeOn(best.router, adapters[best.adapter])
+	r.Tunnel = true
 	return r, nil
+}
+
+// ifTypePropVirtual is IF_TYPE_PROP_VIRTUAL, which Wintun tunnels use, like
+// Cloudflare's and WireGuard's. x/sys doesn't have it.
+const ifTypePropVirtual = 53
+
+// isTunnel tells a VPN's own adapter. Not dial-up or PPPoE, which have no
+// router either but are the connection itself, and not this machine's own.
+func isTunnel(adapter windows.MibIfRow2) bool {
+	if isCard(adapter) {
+		return false
+	}
+	switch adapter.Type {
+	case ifTypePropVirtual, windows.IF_TYPE_TUNNEL, windows.IF_TYPE_ETHERNET_CSMACD: // The last one: TAP adapters.
+		return true
+	}
+	return false
+}
+
+// isCard tells a real network card from a VPN or a tunnel.
+func isCard(adapter windows.MibIfRow2) bool {
+	const hardware = 1 // The HardwareInterface bit.
+	return adapter.InterfaceAndOperStatusFlags&hardware != 0
 }
 
 // linkOf only names real network cards. A VPN can call itself Ethernet too,
 // with WiFi underneath.
 func linkOf(adapter windows.MibIfRow2) Link {
-	const hardware = 1 // The HardwareInterface bit.
 	switch {
-	case adapter.InterfaceAndOperStatusFlags&hardware == 0:
+	case !isCard(adapter):
 		return ""
 	case adapter.Type == windows.IF_TYPE_IEEE80211:
 		return WiFi
