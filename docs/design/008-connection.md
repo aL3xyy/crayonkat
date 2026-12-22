@@ -351,7 +351,9 @@ From the same minutes: the day in six parts of four hours, over the last 30 days
 
 ### Own layout
 
-"Edit layout" turns every card into a low tile, so all of them fit on the screen, and lets people drag them above, below or next to another one.
+People drag a card by the grip on its top edge, right on the page, above, below or next to another one. "Reset layout" brings back the usual order.
+
+- **No edit mode.** At first "Edit layout" turned every card into a low tile so all of them fit on the screen. That was one step too many: now the cards stay full size and the page scrolls by itself near the edges of the window.
 
 - **Rows of one or two cards.** Three would be too narrow for the chart and the lists. The cards look at their own width, not the window's, so half a row looks like a small window.
 - **Saved by CrayonKat, next to the menu pins.** The app window and a browser show the same, and the page arrives in the right order instead of jumping there.

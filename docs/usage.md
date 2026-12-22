@@ -199,7 +199,7 @@ The **Connection** page in the dashboard shows if a lag is your WiFi, your provi
 - **Your provider's name** only shows if you click "Show your provider". It's looked up through Cloudflare.
 - **Riot's messages:** with a Valorant server in the list, CrayonKat reads Riot's status page every 5 minutes while the Connection page is open.
 - **What's kept:** single pings for 7 days, sums for each minute for 90 days, games and outages for a year. All of it stays on your computer.
-- **Edit layout** moves the cards, by dragging or with the arrow keys. **Reset** brings back the usual order.
+- **Moving cards:** drag a card by the grip on its top edge, which shows when the pointer is on the card. The arrow keys move it too, once the grip has focus. **Reset layout** brings back the usual order.
 
 ## Updates
 

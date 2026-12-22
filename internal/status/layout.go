@@ -124,6 +124,10 @@ func (p connectionPage) Layout() string {
 
 func (connectionPage) UsualLayout() string { return joinLayout(cleanLayout(nil)) }
 
+// Moved is true once a card is somewhere else than usual. Reset layout only
+// works then.
+func (p connectionPage) Moved() bool { return p.Layout() != p.UsualLayout() }
+
 // layout is the rows of the Connection page.
 func (m *Menu) layout() [][]string {
 	m.mu.Lock()

@@ -106,3 +106,41 @@ func TestLayoutOnThePage(t *testing.T) {
 		t.Errorf("after a reset: %s", got)
 	}
 }
+
+// Cards move by their grip right on the page, there's no edit mode for it.
+// Reset layout takes Edit layout's place and only works once a card moved.
+func TestLayoutIsMovedOnThePage(t *testing.T) {
+	ms, _, _ := newTestMonitors(t)
+	h := Handler(NewStore(nil), Options{Monitors: ms, Alerts: newTestControl(t, ""), Menu: NewMenu(""), Connection: &fakeConnection{status: connection.Status{On: true}}})
+	page := func() string { return do(h, "GET", "/admin/connection", nil).Body.String() }
+	reset := func(body string) string {
+		_, after, ok := strings.Cut(body, `id="lay-reset"`)
+		if !ok {
+			t.Fatal("no Reset layout button")
+		}
+		tag, _, _ := strings.Cut(after, ">")
+		return tag
+	}
+	body := page()
+	for _, gone := range []string{"Edit layout", `id="lay"`, `id="ebar"`, `id="lay-done"`, "editing"} {
+		if strings.Contains(body, gone) {
+			t.Errorf("still on the page: %s", gone)
+		}
+	}
+	grips := strings.Split(body, `<button type="button" class="part-h`)[1:]
+	if len(grips) != len(cards) {
+		t.Errorf("%d grips for %d cards", len(grips), len(cards))
+	}
+	for _, g := range grips {
+		if tag, _, _ := strings.Cut(g, ">"); strings.Contains(tag, " hidden") {
+			t.Errorf("a hidden grip: %s", tag)
+		}
+	}
+	if !strings.Contains(reset(body), "disabled") {
+		t.Error("Reset layout works with the usual layout")
+	}
+	do(h, "POST", "/admin/connection/layout", url.Values{"rows": {"chart|path|servers|way|best|played|outages"}})
+	if strings.Contains(reset(page()), "disabled") {
+		t.Error("Reset layout doesn't work after a card moved")
+	}
+}
