@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/aL3xyy/crayonkat/releases/latest/download/CrayonKat.exe"><img src="docs/assets/download-windows.svg" height="44" alt="Download for Windows"></a>
+  <a href="https://github.com/aL3xyy/crayonkat/releases/latest/download/CrayonKat-Setup.exe"><img src="docs/assets/download-windows.svg" height="44" alt="Download for Windows"></a>
 </p>
 
 <p align="center">
@@ -115,7 +115,7 @@ Add, edit and remove sites from the browser. Changes apply right away, no restar
 
 Download the file for your system from the [newest release](https://github.com/aL3xyy/crayonkat/releases/latest): Windows, macOS or Linux, on x86-64 or ARM64.
 
-- **Windows:** [download CrayonKat](https://github.com/aL3xyy/crayonkat/releases/latest/download/CrayonKat.exe) and double-click it. Windows may warn that it doesn't know the program, because it isn't signed with a paid certificate. Click **More info**, then **Run anyway**. It opens in its own window. From v0.4.0 on it keeps running next to the clock when you close that, so your sites are still checked. Right-click the cat there to quit, or turn this off in Settings. There's also a setup from then on, `CrayonKat-Setup.exe`, with an uninstall.
+- **Windows:** [download CrayonKat](https://github.com/aL3xyy/crayonkat/releases/latest/download/CrayonKat-Setup.exe) and double-click it. It installs without admin rights and has an uninstall. Windows may warn that it doesn't know the program, because it isn't signed with a paid certificate. Click **More info**, then **Run anyway**. It opens in its own window. From v0.4.0 on it keeps running next to the clock when you close that, so your sites are still checked. Right-click the cat there to quit, or turn this off in Settings. If you'd rather not install anything, [CrayonKat.exe](https://github.com/aL3xyy/crayonkat/releases/latest/download/CrayonKat.exe) is the same program without the setup.
 - **macOS:** in a terminal, `chmod +x crayonkat-darwin-arm64`, then `./crayonkat-darwin-arm64`. If macOS blocks it, allow it under **System Settings → Privacy & Security**. Use `darwin-amd64` on an Intel Mac.
 - **Linux:** `chmod +x crayonkat-linux-amd64`, then `./crayonkat-linux-amd64`. Use `linux-arm64` on a Raspberry Pi with a 64-bit system.
 

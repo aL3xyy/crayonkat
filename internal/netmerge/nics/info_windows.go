@@ -14,6 +14,7 @@ type adapterInfo struct {
 	desc    string
 	ifType  uint32
 	gateway string // the first IPv4 one
+	metric  int    // of IPv4
 }
 
 // IANA ifType values for real network hardware. Tunnels (131), PPP (23), "proprietary virtual"
@@ -51,7 +52,7 @@ func adapterInfos() (map[int]adapterInfo, error) {
 			if a.OperStatus != windows.IfOperStatusUp {
 				continue
 			}
-			info := adapterInfo{desc: windows.UTF16PtrToString(a.Description), ifType: a.IfType}
+			info := adapterInfo{desc: windows.UTF16PtrToString(a.Description), ifType: a.IfType, metric: int(a.Ipv4Metric)}
 			if !physicalIfType(a.IfType) {
 				info.virtual = fmt.Sprintf("tunnel/virtual interface type %d (%s)", a.IfType, info.desc)
 			}
@@ -79,6 +80,9 @@ func adapterInfos() (map[int]adapterInfo, error) {
 				cur.virtual, cur.desc, cur.ifType = info.virtual, info.desc, info.ifType
 				if cur.gateway == "" {
 					cur.gateway = info.gateway
+				}
+				if cur.metric == 0 {
+					cur.metric = info.metric
 				}
 				m[int(idx)] = cur
 			}

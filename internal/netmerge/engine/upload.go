@@ -4,7 +4,10 @@ package engine
 
 import (
 	"net/netip"
+	"slices"
 	"time"
+
+	"github.com/aL3xyy/crayonkat/internal/netmerge/nics"
 )
 
 // This file is CrayonKat's, not net-merge's.
@@ -26,9 +29,9 @@ const (
 	// slowUpload is the part of the best link's upload that's too little to
 	// send an upload there.
 	slowUpload = 0.25
-	// spareDown is the part of the best link's download up to which a link with
-	// a slow upload only gets every spareEvery-th connection to a server. That
-	// little is used up by a connection or two. More of them there wouldn't make
+	// spareDown is the part of the best link's download up to which a link only
+	// gets every spareEvery-th connection to a server. That little is used up by
+	// a connection or two. More of them there wouldn't make
 	// a download faster, but browsers use them again for the next upload.
 	spareDown  = 0.35
 	spareEvery = 4
@@ -67,38 +70,74 @@ func (s *Scheduler) leavePeer(peer netip.Addr, sl *Slot) {
 	}
 }
 
-// spare is whether sl was measured to be so much slower than another link, both
-// ways, that it only helps out. The caller holds s.mu.
-func (s *Scheduler) spare(sl *Slot) bool {
-	me := s.speeds[sl.key]
-	if me.Down <= 0 || me.Up <= 0 {
-		return false
+// rankOf orders adapters nobody has measured: the lowest is the one Windows would
+// use without us. If Windows likes two the same, a cable comes first. A phone comes
+// after everything else.
+func rankOf(n nics.Nic) int64 {
+	rank := 2 * int64(n.Metric)
+	if n.Kind != nics.Ethernet {
+		rank++
 	}
-	for _, other := range s.slots {
-		if v := s.speeds[other.key]; other.present && me.Down <= spareDown*v.Down && me.Up < slowUpload*v.Up {
-			return true
+	if n.Phone || n.Kind == nics.Phone {
+		rank += 1 << 40 // More than any metric.
+	}
+	return rank
+}
+
+// spare is whether sl only helps out next to the links in among, because one of
+// them downloads much faster. If one of the two wasn't measured, the link that
+// Windows would use counts as the faster one. With a full share, every second
+// connection would crawl, and Net Fusion would be worse than nothing. The caller
+// holds s.mu.
+func (s *Scheduler) spare(sl *Slot, among []*Slot) bool {
+	me := s.speeds[sl.key].Down
+	return slices.ContainsFunc(among, func(other *Slot) bool {
+		if v := s.speeds[other.key].Down; me > 0 && v > 0 {
+			return me <= spareDown*v
+		}
+		return other.rank.Load() < sl.rank.Load()
+	})
+}
+
+// offTheCall leaves out the links with a game or call, if a good one is free. One
+// that only helps out is no replacement: everything else would crawl for as long as
+// the call lasts. The caller holds s.mu.
+func (s *Scheduler) offTheCall(pool []*Slot) []*Slot {
+	var free []*Slot
+	good := false
+	for _, sl := range pool {
+		if !sl.gameActive {
+			free = append(free, sl)
+			good = good || !s.spare(sl, pool)
 		}
 	}
-	return false
+	if !good {
+		return pool
+	}
+	return free
 }
 
 // forPeer leaves out the links of pool that shouldn't get the next connection to
-// peer. It never leaves out all of them. The caller holds s.mu.
-func (s *Scheduler) forPeer(pool []*Slot, slow map[*Slot]bool, peer netip.Addr, now time.Time) []*Slot {
-	if !peer.IsValid() {
+// peer. It never leaves out all of them. The peer of a UDP socket isn't known, and
+// a single one can be a whole video (QUIC), so those don't go to a link that only
+// helps out. The caller holds s.mu.
+func (s *Scheduler) forPeer(pool []*Slot, slow map[*Slot]bool, peer netip.Addr, udp bool, now time.Time) []*Slot {
+	if !peer.IsValid() && !udp {
 		return pool
 	}
 	all, spare := 0, 0
 	for sl, n := range s.peers[peer] {
 		all += n
-		if s.spare(sl) { // Asked every time, because links come, go and get measured.
+		if s.spare(sl, pool) { // Asked every time, because links come, go and get measured.
 			spare += n
 		}
 	}
-	upload, full := now.Before(s.uploadTo[peer]), (spare+1)*spareEvery > all+1
+	upload, full := now.Before(s.uploadTo[peer]), udp || (spare+1)*spareEvery > all+1
+	// For an upload only the uploads count, once they're measured.
+	full = full && !(upload && !slices.ContainsFunc(pool, func(sl *Slot) bool { return s.speeds[sl.key].Up <= 0 }))
 	var left []*Slot
 	for _, sl := range pool {
-		if upload && slow[sl] || full && s.spare(sl) {
+		if upload && slow[sl] || full && s.spare(sl, pool) {
 			continue
 		}
 		left = append(left, sl)

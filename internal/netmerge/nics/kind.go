@@ -4,7 +4,8 @@ package nics
 
 import "strings"
 
-// Kind is a presentation hint only; it never affects discovery or scheduling.
+// Kind is mostly a presentation hint. It never affects discovery, and scheduling only until the
+// adapters' speeds are measured (see engine/upload.go).
 type Kind string
 
 const (

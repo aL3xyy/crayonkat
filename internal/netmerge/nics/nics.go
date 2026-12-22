@@ -19,6 +19,7 @@ type Nic struct {
 	Weight  float64
 	Kind    Kind
 	Gateway string // of IPv4: two adapters with the same one share a line
+	Metric  int    // of IPv4: Windows itself uses the adapter with the lowest
 	Phone   bool   // a phone sharing its mobile data: the scheduler goes easy on it (see engine/phone.go)
 }
 
@@ -134,7 +135,7 @@ func DiscoverNicsDetailed(include []string, weights map[string]float64) ([]Nic, 
 		if v, ok := weights[ifc.Name]; ok {
 			w = v
 		}
-		out = append(out, Nic{Name: ifc.Name, Index: ifc.Index, IP: ip4, IP6: ip6, Weight: w, Phone: phone, Kind: kindOf(ai, phone), Gateway: ai.gateway})
+		out = append(out, Nic{Name: ifc.Name, Index: ifc.Index, IP: ip4, IP6: ip6, Weight: w, Phone: phone, Kind: kindOf(ai, phone), Gateway: ai.gateway, Metric: ai.metric})
 	}
 	return out, skipped, nil
 }

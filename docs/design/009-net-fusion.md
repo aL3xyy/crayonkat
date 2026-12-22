@@ -55,7 +55,7 @@ The hard part: when a connection opens, nobody knows which way it will be used, 
 
 What it does now, once the speed test has run:
 
-- **A line that's much slower both ways gets every fourth connection to a server,** and never one of the first three. It needs only one or two to be used up, so downloads don't lose much.
+- **A line that downloads much slower gets every fourth connection to a server,** and never one of the first three. It needs only one or two to be used up, so downloads don't lose much.
 - **A server that's being uploaded to** gets no new connections over a line with a slow upload, for 30 seconds.
 
 | Ethernet and a phone, 6 connections, 2 runs each | Download | Upload |
@@ -83,4 +83,6 @@ It measures each line alone, then all of them together, with the same number of 
 
 - Some sites ask to log in again, because one person comes from two addresses.
 - It won't start next to a VPN, because both want all the traffic.
-- Before the first speed test it doesn't know which line is slow, so uploads can suffer.
+- Before the first speed test it doesn't know which line is slow. The one Windows would use stays the main one, and the others count as slow. In v0.4.0 they got every second connection, and with a slow phone a fresh install felt slower than without Net Fusion. If Windows likes two the same, a cable comes first, and two WiFi lines share evenly. A second line that's faster is held back until the test.
+- UDP never uses a line that counts as slow. One QUIC connection can be a whole video, and which server a socket talks to isn't known when it's opened.
+- A call keeps its line to itself only if another good line is free. Otherwise everything else would move to the slow one for as long as the call lasts.

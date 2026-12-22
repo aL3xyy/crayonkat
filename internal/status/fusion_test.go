@@ -58,3 +58,30 @@ func TestFusionTestBreak(t *testing.T) {
 		t.Errorf("still waits: %+v", v)
 	}
 }
+
+func TestFusionNote(t *testing.T) {
+	home := fusion.Link{Name: "Ethernet", Kind: "ethernet", Works: true, Gateway: "192.168.1.1"}
+	phone := fusion.Link{Name: "WiFi", Kind: "phone", Works: true, Gateway: "172.20.10.1"}
+	wifi := fusion.Link{Name: "WiFi", Kind: "wifi", Works: true, Gateway: "192.168.1.1"}
+	dead := fusion.Link{Name: "WiFi", Kind: "phone"}
+	both := []fusion.Measured{{Name: "Ethernet", Kind: "ethernet", Mbps: 300, Up: 200}, {Name: "WiFi", Kind: "phone", Mbps: 40, Up: 8}}
+	for _, c := range []struct {
+		name  string
+		links []fusion.Link
+		alone []fusion.Measured
+		want  string
+	}{
+		{"never tested", []fusion.Link{home, phone}, nil, "Test my speed"},
+		{"tested", []fusion.Link{home, phone}, both, ""},
+		{"the phone is new", []fusion.Link{home, phone}, both[:1], "Test my speed"},
+		{"another one had that name", []fusion.Link{home, wifi}, both, "same router"},
+		{"two share a line and there's a phone", []fusion.Link{home, {Name: "WiFi 2", Kind: "wifi", Works: true, Gateway: "192.168.1.1"}, phone}, nil, "Test my speed"},
+		{"only one works", []fusion.Link{home, dead}, nil, ""},
+		{"the one on the same router is dead", []fusion.Link{home, {Name: "WiFi 2", Kind: "wifi", Gateway: "192.168.1.1"}, phone}, nil, "Test my speed"},
+	} {
+		got := fusionNote(fusion.Status{Supported: true, Links: c.links, Test: fusion.Test{Alone: c.alone}})
+		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}

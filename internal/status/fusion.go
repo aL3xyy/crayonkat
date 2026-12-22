@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -63,10 +64,35 @@ func (a *admin) fusionView(now time.Time) fusionPage {
 		p.Links = []fusion.Link{}
 	}
 	p.Head, p.Sub = fusionText(s)
-	if s.Supported && fusion.SameLine(s.Links) {
-		p.Note = "Two of these go to the same router, so they share one line and won't add up. A phone with mobile data does."
-	}
+	p.Note = fusionNote(s)
 	return p
+}
+
+// fusionNote is something to know about these connections, or nothing.
+func fusionNote(s fusion.Status) string {
+	if !s.Supported {
+		return ""
+	}
+	var working []fusion.Link
+	measured := 0
+	for _, l := range s.Links {
+		if !l.Works {
+			continue
+		}
+		working = append(working, l)
+		if slices.ContainsFunc(s.Test.Alone, func(m fusion.Measured) bool { return m.Name == l.Name && m.Kind == l.Kind && m.Up > 0 }) {
+			measured++
+		}
+	}
+	var notes []string
+	// With only one line there's nothing a test could share better.
+	if n := len(working); n > 1 && measured < n && !(n == 2 && fusion.SameLine(working)) {
+		notes = append(notes, "Press Test my speed once with these connections. Until then Net Fusion doesn't know how fast each one is, and can't share your traffic well.")
+	}
+	if fusion.SameLine(s.Links) {
+		notes = append(notes, "Two of these go to the same router, so they share one line and won't add up. A phone with mobile data does.")
+	}
+	return strings.Join(notes, " ")
 }
 
 // fusionText is the headline and what's under it.

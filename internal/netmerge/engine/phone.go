@@ -19,7 +19,8 @@ import (
 //     instead of every 30 s.
 //   - Standby. While the other links have room and are at least as fast as the phone, new flows
 //     stay off it, so a mail check or a chat message does not wake its radio (see standby). A
-//     phone that is faster, or not measured yet, gets its normal share.
+//     phone that is faster is not held back by this. Before the first speed test, or if that
+//     found it much slower, upload.go still gives it only a few connections.
 //
 // Cooling is opt-in (SetPhoneCooling, off by default): after coolBurst of heavy use a phone is
 // held to the cool rate until it has had a rest (see cool). It costs speed, so it is the user's

@@ -54,6 +54,7 @@ type Slot struct {
 	probing               [2]atomic.Bool
 	limit                 atomic.Pointer[limitPair] // nil = unlimited; see limit.go
 	phone                 atomic.Bool               // a phone sharing its mobile data; see phone.go
+	rank                  atomic.Int64              // which one is used first until all are measured; see upload.go
 
 	// guarded by Scheduler.mu
 	weight          [2]float64
@@ -303,6 +304,7 @@ func (s *Scheduler) Update(nics []nics.Nic) {
 			sl.index.Store(int64(n.Index))
 			sl.addr.Store(na)
 			sl.phone.Store(n.Phone)
+			sl.rank.Store(rankOf(n))
 			s.applyLimit(sl)
 			s.slots = append(s.slots, sl)
 			continue
@@ -315,6 +317,7 @@ func (s *Scheduler) Update(nics []nics.Nic) {
 			found.linkPrimed = false
 		}
 		found.phone.Store(n.Phone)
+		found.rank.Store(rankOf(n))
 		if !s.auto {
 			found.weight = [2]float64{n.Weight, n.Weight}
 		}
@@ -537,12 +540,16 @@ func (s *Scheduler) AcquireFor(f Family, skip map[string]struct{}) *Slot {
 // that link: they are the same game reaching a new peer, relay or voice server, which would
 // otherwise go out through another link with another public address and latency.
 func (s *Scheduler) AcquireUDP(f Family, skip map[string]struct{}, appPort uint16) *Slot {
-	return s.acquire(f, skip, appPort, netip.Addr{})
+	return s.acquireFlow(f, skip, appPort, netip.Addr{}, true)
 }
 
 // acquire picks a NIC for a new flow. appPort is the UDP application's port, or 0. peer is the server
 // of a TCP flow, not valid if unknown.
 func (s *Scheduler) acquire(f Family, skip map[string]struct{}, appPort uint16, peer netip.Addr) *Slot {
+	return s.acquireFlow(f, skip, appPort, peer, false)
+}
+
+func (s *Scheduler) acquireFlow(f Family, skip map[string]struct{}, appPort uint16, peer netip.Addr, udp bool) *Slot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
@@ -584,13 +591,11 @@ func (s *Scheduler) acquire(f Family, skip map[string]struct{}, appPort uint16, 
 	}
 	if best == nil {
 		if s.gameMode { // keep new flows off a link with a game or call, if another can take them
-			if free := slices.DeleteFunc(slices.Clone(pool), func(sl *Slot) bool { return sl.gameActive }); len(free) > 0 {
-				pool = free
-			}
+			pool = s.offTheCall(pool)
 		}
 		pool = s.standby(pool, f)
 		slow := s.slowUploads(pool)
-		pool = s.forPeer(pool, slow, peer, now)
+		pool = s.forPeer(pool, slow, peer, udp, now)
 		// Random start so ties don't resonate with the arrival pattern (a rotating counter can
 		// lock onto e.g. "every third flow is a short DNS-like one" and starve an adapter).
 		start := rand.IntN(len(pool))

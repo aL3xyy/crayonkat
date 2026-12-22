@@ -638,6 +638,7 @@ func TestGameModeWinsOverStandby(t *testing.T) {
 	}
 	s.slots[0].peak[Fam4], s.slots[1].peak[Fam4] = 10e6, 5e6
 	s.slots[0].gameActive = true
+	s.SetSpeeds(map[string]Speed{"wire": {100, 50}, "phone": {50, 25}}) // CrayonKat only does this for a phone that's fast enough.
 	if got := s.Acquire(nil); got.Name != "phone" {
 		t.Fatalf("new flow went to %s, the link with the game", got.Name)
 	}
