@@ -21,6 +21,8 @@ type settingsMenu struct {
 	// Back is the page the menu is on. A change comes back to it, so using
 	// the menu never moves anyone to another page.
 	Back string
+	// Version is the one that's running.
+	Version string
 	// Updates is false for a build between tags, which never looks.
 	Updates bool
 	On      bool
@@ -38,7 +40,7 @@ type settingsMenu struct {
 }
 
 func (a *admin) settings(r *http.Request) *settingsMenu {
-	m := &settingsMenu{Back: "/admin"}
+	m := &settingsMenu{Back: "/admin", Version: a.version}
 	// A page shown after a POST, like a form with a mistake in it, has no
 	// address of its own to come back to.
 	if r.Method == http.MethodGet {

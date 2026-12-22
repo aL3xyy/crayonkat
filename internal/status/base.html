@@ -186,6 +186,9 @@ main.wrap{padding-top:36px;padding-bottom:64px;container-type:inline-size}
 .set-row b{display:block;font-weight:500}
 .set-row .dim{display:block}
 .set-new span{font-weight:500}
+/* long for a build between two versions */
+.set-version{text-align:right;overflow-wrap:anywhere}
+.set-row:has(.set-version) b{flex:none}
 /* one of a few words, the picked one under a thumb that slides */
 .seg{position:relative;flex:none;display:grid;grid-template-columns:repeat(3,68px);padding:4px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--surface);transition:opacity calc(.2s*var(--t))}
 .seg button{position:relative;z-index:1;height:34px;padding:0;border:0;border-radius:var(--r-pill);background:none;color:var(--text-3);font:inherit;cursor:pointer;transition:color calc(.2s*var(--t))}
@@ -767,6 +770,7 @@ settings-script then sends them without leaving the page. */}}
   </section>
   <section data-pane="updates">
   <h3>Updates</h3>
+  {{with .Version}}<p class="set-row"><b>Your version</b><span class="set-version">{{.}}</span></p>{{end}}
   {{if .Updates}}
   <form method="post" action="/admin/updates" class="set-row">
     <input type="hidden" name="back" value="{{.Back}}">

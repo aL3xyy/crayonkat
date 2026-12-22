@@ -138,6 +138,21 @@ func settingsServer(t *testing.T) http.Handler {
 		Updates: &fakeUpdates{status: update.Status{On: true, Found: found}}})
 }
 
+// The version is in the settings on every page, also in a build that never
+// looks for updates.
+func TestVersionInSettings(t *testing.T) {
+	m, _, _ := newTestMonitors(t)
+	for name, u := range map[string]Updates{"release": &fakeUpdates{}, "between tags": nil} {
+		h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Version: "v1.2.3", Updates: u})
+		for _, path := range []string{"/", "/admin", "/admin/alerts"} {
+			body := do(h, "GET", path, nil).Body.String()
+			if !strings.Contains(body, `<span class="set-version">v1.2.3</span>`) {
+				t.Errorf("%s: %s doesn't show the version in the settings", name, path)
+			}
+		}
+	}
+}
+
 func TestWhatsNew(t *testing.T) {
 	found := update.Release{Version: "v0.2.1", URL: "https://example.com", Notes: []string{"A gear on every page", "<b>Faster</b>"}}
 	u := &fakeUpdates{status: update.Status{On: true, Found: found}}
