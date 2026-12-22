@@ -23,7 +23,7 @@ You can also write the file by hand, or start from the example with `cp monitors
 ]
 ```
 
-The interval defaults to 1 minute and can't be under 10 seconds. Targets use the same formats as `probe check`. Up to 10,000 monitors. The file is checked at startup: an unknown scheme (only lowercase `http`, `https`, `tcp`, `dns` and `tls`), a missing host or port, or two monitors with the same name stops it with an error instead of turning into a false DOWN later. It logs one line per check, and once a minute a summary of how late checks started:
+The interval defaults to 1 minute and can't be under 10 seconds. Targets use the same formats as `probe check`, plus `game://` for a [game server](#game-servers). Up to 10,000 monitors. The file is checked at startup: an unknown scheme (only lowercase `http`, `https`, `tcp`, `dns`, `tls` and `game`), a missing host or port, or two monitors with the same name stops it with an error instead of turning into a false DOWN later. It logs one line per check, and once a minute a summary of how late checks started:
 
 ```
 level=INFO msg=check name="example site" status=UP reason="" latency=608ms lateness=6.6ms
@@ -44,11 +44,22 @@ A website counts as up when it answers with a status code below 400. Two optiona
 - **They're private:** the status page only says that the text is missing or the code is wrong, not which ones you expect.
 - **`expect_text` downloads the page** up to the text on every check. Without it, CrayonKat only waits for the start of the answer.
 
+### Game servers
+
+A game server can be a monitor too, with its own row, history and alerts. Turn on its "Status page" switch on the Connection page, or pick "Game server" in the dashboard's form. This works on Windows only for now. Nothing gets on the status page by itself, because everyone who can open that page sees it.
+
+- **A check is a ping,** and up to three more if there's no answer. One lost ping is normal.
+- **CS2, Deadlock, TF2 and Fortnite:** if all four stay without an answer, but Cloudflare or Google do answer a ping, the server is `DOWN` with reason `TIMEOUT`, and you get an alert like for a site.
+- **Valorant and Call of Duty:** their own servers can't be pinged, so the ping goes to another server in the same city. If that one is silent, the game may still be fine. The check is `UNKNOWN` with reason `NO_PING`, shown as "No answer", and there's never an alert. The same goes for every game on a network that blocks pings, like some offices and VPNs.
+- **Turning the switch off removes the monitor.** Turned on again, its saved history is back, only the bar with the last 60 checks starts empty. If you renamed or changed it in the dashboard, remove it there instead. The Connection page keeps measuring the server.
+
+In the file, the target is the server's ID in [the list](../internal/servers/servers.json), like `game://cs2-bom2`.
+
 ### The status page
 
 CrayonKat also serves a **status page** at <http://127.0.0.1:8080>. The headline says what matters first ("shop is down", "All 5 monitors up"), and each monitor gets a row with its status, a bar of its last 60 checks, the uptime % over them and its latency. Click a row to open its details: what went wrong and since when, the response (like `200 OK` or `Port open`), average and p95 response time, certificate expiry, the last outage and a response-time chart. There's a light, dark and system theme. The page refreshes itself every 30 seconds, but waits while a row is open. "Show all details" opens a page per monitor with its uptime over 24 hours, 7 days and 30 days, a list of its outages, a chart of the last 24 hours, its recent checks and min/max/avg/p95 response time. The last 60 checks per monitor come back after a restart. If CrayonKat was off for a while, a site shows "Waiting" until its next check, because the old result says nothing about now.
 
-Targets are never shown by default, only names, so the page is safe to share. `-show-links` adds a "Visit site" link for `http(s)` monitors (without any password or query string in the address); `tcp://`, `dns://` and `tls://` targets stay hidden even then.
+Targets are never shown by default, only names, so the page is safe to share. `-show-links` adds a "Visit site" link for `http(s)` monitors (without any password or query string in the address); `tcp://`, `dns://`, `tls://` and `game://` targets stay hidden even then.
 
 Flags: `-monitors` (default `monitors.json`, see [where things are saved](#where-things-are-saved)), `-version` (print the version and stop), `-window` (Windows only, see [the window](#the-window-on-windows)), `-workers` (default `100`), `-show-links` (default off), `-db` (the history file, default `crayonkat.db` next to the monitors file), `-internet-hosts` (see [no internet](#no-internet)) and `-addr` (default `127.0.0.1:8080`, so only this machine can open the page). Use `-addr :8080` to make the page reachable from other machines, which is also what a Docker container needs, since a port mapping can't reach `127.0.0.1` inside it. The startup log then lists the machine's network addresses, like `http://192.168.1.20:8080`, to open from a phone on the same WiFi.
 

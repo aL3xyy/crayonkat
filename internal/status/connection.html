@@ -50,7 +50,7 @@ asks for "connection-live" every second and copies what changed. */}}
 .gs .block-h{flex-wrap:wrap;margin:0;padding:14px 12px 4px}
 .gs .block-h .dim,.srv .kind{font-size:13.5px}
 .gs .none{margin:0;padding:18px 12px 20px;color:var(--text-2)}
-.srvs{display:grid;grid-template-columns:fit-content(270px) minmax(90px,1fr) repeat(3,56px) 100px 22px;column-gap:24px}
+.srvs{display:grid;grid-template-columns:fit-content(270px) minmax(90px,1fr) repeat(3,56px) 100px 80px 22px;column-gap:24px}
 .srv{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center;min-height:68px;padding:0 12px;border-radius:20px}
 .srv-h{min-height:40px;color:var(--text-3);font-size:13.5px;text-align:center}
 .srv-h>:first-child{text-align:left}
@@ -60,7 +60,13 @@ asks for "connection-live" every second and copies what changed. */}}
 .srv-n{display:flex;align-items:center;gap:12px;min-width:0;min-height:56px;padding:0 14px 0 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .srv .pic{color:var(--text)}
 .srv.on .pic{box-shadow:0 0 0 2px var(--text)}
-.logo{flex:none;display:block;width:22px;height:22px}
+.cx .switch{width:46px;height:26px;padding:3px}
+.cx .switch i{width:18px;height:18px}
+.cx .switch[aria-checked=true]{background:var(--calm);border-color:var(--calm)}
+.cx .switch[aria-checked=true] i{transform:translateX(20px);background:var(--surface)}
+.srv-p{justify-self:center}
+.also{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-top:16px}
+.also .dim{display:block;font-size:13.5px}
 .hop-h>:has(>.logo){display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;align-items:center}
 .hop-h .logo{grid-row:1/3;width:30px;height:30px}
 .srv .num{font-size:16px;text-align:center;white-space:nowrap}
@@ -116,7 +122,7 @@ asks for "connection-live" every second and copies what changed. */}}
 .t-r{grid-template-columns:minmax(0,1fr) auto 104px}
 .t-r .st{justify-self:end;animation:none}
 @container (max-width:860px){
-  .srvs{grid-template-columns:minmax(0,1fr) repeat(3,56px) 100px 22px}
+  .srvs{grid-template-columns:minmax(0,1fr) repeat(3,56px) 100px 80px 22px;column-gap:16px}
   .srv .mini,.srv-h>:nth-child(2){display:none}
   .path{--g:36px}
   .hop{padding:14px 12px}
@@ -137,6 +143,8 @@ asks for "connection-live" every second and copies what changed. */}}
   .srv .num{text-align:left}
   .srv .num::before{content:attr(data-l);display:block;color:var(--text-3);font-size:13px}
   .srv-s{justify-self:end}
+  .srv-p{grid-column:1/-1;justify-self:stretch;display:flex;justify-content:space-between;align-items:center}
+  .srv-p::before{content:"On the Status page";color:var(--text-3);font-size:13.5px}
   .srv-x{position:absolute;right:8px;top:18px;margin:0}
 }
 </style></head>
@@ -163,6 +171,7 @@ asks for "connection-live" every second and copies what changed. */}}
     <div class="opts" id="add-list">{{range .Games}}<details data-game><summary><h3>{{logo .Game}}{{.Game}}</h3><span class="dim" data-near>{{len .Servers}} {{if eq (len .Servers) 1}}server{{else}}servers{{end}}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary>{{range .Servers}}
       <div class="opt" data-id="{{.ID}}" data-name="{{.Name}}"><span><b>{{.City}}</b></span><span class="num dim" data-ping></span><button type="button" class="btn btn-sm btn-ghost" aria-label="Add {{.Name}}">Add</button></div>{{end}}</details>{{end}}
       <p class="dim" id="add-none" hidden>Nothing found. Try a game or a city.</p></div>
+    <div class="also"><span><b id="also-h">Also show on the Status page</b><span class="dim">Everyone who can open that page sees it</span></span><button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="also-h" id="add-show"><i></i></button></div>
     <form method="dialog" class="popup-act"><button class="btn btn-ghost">Done</button></form>
   </dialog>
   <dialog class="card popup addp" id="game-test" aria-labelledby="test-h">
@@ -202,7 +211,7 @@ asks for "connection-live" every second and copies what changed. */}}
     <div class="block-h"><div><h2>Game servers</h2><span class="dim" id="pick-hint" data-live>{{if gt (len .Servers) 1}}Pick the one you're playing on{{end}}</span></div>
       <button type="button" class="btn btn-primary js-only" id="add"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add server</button></div>
     <div id="servers" data-set="{{.Set}}">{{if .Servers}}<div class="srvs">
-      <div class="srv srv-h"><span>Server</span><span>Last minute</span><span>Ping</span><span>Jitter</span><span>Loss</span><span>Status</span><span></span></div>{{range .Servers}}
+      <div class="srv srv-h"><span>Server</span><span>Last minute</span><span>Ping</span><span>Jitter</span><span>Loss</span><span>Status</span><span>Status page</span><span></span></div>{{range .Servers}}
       <div class="srv{{if .Picked}} on{{end}}">
         <form method="post" action="/admin/connection/servers"><input type="hidden" name="do" value="pick"><button class="srv-n" id="pick-{{.ID}}" name="id" value="{{.ID}}" aria-pressed="{{.Picked}}"><span class="pic" aria-hidden="true">{{with logo .Game}}{{.}}{{else}}{{initial .Name}}{{end}}</span><span class="c-text"><span class="nm">{{.Name}}</span>{{with .About}}<span class="kind">{{.}}</span>{{end}}</span></button></form>
         <span class="mini" id="{{.ID}}-bars" data-live aria-hidden="true">{{range .Bars}}<i{{if .Lost}} class="x"{{else if .Slow}} class="w"{{end}} style="height:{{.Height}}%"></i>{{end}}</span>
@@ -210,6 +219,7 @@ asks for "connection-live" every second and copies what changed. */}}
         <span class="num" id="{{.ID}}-jitter" data-live data-l="Jitter">{{if .Measured}}{{units .Jitter}}{{else}}–{{end}}</span>
         <span class="num" id="{{.ID}}-loss" data-live data-l="Loss">{{if .Measured}}{{units .Loss}}{{else}}–{{end}}</span>
         <span class="srv-s" id="{{.ID}}-state" data-live><span class="st st-{{.State}}"><i></i>{{.Word}}</span></span>
+        <span class="srv-p" id="{{.ID}}-show" data-live><form method="post" action="/admin/connection/servers"><input type="hidden" name="do" value="{{if .Shown}}hide{{else}}show{{end}}"><button class="switch" role="switch" aria-checked="{{.Shown}}" name="id" value="{{.ID}}" aria-label="{{.Name}} on the Status page"><i></i></button></form></span>
         <form method="post" action="/admin/connection/servers"><input type="hidden" name="do" value="remove"><button class="srv-x" name="id" value="{{.ID}}" aria-label="Remove {{.Name}}" title="Remove"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></form>
       </div>{{end}}
     </div>{{else}}<p class="none">None yet. Add the server you play on, and you'll see the way there too.</p>{{end}}</div>
@@ -303,8 +313,14 @@ asks for "connection-live" every second and copies what changed. */}}
     var form=e.target,b=e.submitter;
     if(form.getAttribute("action")!=="/admin/connection/servers"||!b)return;
     e.preventDefault();
-    var what=form.elements.do.value,name=(b.getAttribute("aria-label")||"").replace(/^Remove /,"");
-    change(what,b.value).then(function(){if(what==="remove")toast("Removed "+name)},function(err){toast(err.message,true)});
+    var what=form.elements.do.value,name=(b.getAttribute("aria-label")||"").replace(/^Remove | on the Status page$/g,""),toggles=what==="show"||what==="hide";
+    // The switch moves right away, to what the page will say in a moment.
+    function turn(on){b.setAttribute("aria-checked",on);form.elements.do.setAttribute("value",on?"hide":"show")}
+    if(toggles){changes++;turn(what==="show")}
+    change(what,b.value).then(function(){
+      if(what==="remove")toast("Removed "+name);
+      if(toggles)toast(name+(what==="show"?" is on the Status page now":" is off the Status page"));
+    },function(err){if(toggles)turn(what==="hide");toast(err.message,true)});
   });
   var dlg=document.getElementById("servers-add"),q=document.getElementById("add-q"),said=document.getElementById("add-said"),opts=Array.from(dlg.querySelectorAll(".opt")),pinged=0,pinging=null,sorted=0,groups=Array.from(dlg.querySelectorAll("[data-game]")),opened=null;
   function complain(text){said.textContent=text||"";said.hidden=!text}
@@ -359,9 +375,12 @@ asks for "connection-live" every second and copies what changed. */}}
   live.addEventListener("click",function(e){
     if(!e.target.closest("#add"))return;
     opts.forEach(function(o){added(o,!!document.getElementById("pick-"+o.dataset.id))});
+    also.setAttribute("aria-checked","false"); // That page can be public, so ask every time.
     q.value="";complain();search();groups.forEach(function(g){g.open=false});dlg.showModal();pings();
   });
   q.addEventListener("input",search);
+  var also=document.getElementById("add-show");
+  also.addEventListener("click",function(){also.setAttribute("aria-checked",also.getAttribute("aria-checked")!=="true")});
   // The rows of a game come in one after the other. Not while searching, that
   // would flicker with every letter.
   groups.forEach(function(g){g.addEventListener("toggle",function(){
@@ -388,7 +407,9 @@ asks for "connection-live" every second and copies what changed. */}}
     if(!b||e.detail&&Date.now()-sorted<500)return;
     var o=b.closest(".opt");
     b.disabled=true;complain();
-    change("add",o.dataset.id).then(function(){added(o,true);move(b,{transform:["scale(.85)","scale(1.06)","none"]},350)},function(err){added(o,false);complain(err.message)});
+    change("add",o.dataset.id).then(function(){
+      if(also.getAttribute("aria-checked")==="true")change("show",o.dataset.id).catch(function(err){complain("Added, but not to the Status page: "+err.message)});
+      added(o,true);move(b,{transform:["scale(.85)","scale(1.06)","none"]},350)},function(err){added(o,false);complain(err.message)});
   });
   // Test a game: the server pings all its places, the nearest ones for longer.
   var test=document.getElementById("game-test"),out=document.getElementById("test-out"),run=document.getElementById("test-run"),games=Array.from(test.querySelectorAll("[data-game]")),game="",stop=null,tick=0;

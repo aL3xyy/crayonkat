@@ -59,6 +59,7 @@ var reasons = map[probe.Reason]string{
 	probe.ReasonCertExpiring:       "cert expiring",
 	probe.ReasonCanceled:           "canceled",
 	probe.ReasonNoInternet:         "no internet",
+	probe.ReasonNoPing:             "no answer",
 	probe.ReasonOther:              "error",
 }
 

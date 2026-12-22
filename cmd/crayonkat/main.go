@@ -17,6 +17,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -148,7 +149,14 @@ func run(how start, updated update.Started) (next func() error, err error) {
 	// If it isn't, the check is UNKNOWN, so a dead WiFi doesn't put fake
 	// outages in the history or send alerts.
 	internet := online.New(hosts, filepath.Join(filepath.Dir(file), "crayonkat-internet.json"))
+	// The game servers people can add. Sends nothing until someone adds a
+	// monitor for one, or presses Start on the Connection page.
+	known := servers.New(filepath.Join(filepath.Dir(file), "crayonkat-servers.json"))
+	watch := connection.New(filepath.Join(filepath.Dir(file), "crayonkat-connection.json"), known)
 	check := func(ctx context.Context, m scheduler.Monitor) probe.Result {
+		if strings.HasPrefix(m.Target, probe.GameScheme) {
+			return internet.Explain(ctx, watch.Check(ctx, m.Target))
+		}
 		return internet.Explain(ctx, probe.CheckTarget(ctx, client, m.Target, m.Expect))
 	}
 	if *window {
@@ -227,9 +235,6 @@ func run(how start, updated update.Started) (next func() error, err error) {
 	local := ln.Addr().(*net.TCPAddr).IP.IsLoopback()
 	if local {
 		opts.Alerts = control
-		// Sends nothing until someone presses Start on its page.
-		known := servers.New(filepath.Join(filepath.Dir(file), "crayonkat-servers.json"))
-		watch := connection.New(filepath.Join(filepath.Dir(file), "crayonkat-connection.json"), known)
 		go watch.Run(ctx)
 		opts.Connection, opts.Servers = watch, known
 		opts.Monitors = status.NewMonitors(file, monitors, func(list []scheduler.Monitor, renamed scheduler.Rename) error {

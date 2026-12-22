@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/probe"
+	"github.com/aL3xyy/crayonkat/internal/servers"
 	"github.com/aL3xyy/crayonkat/internal/words"
 )
 
@@ -41,6 +42,13 @@ func every(d time.Duration) string {
 
 // kindOf is the kind of check, from the target's scheme.
 func kindOf(target string) string {
+	if id, ok := strings.CutPrefix(target, probe.GameScheme); ok {
+		// The page can be public, and a stand-in isn't the game's server.
+		if s, _ := servers.Known(id); s.StandIn {
+			return s.Note()
+		}
+		return "Game server"
+	}
 	scheme, _, ok := strings.Cut(target, "://")
 	if !ok {
 		return ""
@@ -76,6 +84,8 @@ func wordOf(s probe.Status, r probe.Reason) string {
 		return "Down"
 	case r == probe.ReasonNoInternet:
 		return "No internet"
+	case r == probe.ReasonNoPing:
+		return "No answer"
 	case r == probe.ReasonSlow:
 		return "Slow"
 	case r == probe.ReasonCertExpiring:
@@ -102,6 +112,7 @@ var reasonWords = map[probe.Reason]string{
 	probe.ReasonRateLimited:        "Rate limited (429), so this check says nothing about the site.",
 	probe.ReasonCanceled:           "The check was stopped before it finished.",
 	probe.ReasonNoInternet:         "CrayonKat couldn't reach the internet, so this check says nothing about the site.",
+	probe.ReasonNoPing:             "No ping came back. That can also be the network in between, so it doesn't mean the game is down.",
 	probe.ReasonOther:              "The check failed with an unexpected error.",
 }
 
@@ -139,8 +150,10 @@ func responseText(kind string, c Check) string {
 		return "Resolves"
 	case "TLS":
 		return "Handshake OK"
+	case "HTTP", "HTTPS", "":
+		return "–"
 	}
-	return "–"
+	return "Answered the ping" // A game server.
 }
 
 // sinceText says how long the current state has lasted. When it fills the

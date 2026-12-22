@@ -4,6 +4,9 @@ import (
 	"embed"
 	"html/template"
 	"strings"
+
+	"github.com/aL3xyy/crayonkat/internal/probe"
+	"github.com/aL3xyy/crayonkat/internal/servers"
 )
 
 // The logos belong to the makers of the games. They only say which game a
@@ -36,4 +39,21 @@ func loadLogos() map[string]template.HTML {
 // logo is empty for a game without one.
 func logo(game string) template.HTML {
 	return logos[strings.ToLower(game)]
+}
+
+// logoFor is the logo for a monitor's target, empty if it isn't a game server.
+func logoFor(target string) template.HTML {
+	id, _ := strings.CutPrefix(target, probe.GameScheme)
+	s, _ := servers.Known(id)
+	return logo(s.Game)
+}
+
+// readable is a target for the dashboard. Nobody knows a game server by its ID.
+func readable(target string) string {
+	if id, ok := strings.CutPrefix(target, probe.GameScheme); ok {
+		if s, ok := servers.Known(id); ok {
+			return s.Name()
+		}
+	}
+	return target
 }

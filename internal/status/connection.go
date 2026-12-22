@@ -11,9 +11,12 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/aL3xyy/crayonkat/internal/connection"
 	"github.com/aL3xyy/crayonkat/internal/ping"
+	"github.com/aL3xyy/crayonkat/internal/probe"
+	"github.com/aL3xyy/crayonkat/internal/scheduler"
 	"github.com/aL3xyy/crayonkat/internal/servers"
 )
 
@@ -37,6 +40,7 @@ type connectionPage struct {
 type serverRow struct {
 	hop
 	Picked bool
+	Shown  bool      // On the Status page too.
 	Bars   []pingBar // The last minute.
 }
 
@@ -109,7 +113,7 @@ func (a *admin) connectionView() connectionPage {
 	}
 	for _, b := range s.Servers {
 		row := serverRow{hop: toHop(b.Server.ID, b.Server.Name(), b), Picked: b.Picked, Bars: pingBars(b.Minute, b.Numbers.Average)}
-		row.About, row.Game = b.Server.Note(), b.Server.Game
+		row.About, row.Game, row.Shown = b.Server.Note(), b.Server.Game, len(a.monitorsOf(b.Server.ID)) > 0
 		p.Servers = append(p.Servers, row)
 	}
 	return p
@@ -190,7 +194,10 @@ func inTime(s connection.Status) string {
 	return upperFirst(strings.Join(names[:last], ", ")) + " and " + names[last] + " answer in time."
 }
 
-func upperFirst(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
+func upperFirst(s string) string {
+	_, n := utf8.DecodeRuneInString(s) // It can start with a name like "über".
+	return strings.ToUpper(s[:n]) + s[n:]
+}
 
 func toHop(id, name string, b connection.Box) hop {
 	h := hop{ID: id, Name: name, State: placeState(b.State), Broken: b.State == connection.Bad || b.State == connection.Offline}
@@ -272,15 +279,93 @@ func (a *admin) connectionPage(w http.ResponseWriter, r *http.Request) {
 	p := a.connectionView()
 	p.Nav = a.nav(r, "connection")
 	if p.On && a.servers != nil {
-		for _, s := range a.servers.List() {
-			if n := len(p.Games); n == 0 || p.Games[n-1].Game != s.Game {
-				p.Games = append(p.Games, gameServers{Game: s.Game})
-			}
-			g := &p.Games[len(p.Games)-1]
-			g.Servers = append(g.Servers, s)
-		}
+		p.Games = a.games()
 	}
 	render(w, "connection", p, http.StatusOK)
+}
+
+// games are all servers, game by game.
+func (a *admin) games() []gameServers {
+	var all []gameServers
+	for _, s := range a.servers.List() {
+		if n := len(all); n == 0 || all[n-1].Game != s.Game {
+			all = append(all, gameServers{Game: s.Game})
+		}
+		g := &all[len(all)-1]
+		g.Servers = append(g.Servers, s)
+	}
+	return all
+}
+
+// server finds a game server in the list.
+func (a *admin) server(id string) (servers.Server, bool) {
+	if a.servers == nil {
+		return servers.Server{}, false
+	}
+	list := a.servers.List()
+	i := slices.IndexFunc(list, func(s servers.Server) bool { return s.ID == id })
+	if i < 0 {
+		return servers.Server{}, false
+	}
+	return list[i], true
+}
+
+// monitorsOf are the monitors for a game server. Someone can add two.
+func (a *admin) monitorsOf(id string) []scheduler.Monitor {
+	return slices.DeleteFunc(a.monitors.List(), func(m scheduler.Monitor) bool { return m.Target != probe.GameScheme+id })
+}
+
+// showServer puts a game server on the Status page, as a monitor like any
+// other: with its history, and alerts when it goes down.
+func (a *admin) showServer(id string) error {
+	if len(a.monitorsOf(id)) > 0 {
+		return nil
+	}
+	s, ok := a.server(id)
+	if !ok {
+		return connection.ErrUnknown
+	}
+	err := a.monitors.Add(gameMonitor(s))
+	var invalid *scheduler.InvalidError
+	if errors.As(err, &invalid) && invalid.Field == "name" {
+		return errNameTaken{s.Name()}
+	}
+	return err
+}
+
+type errChanged struct{ name string }
+
+func (e errChanged) Error() string {
+	return e.name + " was changed in the dashboard, so remove it there"
+}
+
+type errNameTaken struct{ name string }
+
+func (e errNameTaken) Error() string {
+	return "there's another monitor called " + e.name + ", rename that one first"
+}
+
+// hideServer only removes a monitor that showServer would make again just like
+// that. Its history comes back then. The dashboard removes the others, with a
+// question first.
+func (a *admin) hideServer(id string) error {
+	list := a.monitorsOf(id)
+	s, _ := a.server(id)
+	for _, m := range list {
+		if m != gameMonitor(s) {
+			return errChanged{m.Name}
+		}
+	}
+	for _, m := range list {
+		if err := a.monitors.Delete(m.Name); err != nil && !errors.Is(err, ErrNoMonitor) {
+			return err
+		}
+	}
+	return nil
+}
+
+func gameMonitor(s servers.Server) scheduler.Monitor {
+	return scheduler.Monitor{Name: s.Name(), Target: probe.GameScheme + s.ID, Interval: defaultFormInterval}
 }
 
 // connectionLive is only the part that changes. An open page asks for it
@@ -299,7 +384,8 @@ func (a *admin) switchConnection(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/admin/connection", http.StatusSeeOther)
 }
 
-// changeServers adds, removes or picks a game server.
+// changeServers adds, removes or picks a game server, or puts it on the Status
+// page.
 func (a *admin) changeServers(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch id := r.PostFormValue("id"); r.PostFormValue("do") {
@@ -317,12 +403,18 @@ func (a *admin) changeServers(w http.ResponseWriter, r *http.Request) {
 		err = a.connection.Remove(id)
 	case "pick":
 		err = a.connection.Pick(id)
+	case "show":
+		err = a.showServer(id)
+	case "hide":
+		err = a.hideServer(id)
 	default:
-		http.Error(w, "add, remove or pick?", http.StatusBadRequest)
+		http.Error(w, "add, remove, pick, show or hide?", http.StatusBadRequest)
 		return
 	}
+	var taken errNameTaken
+	var changed errChanged
 	switch {
-	case errors.Is(err, connection.ErrUnknown), errors.Is(err, connection.ErrFull), errors.Is(err, connection.ErrNoAddress):
+	case errors.As(err, &taken), errors.As(err, &changed), errors.Is(err, connection.ErrUnknown), errors.Is(err, connection.ErrFull), errors.Is(err, connection.ErrNoAddress):
 		http.Error(w, upperFirst(err.Error())+".", http.StatusConflict)
 	case err != nil:
 		slog.Error("save game servers", "err", err)

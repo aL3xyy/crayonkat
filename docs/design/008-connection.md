@@ -18,7 +18,7 @@ The [internet check](../usage.md) only runs when a site doesn't answer, to tell 
 
 **Out, each gets its own step later:**
 
-- The internet outage log, the long charts, game servers on the status page, alerts
+- The internet outage log, the long charts
 - Finding games by themselves, match records, and the reason behind a spike (weak WiFi, a download)
 - IPv6. Everything is reached over IPv4
 
@@ -126,6 +126,17 @@ None of these is the match server itself. The page names Valve's and Epic's, and
 - **Never two pings to one address at the same time.** One of them gets lost then, seen on Windows 11, and it looks like a bad connection. It happened when Test a game asked a server that was being watched. Now the second one waits and takes the first one's answer.
 - **Up to 8 at once.** One of them is picked: it's the third box and decides the headline. The others only have a row in the table.
 - **The picker is grouped by game.** A click on a game opens its servers, the lowest ping first. For that every address is asked once, 8 at a time, and only when the picker is opened.
+
+### On the status page
+
+Each server has a switch that puts it on the status page. It's off at first: that page can be public, and which games you play is your business.
+
+- **It becomes a normal monitor,** with the target `game://cs2-bom2`. So history, uptime and alerts work without anything new, and it runs while the Connection page is stopped.
+- **Up to 4 pings per check.** The first answer ends it. A server is only down after four silent ones, spread over two of its addresses if it has them.
+- **A stand-in is never down.** For Valorant and Call of Duty a silent server means UNKNOWN, because it belongs to someone else. Without this, trouble at Amazon would be announced as "Valorant is down".
+- **No internet is still no internet.** The same check as for sites runs after a silent one, so a dead WiFi doesn't look like a dead game server.
+- **Blocked pings aren't an outage either.** The check for sites opens TCP connections, which work on a network that drops pings. So after four silent pings, Cloudflare and Google get one too. If they stay silent as well, the result is UNKNOWN.
+- **A server that leaves our list** turns UNKNOWN. The monitors file still loads.
 
 ### Test a game
 

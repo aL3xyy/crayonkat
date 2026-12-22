@@ -282,6 +282,8 @@ html:not(.js) .theme{display:none}
 /* the round picture, with the first letter under it */
 .pic{position:relative;flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;overflow:hidden;
   background:light-dark(#e1e3e7,#3d424a);color:var(--text-2);font-size:15px;font-weight:500;user-select:none}
+.logo{flex:none;display:block;width:22px;height:22px}
+.pic .logo{color:var(--text)}
 .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:var(--surface)}
 /* its own grey would disappear on a grey row */
 :is(.row[open]:not(.closing),.row>summary:hover,.drow:hover) .pic{background:light-dark(#fff,#3d424a)}
@@ -416,7 +418,7 @@ html:not(.js) .grip{visibility:hidden}
 .narrow h1{margin-bottom:24px}
 .form{padding:28px;display:grid;gap:22px}
 .field{display:grid;gap:8px}
-.form:not(:has(#kind option[value=website]:checked)) .web-only{display:none}
+.form:not(:has(#kind option[value=website]:checked)) .web-only,.form:not(:has(#kind option[value=game]:checked)) .game-only,.form:has(#kind option[value=game]:checked) .not-game{display:none}
 label{font-weight:500}
 input,select{height:46px;padding:0 18px;border:1px solid var(--edge);border-radius:var(--r-pill);background-color:var(--tile);color:var(--text);font:inherit;
   transition:border-color calc(.15s*var(--t)),box-shadow calc(.15s*var(--t))}
@@ -655,7 +657,7 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 {{/* A monitor's round picture, or its first letter. The letter is under the
 picture, so it also shows when the file is gone. Takes anything with a Name
 and a Picture. */}}
-{{define "pic"}}<span class="pic" aria-hidden="true">{{initial .Name}}{{with .Picture}}<img src="/pictures/{{.}}" alt="" loading="lazy" onerror="this.remove()">{{end}}</span>{{end}}
+{{define "pic"}}<span class="pic" aria-hidden="true">{{with .Logo}}{{.}}{{else}}{{initial .Name}}{{end}}{{with .Picture}}<img src="/pictures/{{.}}" alt="" loading="lazy" onerror="this.remove()">{{end}}</span>{{end}}
 
 {{/* The version line at the bottom of a dashboard page. Takes a nav; public
 pages have no version, so nothing shows there. */}}

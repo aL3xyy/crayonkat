@@ -164,7 +164,7 @@ func (c *Checker) Explain(ctx context.Context, res probe.Result) probe.Result {
 // .local, .lan, .home.arpa or .internal. A target it can't read isn't.
 func isLocal(target string) bool {
 	u, err := url.Parse(target)
-	if err != nil || u.Hostname() == "" {
+	if err != nil || u.Hostname() == "" || strings.HasPrefix(target, probe.GameScheme) {
 		return false
 	}
 	host := u.Hostname()
@@ -187,6 +187,9 @@ func isLocal(target string) bool {
 // dead connection also causes. A refused or reset connection, an HTTP error
 // or a bad certificate came from the other side, so the internet works.
 func noAnswer(res probe.Result) bool {
+	if res.Reason == probe.ReasonNoPing {
+		return true
+	}
 	if res.Status != probe.StatusDown {
 		return false
 	}

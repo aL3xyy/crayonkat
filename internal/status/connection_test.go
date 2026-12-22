@@ -24,7 +24,11 @@ type fakeConnection struct {
 	addErr []error       // What Add says, one after the other.
 	done   []string      // What was asked of it.
 	slow   time.Duration // How long Try takes.
+
+	cantPing bool
 }
+
+func (f *fakeConnection) CanPing() bool { return !f.cantPing }
 
 func (f *fakeConnection) Add(id string) error {
 	f.done = append(f.done, "add "+id)

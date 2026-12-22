@@ -117,7 +117,7 @@ func buildDetail(m MonitorStatus, now time.Time, opts Options, fromHere bool) de
 // machine itself, otherwise only what the link rule allows.
 func addressFor(target string, showLinks, local bool) string {
 	if local {
-		return target
+		return readable(target)
 	}
 	return linkOf(target, showLinks)
 }

@@ -53,6 +53,7 @@ func TestValidateTarget(t *testing.T) {
 		{"tcp://example.com:443", false},
 		{"tls://example.com:443", false},
 		{"dns://example.com", false},
+		{"game://cs2-bom2", false},
 		// These would all pass startup and then come back DOWN, which looks
 		// like a real outage instead of a typo in the file.
 		{"example.com", true},           // no scheme
@@ -68,6 +69,9 @@ func TestValidateTarget(t *testing.T) {
 		{"dns://example.com/", true},   // a path isn't part of a hostname
 		{"dns://example.com:53", true}, // dns:// takes a name, not a server
 		{"https://example.com:0", true},
+		{"game://", true},
+		{"game://1.2.3.4", true}, // only servers from the list
+		{"game://cs2-bom2/", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.target, func(t *testing.T) {

@@ -29,8 +29,9 @@ var (
 
 // fakeCatalog has three servers, one address each.
 type fakeCatalog struct {
-	mu   sync.Mutex
-	list []servers.Server
+	mu        sync.Mutex
+	list      []servers.Server
+	refreshed int
 }
 
 func newFakeCatalog() *fakeCatalog {
@@ -52,7 +53,12 @@ func (c *fakeCatalog) Find(id string) (servers.Server, bool) {
 	return servers.Server{}, false
 }
 
-func (c *fakeCatalog) Refresh(context.Context) error { return nil }
+func (c *fakeCatalog) Refresh(context.Context) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.refreshed++
+	return nil
+}
 
 func (c *fakeCatalog) move(id string, to ...netip.Addr) {
 	c.mu.Lock()

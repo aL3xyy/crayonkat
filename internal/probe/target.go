@@ -8,9 +8,16 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 )
+
+// GameScheme is for a game server from CrayonKat's own list, by its ID there.
+// CheckTarget can't check those: they need a ping, see connection.Watch.Check.
+const GameScheme = "game://"
+
+var gameID = regexp.MustCompile(`^[a-z0-9]+-[a-z0-9]+$`)
 
 // CheckTarget runs the right kind of check for target, picked by its scheme:
 // http(s)://, tcp://, dns:// or tls://. A target that fails ValidateTarget
@@ -24,6 +31,8 @@ func CheckTarget(ctx context.Context, client *http.Client, target string, want E
 	}
 	scheme, rest, _ := strings.Cut(target, "://")
 	switch scheme {
+	case "game":
+		return Result{Target: target, Status: StatusUnknown, Reason: ReasonOther, Err: errors.New("only CrayonKat itself can check a game server")}
 	case "tcp":
 		return CheckTCP(ctx, rest)
 	case "dns":
@@ -43,7 +52,7 @@ func CheckTarget(ctx context.Context, client *http.Client, target string, want E
 func ValidateTarget(target string) error {
 	scheme, rest, ok := strings.Cut(target, "://")
 	if !ok {
-		return errors.New("no scheme, want http://, https://, tcp://, dns:// or tls://")
+		return errors.New("no scheme, want http://, https://, tcp://, dns://, tls:// or game://")
 	}
 	switch scheme {
 	case "http", "https":
@@ -73,10 +82,16 @@ func ValidateTarget(target string) error {
 		if rest == "" || strings.ContainsAny(rest, "/:") || net.ParseIP(rest) != nil {
 			return fmt.Errorf("%q isn't a hostname", rest)
 		}
+	case "game":
+		// Not whether the server exists: when one leaves the list, the file
+		// it's in still has to load.
+		if !gameID.MatchString(rest) {
+			return fmt.Errorf("%q isn't the ID of a game server", rest)
+		}
 	default:
 		// CheckTarget matches schemes exactly, so TCP:// would quietly
 		// become an HTTP check. Catch it here instead.
-		return fmt.Errorf("unknown scheme %q, want http, https, tcp, dns or tls", scheme)
+		return fmt.Errorf("unknown scheme %q, want http, https, tcp, dns, tls or game", scheme)
 	}
 	return nil
 }

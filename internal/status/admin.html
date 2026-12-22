@@ -179,9 +179,15 @@ glides into its place from wherever it was let go. */}}
       <label for="kind">Type</label>
       <select id="kind" name="kind">{{range .Kinds}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
     </div>
-    <div class="field{{if .AddressErr}} bad{{end}}">
+    {{if .Games}}<div class="field game-only{{if .AddressErr}} bad{{end}}">
+      <label for="server">Server</label>
+      <select id="server" name="server" aria-describedby="server-hint{{if .AddressErr}} server-err{{end}}"{{if .AddressErr}} aria-invalid="true"{{end}}><option value="" data-name="">Pick a server</option>{{range .Games}}<optgroup label="{{.Game}}">{{range .Servers}}<option value="{{.ID}}" data-name="{{.Name}}"{{if and (eq $.Kind "game") (eq $.Address .ID)}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>{{end}}</select>
+      {{with .AddressErr}}<p class="err" id="server-err">{{.}}</p>{{end}}
+      <p class="hint" id="server-hint">Valorant and CoD have no servers that answer pings, so another one in or near that city is measured. If it stays silent, the page says “No answer” and there's no alert.</p>
+    </div>{{end}}
+    <div class="field not-game{{if .AddressErr}} bad{{end}}">
       <label for="address">Address</label>
-      <input id="address" name="address" value="{{.Address}}" placeholder="example.com" spellcheck="false" autocomplete="off" required{{if .AddressErr}} aria-invalid="true" aria-describedby="address-err"{{end}}>
+      <input id="address" name="address" value="{{if ne .Kind "game"}}{{.Address}}{{end}}" placeholder="example.com" spellcheck="false" autocomplete="off"{{if .AddressErr}} aria-invalid="true" aria-describedby="address-err"{{end}}>
       {{with .AddressErr}}<p class="err" id="address-err">{{.}}</p>{{end}}
       <p class="hint">Website: <code>example.com</code> or a full <code>http://</code> address. Port: <code>host:port</code>. DNS: a domain. Certificate: a domain, on 443 unless you add a port.</p>
     </div>
@@ -260,6 +266,18 @@ glides into its place from wherever it was let go. */}}
       },"image/png");
     };
     img.src=url;
+  });
+  // Only the field that's shown has to be filled in.
+  var kind=document.getElementById("kind"),server=document.getElementById("server"),filled="";
+  function needed(){
+    var game=kind.value==="game";
+    document.getElementById("address").required=!game;
+    if(server)server.required=game;
+  }
+  kind.addEventListener("change",needed);needed();
+  if(server)server.addEventListener("change",function(){
+    if(name.value.trim()&&name.value!==filled)return; // Someone typed their own.
+    name.value=filled=server.selectedOptions[0].dataset.name;name.dispatchEvent(new Event("input"));
   });
   // The letter follows the name while there's no picture.
   name.addEventListener("input",function(){

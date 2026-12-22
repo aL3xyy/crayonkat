@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/files"
@@ -85,6 +86,8 @@ type Watch struct {
 	once   chan struct{} // Held while the whole list is pinged.
 	trying chan struct{} // Held by Try.
 	asking flights
+
+	refreshed atomic.Int64 // When a check last looked up addresses, Unix seconds.
 
 	mu     sync.Mutex
 	saved  settings

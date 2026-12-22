@@ -121,12 +121,28 @@ type saved struct {
 	Addresses map[string][]netip.Addr `json:"addresses"`
 }
 
-// New returns the catalog with the addresses saved at path, if there are any.
-func New(path string) *Catalog {
-	c := &Catalog{path: path, get: getValveList, lookup: lookup, refreshing: make(chan struct{}, 1)}
-	if err := json.Unmarshal(builtIn, &c.list); err != nil {
+// builtInList is servers.json. Copy it before changing anything.
+var builtInList = sync.OnceValue(func() []Server {
+	var list []Server
+	if err := json.Unmarshal(builtIn, &list); err != nil {
 		panic("servers.json: " + err.Error()) // A build mistake, a test reads it too.
 	}
+	return list
+})
+
+// Known returns a server of the list by its ID, without fresh addresses.
+func Known(id string) (Server, bool) {
+	list := builtInList()
+	i := slices.IndexFunc(list, func(s Server) bool { return s.ID == id })
+	if i < 0 {
+		return Server{}, false
+	}
+	return list[i], true
+}
+
+// New returns the catalog with the addresses saved at path, if there are any.
+func New(path string) *Catalog {
+	c := &Catalog{path: path, list: slices.Clone(builtInList()), get: getValveList, lookup: lookup, refreshing: make(chan struct{}, 1)}
 	c.use(nil)
 	var s saved
 	data, err := os.ReadFile(path)

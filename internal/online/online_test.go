@@ -76,6 +76,8 @@ func TestExplain(t *testing.T) {
 		{name: "timeout, offline", res: down(probe.ReasonTimeout), up: offline(), want: probe.StatusUnknown, wantWhy: probe.ReasonNoInternet, wantTests: true},
 		{name: "dns, offline", res: down(probe.ReasonDNS), up: offline(), want: probe.StatusUnknown, wantWhy: probe.ReasonNoInternet, wantTests: true},
 		{name: "other, offline", res: down(probe.ReasonOther), up: offline(), want: probe.StatusUnknown, wantWhy: probe.ReasonNoInternet, wantTests: true},
+		{name: "no ping, offline", res: probe.Result{Target: "game://valorant-mumbai", Status: probe.StatusUnknown, Reason: probe.ReasonNoPing}, up: offline(), want: probe.StatusUnknown, wantWhy: probe.ReasonNoInternet, wantTests: true},
+		{name: "no ping, online", res: probe.Result{Target: "game://valorant-mumbai", Status: probe.StatusUnknown, Reason: probe.ReasonNoPing}, up: online(), want: probe.StatusUnknown, wantWhy: probe.ReasonNoPing, wantTests: true},
 		// Nothing answered but the internet works: the site is down.
 		{name: "timeout, online", res: down(probe.ReasonTimeout), up: online(), want: probe.StatusDown, wantWhy: probe.ReasonTimeout, wantTests: true},
 		{name: "one host answers", res: down(probe.ReasonTimeout), up: map[string]bool{"8.8.8.8:443": true}, want: probe.StatusDown, wantWhy: probe.ReasonTimeout, wantTests: true},
@@ -398,4 +400,11 @@ func TestBlockedHostsTriedEvery5Min(t *testing.T) {
 			t.Errorf("tests after 5 min = %d, want 2", n)
 		}
 	})
+}
+
+// The ID of a game server has no dot, like the name of a machine at home.
+func TestGameServerIsNotLocal(t *testing.T) {
+	if isLocal("game://cs2-bom2") {
+		t.Error("a dead WiFi would look like a dead game server")
+	}
 }

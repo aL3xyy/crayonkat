@@ -50,11 +50,12 @@ var moodOf = map[string]string{
 // that open under it.
 type row struct {
 	Name    string
-	Picture string // file name, or empty
-	Kind    string // HTTPS, HTTP, TCP, DNS or TLS
-	State   string // CSS class: up, degraded, down, unknown or waiting
-	Word    string // the status as a word for people
-	Bars    []bar  // HistorySize of them, oldest first, padded with "empty"
+	Picture string        // file name, or empty
+	Logo    template.HTML // of the game, only for game servers
+	Kind    string        // HTTPS, HTTP, TCP, DNS, TLS or what kindOf says for a game server
+	State   string        // CSS class: up, degraded, down, unknown or waiting
+	Word    string        // the status as a word for people
+	Bars    []bar         // HistorySize of them, oldest first, padded with "empty"
 	Uptime  string
 	Latency string // "–" unless the latest check got an answer
 
@@ -103,6 +104,7 @@ func buildRow(m MonitorStatus, now time.Time, showLinks bool) row {
 	r := row{
 		Name:    m.Name,
 		Picture: m.Picture,
+		Logo:    logoFor(m.Target),
 		Kind:    kindOf(m.Target),
 		Bars:    bars(m.Checks, now),
 		Uptime:  uptime(m.Checks),

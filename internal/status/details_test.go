@@ -56,6 +56,9 @@ func TestKindOf(t *testing.T) {
 		{"dns://example.com", "DNS"},
 		{"tls://example.com:443", "TLS"},
 		{"nonsense", ""},
+		{"game://cs2-bom2", "Game server"},
+		{"game://valorant-mumbai", "Ping to Mumbai"}, // not the game's own
+		{"game://gone-since", "Game server"},
 	}
 	for _, tt := range tests {
 		if got := kindOf(tt.target); got != tt.want {

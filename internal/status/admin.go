@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/alert"
+	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
 	"github.com/aL3xyy/crayonkat/internal/words"
 )
@@ -142,6 +143,7 @@ func isLoopback(hostport string) bool {
 // adminRow is one monitor in the dashboard list.
 type adminRow struct {
 	Name, Picture, Kind, Target, Every string
+	Logo                               template.HTML // Only for game servers.
 	State, Word                        string
 }
 
@@ -171,7 +173,7 @@ func (a *admin) list(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, m := range a.monitors.List() {
-		row := adminRow{Name: m.Name, Picture: m.Picture, Kind: kindOf(m.Target), Target: m.Target, Every: every(m.Interval), State: "waiting", Word: "Waiting"}
+		row := adminRow{Name: m.Name, Picture: m.Picture, Kind: kindOf(m.Target), Target: readable(m.Target), Logo: logoFor(m.Target), Every: every(m.Interval), State: "waiting", Word: "Waiting"}
 		if c, ok := latest[m.Name]; ok {
 			row.State, row.Word = stateOf[c.Status], wordOf(c.Status, c.Reason)
 		}
@@ -265,6 +267,11 @@ func (a *admin) dropPicture(name string) {
 // error next to its field and everything typed still in it.
 func (a *admin) save(w http.ResponseWriter, r *http.Request, f monitorForm, apply func(scheduler.Monitor) error) {
 	m, err := f.monitor()
+	if err == nil && f.Kind == "game" {
+		if _, known := a.server(f.Address); !known {
+			err = &scheduler.InvalidError{Field: "target", Err: errors.New("pick a server from the list")}
+		}
+	}
 	if err == nil {
 		m.Picture, err = f.savePicture(a.pictures)
 	}
@@ -296,6 +303,11 @@ func (a *admin) nav(r *http.Request, open string) nav {
 func (a *admin) renderForm(w http.ResponseWriter, r *http.Request, f monitorForm, code int) {
 	f.Nav = a.nav(r, "admin")
 	f.Kinds = kindOptions(f.Kind)
+	// Only where it can work, but a monitor that is one already can be edited.
+	if a.servers != nil && (f.Kind == "game" || a.connection != nil && a.connection.CanPing()) {
+		f.Games = a.games()
+		f.Kinds = append(f.Kinds, option{"game", "Game server", f.Kind == "game"})
+	}
 	f.Intervals = intervalOptions(f.Interval)
 	if list := a.monitors.List(); f.Editing != "" && len(list) > 0 {
 		f.First = list[0].Name == f.Editing
@@ -310,6 +322,7 @@ type monitorForm struct {
 
 	Name, Kind, Address, Interval string
 	Kinds, Intervals              []option
+	Games                         []gameServers // Address is the ID of one of them for a game server.
 	ExpectStatus, ExpectText      string
 
 	Picture       string // the file it has now, or empty
@@ -369,6 +382,9 @@ func readForm(w http.ResponseWriter, r *http.Request) (monitorForm, bool) {
 		ExpectStatus:  strings.TrimSpace(r.FormValue("expect-status")),
 		ExpectText:    r.FormValue("expect-text"),
 		RemovePicture: r.FormValue("remove-picture") != "",
+	}
+	if f.Kind == "game" {
+		f.Address = r.FormValue("server")
 	}
 	raw, err := pickedPicture(r)
 	if err == nil && len(raw) > 0 && !f.RemovePicture {
@@ -524,6 +540,8 @@ func targetFrom(kind, address string) string {
 		return "tcp://" + stripScheme(address)
 	case "dns":
 		return "dns://" + stripScheme(address)
+	case "game":
+		return probe.GameScheme + address
 	case "cert":
 		// A pasted https://site/path is fine: only the host matters, and
 		// it's on 443 unless a port was given.
@@ -555,6 +573,8 @@ func splitTarget(target string) (kind, address string) {
 		return "dns", rest
 	case "tls":
 		return "cert", rest
+	case "game":
+		return "game", rest
 	}
 	return "website", target
 }

@@ -86,6 +86,7 @@ type Connection interface {
 	Add(id string) error
 	Remove(id string) error
 	Pick(id string) error
+	CanPing() bool
 	Once(ctx context.Context, list []servers.Server) (map[string]time.Duration, error)
 	Try(ctx context.Context, list []servers.Server) ([]connection.Trial, error)
 }

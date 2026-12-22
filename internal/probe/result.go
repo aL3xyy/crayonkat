@@ -31,6 +31,7 @@ const (
 	ReasonCertExpiring       Reason = "CERT_EXPIRING"       // Cert is valid, but runs out soon.
 	ReasonCanceled           Reason = "CANCELED"            // The probe was stopped before it finished.
 	ReasonNoInternet         Reason = "NO_INTERNET"         // This machine couldn't reach the internet, so the check says nothing about the target.
+	ReasonNoPing             Reason = "NO_PING"             // No ping came back, but that can have other causes than the target being down.
 	ReasonOther              Reason = "OTHER"               // Failed in a way that isn't classified yet.
 )
 
