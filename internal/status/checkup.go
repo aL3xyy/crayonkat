@@ -128,7 +128,7 @@ func placeRow(id, name string, b connection.Box, tip string) checkRow {
 	h := toHop(id, name, b)
 	r := checkRow{ID: id, Name: name, State: h.State, Word: h.Word}
 	if h.Measured {
-		r.Value = fmt.Sprintf("%s, jitter %s, loss %s", h.Ping, h.Jitter, h.Loss)
+		r.Value = fmt.Sprintf("%s, jitter %s, packet loss %s", h.Ping, h.Jitter, h.Loss)
 	}
 	if r.State == "degraded" || r.State == "down" {
 		r.Tip = tip

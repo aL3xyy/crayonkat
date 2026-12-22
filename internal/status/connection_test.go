@@ -285,7 +285,7 @@ func TestGameTest(t *testing.T) {
 		want       []string
 		not        string
 	}{
-		{"fine", "CS2", connection.Fine, nil, 200, []string{"Smooth on Mumbai", "best place for you", "Tokyo", "loss 5%", "st-degraded"}, "Valorant"},
+		{"fine", "CS2", connection.Fine, nil, 200, []string{"Smooth on Mumbai", "best place for you", "Tokyo", "packet loss 5%", "st-degraded"}, "Valorant"},
 		{"stand-in", "Valorant", connection.Fine, nil, 200, []string{"Smooth on Mumbai area", "best place for you"}, "earby"},
 		{"trouble at home", "CS2", connection.Home, nil, 200, []string{"Your own connection has trouble"}, "best place"},
 		{"network gone", "CS2", connection.NoConnection, nil, 200, []string{"has no network"}, "best place"},
@@ -357,10 +357,10 @@ func TestColoredTexts(t *testing.T) {
 		"Usually 47 ms, trouble on 4 of 29 days.":             `Usually <span class="ms-up">47 ms</span>, trouble on 4 of 29 days.`,
 		"70 ms normally, 130 ms while downloading (187 Mbps)": `<span class="ms-degraded">70 ms</span> normally, <span class="ms-down">130 ms</span> while downloading (187 Mbps)`,
 		// A jitter of 20 is not good, a ping of 20 is.
-		"20 ms, jitter 20 ms, loss 0%": `<span class="ms-up">20 ms</span>, jitter <span class="ms-degraded">20 ms</span>, loss 0%`,
-		"Jitter 0.4 ms":                `Jitter <span class="ms-up">0.4 ms</span>`,
-		"jitter 60 ms":                 `jitter <span class="ms-down">60 ms</span>`,
-		"jitter –, <b>":                "jitter –, &lt;b&gt;",
+		"20 ms, jitter 20 ms, packet loss 0%": `<span class="ms-up">20 ms</span>, jitter <span class="ms-degraded">20 ms</span>, packet loss 0%`,
+		"Jitter 0.4 ms":                       `Jitter <span class="ms-up">0.4 ms</span>`,
+		"jitter 60 ms":                        `jitter <span class="ms-down">60 ms</span>`,
+		"jitter –, <b>":                       "jitter –, &lt;b&gt;",
 	} {
 		if got := string(colored(in)); got != want {
 			t.Errorf("%q is %s, want %s", in, got, want)
