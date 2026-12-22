@@ -195,7 +195,7 @@ glides into its place from wherever it was let go. */}}
       <label for="expect-text">Text on the page</label>
       <input id="expect-text" name="expect-text" value="{{.ExpectText}}" placeholder="Add to cart" maxlength="200" autocomplete="off" aria-describedby="expect-text-hint{{if .ExpectTextErr}} expect-text-err{{end}}"{{if .ExpectTextErr}} aria-invalid="true"{{end}}>
       {{with .ExpectTextErr}}<p class="err" id="expect-text-err">{{.}}</p>{{end}}
-      <p class="hint" id="expect-text-hint">Optional. Without this text, the site counts as down. Upper and lower case matter, and text that only JavaScript adds isn't found.</p>
+      <p class="hint" id="expect-text-hint">Optional. Words that are only there when the page works, like a product name. If they're missing, the site counts as down.</p>
     </div>
     <div class="field web-only{{if .ExpectStatusErr}} bad{{end}}">
       <label for="expect-status">Status code</label>
