@@ -2,6 +2,18 @@
 
 The points of a version show up in the update popup, so keep them short, in plain words and without formatting.
 
+## v0.3.0
+
+- New Connection page on Windows: shows if the lag is your WiFi, your provider or the game server
+- Add the servers you play on, for Valorant, CS2 and more, and test how a game would play right now
+- Notices when you start a game, and says what your ping spikes looked like
+- A ping chart that goes back 30 days, the best time to play, and a log of internet outages
+- Finds out if your traffic takes a detour, with a text you can send to your provider
+- A checkup in Settings that shows if downloads make your games lag
+- Game servers can be on the Status page too
+- Put the cards of the Connection page where you want them
+- A sidebar with pins, themes, your own color, and a switch for animations
+
 ## v0.2.1
 
 - The settings gear is on every page now, right of the theme switch
