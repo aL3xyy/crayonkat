@@ -53,6 +53,12 @@ jobs:
       - name: build and try the setup
         shell: pwsh
         run: ./scripts/setup-test.ps1
+      # The setup it just tried, to try the wizard by hand on a real PC.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: CrayonKat-Setup
+          path: dist/setup-test/CrayonKat-Setup.exe
+          retention-days: 7
 
   docker:
     runs-on: ubuntu-latest
