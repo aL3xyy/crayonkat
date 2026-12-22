@@ -39,6 +39,8 @@ type settingsMenu struct {
 	Internet, InternetOn bool
 	// Checkup is false where nothing can be pinged.
 	Checkup bool
+	// Background is false without a window of its own, like on a server.
+	Background, BackgroundOn bool
 }
 
 func (a *admin) settings(r *http.Request) *settingsMenu {
@@ -50,6 +52,9 @@ func (a *admin) settings(r *http.Request) *settingsMenu {
 	}
 	if a.internet != nil {
 		m.Internet, m.InternetOn = true, a.internet.Status().On
+	}
+	if a.background != nil {
+		m.Background, m.BackgroundOn = true, a.background.On()
 	}
 	m.Checkup = a.connection != nil && a.connection.CanPing()
 	if a.updates == nil {
@@ -165,6 +170,20 @@ func (a *admin) switchInternet(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := a.internet.SetOn(r.PostFormValue("on") == "1"); err != nil {
 		slog.Error("save internet check setting", "err", err)
+		http.Error(w, "couldn't save the change: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, backTo(r), http.StatusSeeOther)
+}
+
+// switchBackground says if CrayonKat keeps running when its window is closed.
+func (a *admin) switchBackground(w http.ResponseWriter, r *http.Request) {
+	if a.background == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := a.background.SetOn(r.PostFormValue("on") == "1"); err != nil {
+		slog.Error("save background setting", "err", err)
 		http.Error(w, "couldn't save the change: "+err.Error(), http.StatusInternalServerError)
 		return
 	}

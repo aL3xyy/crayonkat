@@ -19,7 +19,7 @@ On Windows, CrayonKat is one `CrayonKat.exe`. A double-click starts it right awa
 **Out, for now:**
 
 - A paid code-signing certificate. Windows SmartScreen warns about the setup just like it warns about the `.exe` today, and the README keeps saying so.
-- Starting with Windows. Closing the window stops CrayonKat on purpose (007), so a start at login is a question of its own.
+- Starting with Windows. CrayonKat can run on without its window now (007), but a start at login is still a question of its own.
 - An MSI for companies, and installers for macOS and Linux.
 
 ## The tool: Inno Setup
@@ -55,7 +55,7 @@ The folder page is hidden. Almost nobody changes it, and a folder without write 
 
 **Running the setup again over an install** skips the welcome, license and shortcut pages. It shows only "Ready to Install" with an Install button: Inno Setup always shows that page when no page came before it, so nothing changes without one click.
 
-**If CrayonKat is running,** the setup and the uninstaller ask to close it first. CrayonKat makes a named mutex, `CrayonKat`, once it has the port, and Inno Setup looks for that name. Windows removes it when the program ends, even after a crash. Closing CrayonKat yourself stops it the normal way, so the history is saved. Letting the setup close it through the Restart Manager would be one click less, but how CrayonKat's window reacts to that hasn't been tried, and the history file is open.
+**If CrayonKat is running,** the setup and the uninstaller ask to close it first. CrayonKat makes a named mutex, `CrayonKat`, once it has the port, and Inno Setup looks for that name. Windows removes it when the program ends, even after a crash. Quitting CrayonKat yourself stops it the normal way, so the history is saved. Its window may be closed while it still runs, so the message says where Quit is. Letting the setup close it through the Restart Manager would be one click less, but how CrayonKat's window reacts to that hasn't been tried, and the history file is open.
 
 **An older setup over a newer install** asks first, with No as the default. A one-click update can make the installed copy newer than the setup someone still has in Downloads, and an older CrayonKat may not read a history a newer one has changed.
 

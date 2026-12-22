@@ -876,6 +876,13 @@ settings-script then sends them without leaving the page. */}}
   <h3>General</h3>
   <div class="set-row js-only" data-local="motion"><span><b>Animations</b><span class="dim">Movement when pages and rows open</span></span><button type="button" class="switch" role="switch" aria-checked="true" aria-label="Animations"><i></i></button></div>
   <div class="set-row js-only" data-local="speed"><span><b>Animation speed</b><span class="dim">How fast things move</span></span><div class="seg" role="radiogroup" aria-label="Animation speed"><i aria-hidden="true"></i><button type="button" role="radio" data-speed="slow" aria-checked="false">Slow</button><button type="button" role="radio" data-speed="normal" aria-checked="true">Normal</button><button type="button" role="radio" data-speed="fast" aria-checked="false">Fast</button></div></div>
+  {{if .Background}}
+  <form method="post" action="/admin/background" class="set-row">
+    <input type="hidden" name="back" value="{{.Back}}">
+    <span><b>Keep running when closed</b><span class="dim">Stays next to the clock. Right-click the tray icon to quit</span></span>
+    <button type="submit" class="switch" role="switch" aria-checked="{{.BackgroundOn}}" aria-label="Keep running when closed" name="on" value="{{if .BackgroundOn}}0{{else}}1{{end}}"><i></i></button>
+  </form>
+  {{end}}
   {{if .Internet}}
   <form method="post" action="/admin/internet" class="set-row">
     <input type="hidden" name="back" value="{{.Back}}">

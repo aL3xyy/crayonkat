@@ -12,7 +12,9 @@ import (
 
 func startedHow() start { return start{terminal: true, leaveTerminal: func() {}} }
 
-func openWindow(context.Context, string, string, func()) error {
+func hasWindow() bool { return false }
+
+func openWindow(context.Context, string, string, func(), *background, func()) error {
 	return errors.New("the window only works on Windows")
 }
 

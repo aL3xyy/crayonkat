@@ -26,14 +26,15 @@ import (
 // is sent back to the list, so a refresh never submits the same change twice.
 
 type admin struct {
-	store    *Store
-	monitors *Monitors
-	pictures Pictures
-	alerts   *alert.Control
-	updates  Updates
-	install  Install
-	internet Internet
-	menu     *Menu
+	store      *Store
+	monitors   *Monitors
+	pictures   Pictures
+	alerts     *alert.Control
+	updates    Updates
+	install    Install
+	internet   Internet
+	background Background
+	menu       *Menu
 	// connection is nil when there's no Connection page.
 	connection Connection
 	servers    Servers
@@ -54,7 +55,7 @@ func newAdmin(store *Store, opts Options) *admin {
 	if menu == nil {
 		menu = NewMenu("")
 	}
-	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, connection: opts.Connection, servers: opts.Servers, menu: menu, history: opts.History, riot: opts.Riot, provider: opts.Provider, version: opts.Version, folder: opts.Folder}
+	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, background: opts.Background, connection: opts.Connection, servers: opts.Servers, menu: menu, history: opts.History, riot: opts.Riot, provider: opts.Provider, version: opts.Version, folder: opts.Folder}
 }
 
 func (a *admin) handler() http.Handler {
@@ -77,6 +78,7 @@ func (a *admin) handler() http.Handler {
 	mux.HandleFunc("POST /admin/updates/install", a.startInstall)
 	mux.HandleFunc("GET /admin/updates/install", a.installProgress)
 	mux.HandleFunc("POST /admin/internet", a.switchInternet)
+	mux.HandleFunc("POST /admin/background", a.switchBackground)
 	mux.HandleFunc("POST /admin/menu", a.pinPage)
 	if a.connection != nil {
 		mux.HandleFunc("GET /admin/connection", a.connectionPage)

@@ -21,18 +21,25 @@ const (
 	iconID      = 1         // From winres/winres.json.
 )
 
+// hasWindow says if openWindow can draw a window, and not only use the browser.
+func hasWindow() bool {
+	v, err := webviewloader.GetInstalledVersion()
+	return err == nil && v != ""
+}
+
 // openWindow shows the page in a window of its own and returns once that's
-// closed, or ctx ends. The page is drawn by WebView2, the part of Edge that
+// closed, or ctx ends. With keep on, closing only hides it, and the icon next
+// to the clock brings it back or calls quit. The page is drawn by WebView2, the part of Edge that
 // comes with Windows 11 and most of Windows 10. data is the folder where that
 // keeps its cache and the page's settings. ready is called once it's open.
-func openWindow(ctx context.Context, page, data string, ready func()) (err error) {
+func openWindow(ctx context.Context, page, data string, ready func(), keep *background, quit func()) (err error) {
 	// Windows sends the clicks to the thread that opened the window. It's never
 	// unlocked, so no other goroutine ends up there.
 	runtime.LockOSThread()
 
 	// Checked first, because go-webview2 leaves an empty window behind.
-	if v, err := webviewloader.GetInstalledVersion(); err != nil || v == "" {
-		slog.Warn("no WebView2, using the browser", "err", err)
+	if !hasWindow() {
+		slog.Warn("no WebView2, using the browser")
 		if err := openBrowser(page); err != nil {
 			return err
 		}
@@ -83,11 +90,11 @@ func openWindow(ctx context.Context, page, data string, ready func()) (err error
 	if err := w.Bind("crayonkatDark", func(dark bool) { darkTitleBar(hwnd, dark) }); err != nil {
 		return fmt.Errorf("window: %w", err)
 	}
-	if err := w.Bind("crayonkatMinimized", func() bool { return isMinimized(hwnd) }); err != nil {
+	if err := w.Bind("crayonkatMinimized", func() bool { return isMinimized(hwnd) || !isVisible(hwnd) }); err != nil {
 		return fmt.Errorf("window: %w", err)
 	}
 	w.Init(windowScript)
-	onMinimize(hwnd, func(away bool) { w.Eval(fmt.Sprintf("crayonkatAway(%t)", away)) })
+	newDesk(ctx, hwnd, keep, quit, func(away bool) { w.Eval(fmt.Sprintf("crayonkatAway(%t)", away)) })
 	w.Navigate(page)
 	ready()
 	// Destroy only sends a message to the window, so it works from here.
@@ -99,7 +106,7 @@ func openWindow(ctx context.Context, page, data string, ready func()) (err error
 // windowScript runs in every page before its own scripts. Links to other sites
 // open in the real browser, where people have their logins and an address bar.
 // Everything else stays in this one window. The title bar follows the theme of
-// the page. And WebView2 doesn't notice when the window is minimized, so
+// the page. And WebView2 doesn't notice when the window is minimized or hidden, so
 // document.hidden gets its answer from here. The pages stop asking for new
 // numbers then.
 const windowScript = `
@@ -130,30 +137,14 @@ const windowScript = `
   });
 })();`
 
-func isMinimized(hwnd uintptr) bool {
-	yes, _, _ := user32.NewProc("IsIconic").Call(hwnd)
+func isVisible(hwnd uintptr) bool {
+	yes, _, _ := user32.NewProc("IsWindowVisible").Call(hwnd)
 	return yes != 0
 }
 
-// onMinimize calls fn when the window gets minimized, and when it's back. It
-// must run on the window's thread, and so does fn.
-func onMinimize(hwnd uintptr, fn func(away bool)) {
-	const (
-		windowProc = ^uintptr(3) // GWLP_WNDPROC, which is -4.
-		sizeMsg    = 5           // WM_SIZE
-		minimized  = 1           // SIZE_MINIMIZED
-	)
-	var old uintptr // What handled the messages before. It still gets all of them.
-	away := isMinimized(hwnd)
-	proc := windows.NewCallback(func(h, msg, w, l uintptr) uintptr {
-		r, _, _ := user32.NewProc("CallWindowProcW").Call(old, h, msg, w, l)
-		if msg == sizeMsg && (w == minimized) != away {
-			away = !away
-			fn(away)
-		}
-		return r
-	})
-	old, _, _ = user32.NewProc("SetWindowLongPtrW").Call(hwnd, windowProc, proc)
+func isMinimized(hwnd uintptr) bool {
+	yes, _, _ := user32.NewProc("IsIconic").Call(hwnd)
+	return yes != 0
 }
 
 // openLink opens a link of the page in the browser. Only websites: Windows
@@ -201,16 +192,12 @@ func findWindow() uintptr {
 }
 
 // showRunning brings the window of the CrayonKat that's already running to the
-// front. If that one has no window, its page opens in the browser.
+// front, also when it was closed and only the icon is left. If that one has no window, its page opens in the browser.
 func showRunning(url string) error {
 	hwnd := findWindow()
 	if hwnd == 0 {
 		return openBrowser(url)
 	}
-	if isMinimized(hwnd) {
-		const restore = 9 // SW_RESTORE
-		_, _, _ = user32.NewProc("ShowWindow").Call(hwnd, restore)
-	}
-	_, _, _ = user32.NewProc("SetForegroundWindow").Call(hwnd)
+	showWindow(hwnd)
 	return nil
 }

@@ -54,13 +54,17 @@ Without the third rule, a double-clicked download would fill the Downloads folde
 
 With v0.1 people closed the browser tab and couldn't tell that CrayonKat was still running. Now it's one window, and what you see is what runs.
 
-- **Closing the window stops CrayonKat,** the same way as Ctrl+C. The price: nothing is checked and no alert goes out until it's opened again. A tray icon would avoid that, but then something runs that people don't see.
+- **Closing the window hides it, and an icon next to the clock stays** (after v0.3.0). Until then closing stopped CrayonKat, so nothing was checked and no alert went out until it was opened again. A monitor that stops when its window is closed misses what it's there for.
+  - **People have to know that it still runs:** the first time, Windows shows a message that says so and where the icon is. A right-click on it has Quit, and a switch in the settings brings back the old way.
+  - **No icon, no hiding.** If Windows can't show the icon, closing stops CrayonKat like before, and a window that's already hidden comes back. Otherwise it would run where nobody can stop it.
+  - **The hidden page rests,** like a minimized one: it asks for nothing until it's back.
+  - **Cost:** the hidden window keeps its memory. Closing WebView2 and starting it again on a click would save most of that, but the window would come back slower and go-webview2 isn't made for it.
 - **The page is drawn by WebView2,** through [go-webview2](https://github.com/jchv/go-webview2). It's part of Windows 11 and needs no C compiler, so one laptop still builds for every system. Bringing a browser along, like Electron does, would add more than 100 MB. WebView2 runs in processes of its own, which end with CrayonKat.
 - **The same local server as before** is behind it, so every page and every security rule stays the same. Links to other sites open in the real browser.
 - **The download is built as a desktop program,** so no console opens. The log goes to a file with a size limit, an error at the start is shown in a box, and `-version` connects to the terminal it was started from.
 - **The port stays taken until the history is saved.** Closing and opening again quickly would otherwise put two CrayonKats on one history file. The second one waits for the first.
 - **No WebView2:** the page opens in the browser, and a small box stays open to stop CrayonKat. Something has to be there to close.
-- **Windows shutting down** ends it without a goodbye. Checks are saved every 5 seconds, so that's what can be lost.
+- **Windows shutting down** stops it like Quit does. It gets up to 4.5 seconds to save the history, because Windows shows a warning after 5.
 
 ## Who can publish an update
 

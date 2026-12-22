@@ -84,6 +84,11 @@ VersionInfoDescription=CrayonKat Setup
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[Messages]
+; CrayonKat runs on when its window is closed, so closing it may not be enough.
+SetupAppRunningError=CrayonKat is still running.%n%nClose its window. If its icon is still next to the clock, right-click it and choose Quit. Then click OK to continue, or Cancel to exit.
+UninstallAppRunningError=CrayonKat is still running.%n%nClose its window. If its icon is still next to the clock, right-click it and choose Quit. Then click OK to continue, or Cancel to exit.
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 

@@ -67,7 +67,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 	// IPs, not names: a test that needs DNS would blame the internet for a
 	// broken DNS. Empty turns the internet check off.
 	internetHosts := flag.String("internet-hosts", online.DefaultHosts, "IP:port list to test when a check gets no answer, to tell a dead connection from a dead site (empty turns it off)")
-	window := flag.Bool("window", how.window, "show CrayonKat in its own window, and stop when that's closed (Windows only)")
+	window := flag.Bool("window", how.window, "show CrayonKat in its own window. Closing it leaves CrayonKat running next to the clock, unless that is turned off in the settings (Windows only)")
 	showVersion := flag.Bool("version", false, "print the version and stop")
 	flag.Parse()
 	if *showVersion {
@@ -164,7 +164,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 		return internet.Explain(ctx, probe.CheckTarget(ctx, client, m.Target, m.Expect))
 	}
 	if *window {
-		// Someone who closes the window wants it gone, and may open it again
+		// Someone who quits wants it gone, and may open it again
 		// right away. So no 5 seconds for a check that hangs.
 		check = endSoon(ctx, time.Second, check)
 	}
@@ -236,6 +236,10 @@ func run(how start, updated update.Started) (next func() error, err error) {
 			}()
 		}
 	}
+	keep := newBackground(filepath.Join(filepath.Dir(file), "crayonkat-background.json"))
+	if *window && hasWindow() {
+		opts.Background = keep
+	}
 	local := ln.Addr().(*net.TCPAddr).IP.IsLoopback()
 	watched := make(chan struct{}) // Closed once the watch is done.
 	if local {
@@ -298,7 +302,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 			page += "/admin"
 		}
 		go func() {
-			// Closing the window is how people stop it, so it does what Ctrl+C does.
+			// It's closed for good, not hidden, so this does what Ctrl+C does.
 			defer stop()
 			ready := func() {
 				if err := updated.Ready(ctx, version()); err != nil {
@@ -308,7 +312,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 				// back to the old version puts the old number back too.
 				fixAppsEntry(version())
 			}
-			if err := openWindow(ctx, page, filepath.Join(filepath.Dir(file), "crayonkat-window"), ready); err != nil {
+			if err := openWindow(ctx, page, filepath.Join(filepath.Dir(file), "crayonkat-window"), ready, keep, stop); err != nil {
 				slog.Error("stopping, because there's no window", "err", err)
 				if ctx.Err() == nil {
 					showError(err)

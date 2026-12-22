@@ -68,6 +68,9 @@ type Options struct {
 	// to the dashboard while this machine is offline. Nil when there are no
 	// hosts to test.
 	Internet Internet
+	// Background adds the switch for running on without the window. Nil where
+	// there's no window.
+	Background Background
 	// Connection fills the Connection page. Nil means there's none.
 	Connection Connection
 	// Servers are the game servers that page offers.
@@ -84,6 +87,12 @@ type Options struct {
 // Internet is what the dashboard needs from online.Checker.
 type Internet interface {
 	Status() online.Status
+	SetOn(on bool) error
+}
+
+// Background is whether CrayonKat keeps running when its window is closed.
+type Background interface {
+	On() bool
 	SetOn(on bool) error
 }
 
