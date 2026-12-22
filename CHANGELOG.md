@@ -2,6 +2,10 @@
 
 The points of a version show up in the update popup, so keep them short, in plain words and without formatting.
 
+## v0.4.2
+
+- Needs about 200 MB less memory while only the icon next to the clock is left
+
 ## v0.4.1
 
 - DNS has its own page and can be encrypted now, over HTTPS or TLS, with Cloudflare, Google or Quad9

@@ -353,7 +353,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 			page += "/admin"
 		}
 		go func() {
-			// It's closed for good, not hidden, so this does what Ctrl+C does.
+			// It's closed and no icon is left, so this does what Ctrl+C does.
 			defer stop()
 			ready := func() {
 				if err := updated.Ready(ctx, version()); err != nil {

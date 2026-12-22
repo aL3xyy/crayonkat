@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"runtime"
 	"strings"
@@ -28,11 +29,12 @@ func hasWindow() bool {
 }
 
 // openWindow shows the page in a window of its own and returns once that's
-// closed, or ctx ends. With keep on, closing only hides it, and the icon next
-// to the clock brings it back or calls quit. The page is drawn by WebView2, the part of Edge that
-// comes with Windows 11 and most of Windows 10. data is the folder where that
-// keeps its cache and the page's settings. ready is called once it's open.
-func openWindow(ctx context.Context, page, data string, ready func(), keep *background, quit func()) (err error) {
+// closed, or ctx ends. With keep on, only the icon next to the clock stays, and
+// a click there makes a new window or calls quit. The page is drawn by WebView2,
+// the part of Edge that comes with Windows 11 and most of Windows 10. data is
+// the folder where that keeps its cache and the page's settings. ready is called
+// once it's open.
+func openWindow(ctx context.Context, page, data string, ready func(), keep *background, quit func()) error {
 	// Windows sends the clicks to the thread that opened the window. It's never
 	// unlocked, so no other goroutine ends up there.
 	runtime.LockOSThread()
@@ -58,21 +60,53 @@ func openWindow(ctx context.Context, page, data string, ready func(), keep *back
 		return fmt.Errorf("window: %w", err)
 	}
 
+	t, err := newTray(ctx, keep, quit, notify)
+	if err != nil {
+		return err
+	}
+	defer t.Close()
+	last := page // Where the window was closed.
+	if err := showPage(ctx, t, data, &last, ready); err != nil {
+		return err
+	}
+	for t.stays() {
+		if keep.firstTime() {
+			t.balloon("CrayonKat is still running", "Monitoring your network in the background. Right-click the tray icon to quit.")
+		}
+		if !t.wait() {
+			return nil
+		}
+		if err := showPage(ctx, t, data, &last, func() {}); err != nil {
+			// It worked before, so CrayonKat goes on and the browser has to do.
+			slog.Error("open the window again, using the browser", "err", err)
+			if err := openBrowser(page); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// showPage makes the window and returns once it's closed. Its memory is free
+// again then. last is the page it starts with, and then the one it was closed on.
+func showPage(ctx context.Context, t *tray, data string, last *string, ready func()) (err error) {
 	// Without a WebView2 that's ready, go-webview2 crashes on a nil pointer.
-	// Either the window was closed in that first moment, which is fine, or
-	// it's still there and WebView2 didn't start.
+	// The tray holds back an X in that moment, so then WebView2 didn't start.
 	defer func() {
 		r := recover()
 		if r == nil {
 			return
 		}
 		slog.Warn("window crashed", "err", r)
-		if findWindow() != 0 {
+		t.page = nil
+		if hwnd := ownWindow(); hwnd != 0 {
+			t.drop(hwnd)
 			err = errors.New("WebView2, the part of Windows that draws the window, didn't start. " +
 				"Restarting the computer may help, or installing the WebView2 Runtime from Microsoft again")
 		}
 	}()
 	width, height := windowSize()
+	post(t.hwnd, msgPlace, 0, 0)
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		DataPath:  data,
 		AutoFocus: true,
@@ -81,9 +115,17 @@ func openWindow(ctx context.Context, page, data string, ready func(), keep *back
 		},
 	})
 	if w == nil {
+		// The empty window is there already.
+		t.page = nil
+		if hwnd := ownWindow(); hwnd != 0 {
+			t.drop(hwnd)
+		}
 		return fmt.Errorf("window: WebView2 didn't start")
 	}
 	hwnd := uintptr(w.Window())
+	if t.page == nil {
+		t.watch(hwnd)
+	}
 	if err := w.Bind("crayonkatOpen", openLink); err != nil {
 		return fmt.Errorf("window: %w", err)
 	}
@@ -93,9 +135,18 @@ func openWindow(ctx context.Context, page, data string, ready func(), keep *back
 	if err := w.Bind("crayonkatMinimized", func() bool { return isMinimized(hwnd) || !isVisible(hwnd) }); err != nil {
 		return fmt.Errorf("window: %w", err)
 	}
+	home := *last
+	if err := w.Bind("crayonkatAt", func(url string) {
+		if sameSite(url, home) {
+			*last = url
+		}
+	}); err != nil {
+		return fmt.Errorf("window: %w", err)
+	}
+	// After the Binds. They run in this order in the page, and the script uses them.
 	w.Init(windowScript)
-	newDesk(ctx, hwnd, keep, quit, func(away bool) { w.Eval(fmt.Sprintf("crayonkatAway(%t)", away)) })
-	w.Navigate(page)
+	t.started(func(away bool) { w.Eval(fmt.Sprintf("crayonkatAway(%t)", away)) })
+	w.Navigate(home)
 	ready()
 	// Destroy only sends a message to the window, so it works from here.
 	defer context.AfterFunc(ctx, w.Destroy)()
@@ -123,6 +174,7 @@ const windowScript = `
   Object.defineProperty(document,"hidden",{get:function(){return away}});
   window.crayonkatAway=function(now){away=now;document.dispatchEvent(new Event("visibilitychange"))};
   // It can already be minimized when a page opens.
+  crayonkatAt(location.href);
   crayonkatMinimized().then(function(now){if(now)crayonkatAway(now)});
   var last;
   function theme(){
@@ -191,9 +243,46 @@ func findWindow() uintptr {
 	return hwnd
 }
 
+// ownWindow is findWindow only for the window of this process.
+func ownWindow() uintptr {
+	hwnd := findWindow()
+	if hwnd == 0 || processOf(hwnd) != windows.GetCurrentProcessId() {
+		return 0
+	}
+	return hwnd
+}
+
+func processOf(hwnd uintptr) uint32 {
+	var id uint32
+	_, _, _ = user32.NewProc("GetWindowThreadProcessId").Call(hwnd, uintptr(unsafe.Pointer(&id)))
+	return id
+}
+
+func findTray() uintptr {
+	hwnd, _, _ := user32.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(trayClass))), 0)
+	return hwnd
+}
+
+// sameSite says if two addresses are on the same server.
+func sameSite(a, b string) bool {
+	x, err := url.Parse(a)
+	if err != nil {
+		return false
+	}
+	y, err := url.Parse(b)
+	return err == nil && x.Scheme == y.Scheme && x.Host == y.Host
+}
+
 // showRunning brings the window of the CrayonKat that's already running to the
-// front, also when it was closed and only the icon is left. If that one has no window, its page opens in the browser.
+// front, also when it was closed and only the icon is left. If that one has no
+// window, its page opens in the browser.
 func showRunning(url string) error {
+	if hwnd := findTray(); hwnd != 0 {
+		// Windows only lets the program in front hand that on.
+		_, _, _ = user32.NewProc("AllowSetForegroundWindow").Call(uintptr(processOf(hwnd)))
+		post(hwnd, msgOpen, 0, 0)
+		return nil
+	}
 	hwnd := findWindow()
 	if hwnd == 0 {
 		return openBrowser(url)

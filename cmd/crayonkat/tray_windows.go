@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"syscall"
 	"time"
@@ -18,12 +19,13 @@ const (
 	msgSize       = 0x0005
 	msgClose      = 0x0010
 	msgEndSession = 0x0016
-	msgShowWindow = 0x0018
 	msgLeftUp     = 0x0202
 	msgRightUp    = 0x0205
 	msgBalloon    = 0x0405     // NIN_BALLOONUSERCLICK: a click on the message.
 	msgTray       = 0x8000 + 1 // Ours: something happened on the icon. go-webview2 uses 0x8000.
 	msgSetting    = 0x8000 + 2 // Ours: the setting changed.
+	msgOpen       = 0x8000 + 3 // Ours: show the window. A second start sends it.
+	msgPlace      = 0x8000 + 4 // Ours: put the new window where the last one was.
 )
 
 // What ShowWindow takes.
@@ -33,127 +35,192 @@ const (
 	showRestore = 9
 )
 
-// desk is the window together with its icon next to the clock. Everything in
-// here runs on the window's thread.
-type desk struct {
+const trayClass = "CrayonKatTray"
+
+// tray is the icon next to the clock, with a small window of its own that nobody
+// sees. Windows sends the clicks there. It stays when the real window is closed,
+// because that one brings a whole browser along: about 200 MB, also while it's
+// hidden. Everything in here runs on the thread that made it.
+type tray struct {
 	ctx  context.Context
 	hwnd uintptr
 	keep *background
-	quit func()          // Stops CrayonKat, like Ctrl+C.
-	away func(away bool) // Nobody can see the page, or can again.
+	quit func() // Stops CrayonKat, like Ctrl+C.
+	show func(do uintptr, n notifyIcon) bool
 
-	old         uintptr // What handled the messages before. It still gets nearly all of them.
-	taskbarMade uint32  // Sent when the taskbar starts again or the display scaling changes.
-	icon        bool    // It's next to the clock.
-	hidden      bool
-	minimized   bool
-	isAway      bool
+	taskbarMade uint32 // Sent when the taskbar starts again or the display scaling changes.
+	icon        bool   // It's next to the clock.
+	waiting     bool   // Only the icon is left.
+	open        bool   // The window should come back.
+	page        *pageWindow
+	place       *placement // Of the last window.
 }
 
-// newDesk takes over the window's messages. It must run on its thread.
-func newDesk(ctx context.Context, hwnd uintptr, keep *background, quit func(), away func(bool)) *desk {
-	d := &desk{ctx: ctx, hwnd: hwnd, keep: keep, quit: quit, away: away, minimized: isMinimized(hwnd)}
-	d.isAway = d.minimized
-	name := windows.StringToUTF16Ptr("TaskbarCreated")
-	made, _, _ := user32.NewProc("RegisterWindowMessageW").Call(uintptr(unsafe.Pointer(name)))
-	d.taskbarMade = uint32(made)
-	darkMenus()
-	const windowProc = ^uintptr(3) // GWLP_WNDPROC, which is -4.
-	d.old, _, _ = user32.NewProc("SetWindowLongPtrW").Call(hwnd, windowProc, windows.NewCallback(d.message))
-	d.matchSetting()
-	// The switch is clicked on a page, so that comes from another thread.
-	keep.onChange(func() { _, _, _ = user32.NewProc("PostMessageW").Call(hwnd, msgSetting, 0, 0) })
-	return d
-}
-
-func (d *desk) message(hwnd, msg, w, l uintptr) uintptr {
-	switch msg {
-	case msgClose:
-		if d.hideInstead() {
-			return 0
+// theTray gets the messages. There's one for each program. Windows calls the
+// same function for all of them, because Go can only make about 2000 of those
+// and never frees one.
+var (
+	theTray  *tray
+	trayProc = windows.NewCallback(func(hwnd, msg, w, l uintptr) uintptr {
+		if theTray != nil {
+			if theTray.message(hwnd, msg, w, l) {
+				return 0
+			}
 		}
+		r, _, _ := user32.NewProc("DefWindowProcW").Call(hwnd, msg, w, l)
+		return r
+	})
+)
+
+// windowClassEx is WNDCLASSEXW.
+type windowClassEx struct {
+	size, style                        uint32
+	proc                               uintptr
+	classExtra, windowExtra            int32
+	instance, icon, cursor, background uintptr
+	menu, name                         *uint16
+	smallIcon                          uintptr
+}
+
+func newTray(ctx context.Context, keep *background, quit func(), show func(uintptr, notifyIcon) bool) (*tray, error) {
+	self, _, _ := kernel32.NewProc("GetModuleHandleW").Call(0)
+	name := windows.StringToUTF16Ptr(trayClass)
+	class := windowClassEx{proc: trayProc, instance: self, name: name}
+	class.size = uint32(unsafe.Sizeof(class))
+	// Fails if it's there already, and then making the window works anyway.
+	_, _, _ = user32.NewProc("RegisterClassExW").Call(uintptr(unsafe.Pointer(&class)))
+	const toolWindow = 0x80 // WS_EX_TOOLWINDOW: not in Alt+Tab.
+	// A normal window that's never shown. One only for messages wouldn't hear
+	// that the taskbar is new or the computer shuts down.
+	hwnd, _, err := user32.NewProc("CreateWindowExW").Call(toolWindow, uintptr(unsafe.Pointer(name)),
+		uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(windowTitle))), 0, 0, 0, 0, 0, 0, 0, self, 0)
+	if hwnd == 0 {
+		return nil, fmt.Errorf("make the tray icon's window: %w", err)
+	}
+	t := &tray{ctx: ctx, hwnd: hwnd, keep: keep, quit: quit, show: show}
+	made, _, _ := user32.NewProc("RegisterWindowMessageW").Call(uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("TaskbarCreated"))))
+	t.taskbarMade = uint32(made)
+	theTray = t
+	darkMenus()
+	t.matchSetting()
+	// The switch is clicked on a page, so that comes from another thread.
+	keep.onChange(func() { post(hwnd, msgSetting, 0, 0) })
+	return t, nil
+}
+
+// Close takes the icon away.
+func (t *tray) Close() {
+	t.keep.onChange(func() {})
+	t.removeIcon()
+	theTray = nil
+	_, _, _ = user32.NewProc("DestroyWindow").Call(t.hwnd)
+}
+
+func post(hwnd, msg, w, l uintptr) { _, _, _ = user32.NewProc("PostMessageW").Call(hwnd, msg, w, l) }
+func send(hwnd, msg, w, l uintptr) { _, _, _ = user32.NewProc("SendMessageW").Call(hwnd, msg, w, l) }
+
+// message says if it dealt with one.
+func (t *tray) message(hwnd, msg, w, l uintptr) bool {
+	switch msg {
 	case msgTray:
 		switch l {
 		case msgLeftUp, msgBalloon:
-			showWindow(hwnd)
+			t.openPage()
 		case msgRightUp:
-			d.menu()
+			t.menu()
 		}
-		return 0
-	case msgSetting, uintptr(d.taskbarMade):
+	case msgOpen:
+		t.openPage()
+	case msgPlace:
+		t.putBack()
+	case msgSetting, uintptr(t.taskbarMade):
 		if msg != msgSetting {
 			// After a restart of the taskbar the icon is gone, after a new
 			// scaling it's still there and adding it again would fail. Taking
 			// it off first works for both.
-			d.notify(iconDelete, notifyIcon{})
-			d.icon = false
+			t.show(iconDelete, t.about(notifyIcon{}))
+			t.icon = false
 		}
-		d.matchSetting()
-		return 0
+		t.matchSetting()
+	case msgClose:
+		t.quit()
 	case msgEndSession:
-		if w != 0 {
-			d.sessionEnds()
+		if w == 0 {
+			return false
 		}
-	case msgDestroy:
-		d.removeIcon()
-	}
-	r, _, _ := user32.NewProc("CallWindowProcW").Call(d.old, hwnd, msg, w, l)
-	switch msg {
-	case msgSize:
-		const minimized = 1 // SIZE_MINIMIZED
-		d.minimized = w == minimized
-		d.tell()
-	case msgShowWindow:
-		d.hidden = w == 0
-		d.tell()
-	}
-	return r
-}
-
-// tell lets the page rest while nobody can see it.
-func (d *desk) tell() {
-	if away := d.hidden || d.minimized; away != d.isAway {
-		d.isAway = away
-		d.away(away)
-	}
-}
-
-// hideInstead hides a window that was closed, and says if it did. Without an
-// icon there would be no way back to it, so then it really closes. The same
-// when CrayonKat is stopping, like for an update.
-func (d *desk) hideInstead() bool {
-	if d.ctx.Err() != nil || !d.keep.On() {
+		t.sessionEnds()
+	default:
 		return false
-	}
-	d.addIcon()
-	if !d.icon {
-		return false
-	}
-	_, _, _ = user32.NewProc("ShowWindow").Call(d.hwnd, showHide)
-	if d.keep.firstTime() {
-		d.balloon("CrayonKat is still running", "Monitoring your network in the background. Right-click the tray icon to quit.")
 	}
 	return true
 }
 
-// matchSetting adds or takes off the icon. The setting is changed in the
-// window or in a browser. A hidden window comes back when there's no icon, or
-// CrayonKat would run where nobody can stop it.
-func (d *desk) matchSetting() {
-	keep := d.keep.On()
-	if keep {
-		d.addIcon()
-		// A taskbar that's just starting can be too busy to answer.
-		for try := 0; !d.icon && d.hidden && try < 4; try++ {
-			time.Sleep(500 * time.Millisecond)
-			d.addIcon()
+// stays is true if CrayonKat goes on after the window was closed. Without an icon
+// there would be no way back to it. The same when CrayonKat is stopping, like
+// for an update.
+func (t *tray) stays() bool {
+	if t.ctx.Err() != nil || !t.keep.On() {
+		return false
+	}
+	t.addIcon()
+	return t.icon
+}
+
+// openPage shows the window, or has wait return for a new one.
+func (t *tray) openPage() {
+	if t.page != nil {
+		t.page.closing = false
+		showWindow(t.page.hwnd)
+		return
+	}
+	t.open = true
+}
+
+// wait returns once the window should open again, or false if CrayonKat stops.
+// A click can come before it, while the last window goes away.
+func (t *tray) wait() bool {
+	t.waiting = true
+	defer func() { t.open, t.waiting = false, false }()
+	// Any message wakes it up.
+	defer context.AfterFunc(t.ctx, func() { post(t.hwnd, 0, 0, 0) })()
+	if t.keep.On() != t.icon { // It changed just now.
+		t.matchSetting()
+	}
+	var m struct {
+		hwnd    uintptr
+		message uint32
+		w, l    uintptr
+		time    uint32
+		x, y    int32
+		_       uint32
+	}
+	for !t.open && t.ctx.Err() == nil {
+		got, _, _ := user32.NewProc("GetMessageW").Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
+		if int32(got) == -1 {
+			return false // Can't happen with these arguments. Never spin, though.
 		}
+		_, _, _ = user32.NewProc("DispatchMessageW").Call(uintptr(unsafe.Pointer(&m)))
 	}
-	if d.hidden && (!keep || !d.icon) {
-		showWindow(d.hwnd)
+	return t.ctx.Err() == nil
+}
+
+// matchSetting adds or takes off the icon. The setting is changed in the
+// window or in a browser. A closed window comes back when there's no icon, or
+// CrayonKat would run where nobody can stop it.
+func (t *tray) matchSetting() {
+	keep := t.keep.On()
+	if keep {
+		t.addIcon()
+		// A taskbar that's just starting can be too busy to answer.
+		for try := 0; !t.icon && t.waiting && try < 4; try++ {
+			time.Sleep(500 * time.Millisecond)
+			t.addIcon()
+		}
+	} else {
+		t.removeIcon()
 	}
-	if !keep {
-		d.removeIcon()
+	if !t.icon && t.waiting {
+		t.open = true
 	}
 }
 
@@ -161,13 +228,13 @@ func (d *desk) matchSetting() {
 // Windows ends the program as soon as this returns, so it waits for the history
 // to be saved. The program ends by itself when that's done. Windows allows 5
 // seconds before it says that CrayonKat is holding things up.
-func (d *desk) sessionEnds() {
-	d.quit()
+func (t *tray) sessionEnds() {
+	t.quit()
 	time.Sleep(4500 * time.Millisecond)
 }
 
 // menu is what a right-click on the icon opens.
-func (d *desk) menu() {
+func (t *tray) menu() {
 	const (
 		text, grayLine                    = 0x0000, 0x0800 // MF_STRING, MF_SEPARATOR
 		rightAlign, bottomAlign           = 0x0008, 0x0020
@@ -190,18 +257,20 @@ func (d *desk) menu() {
 	_, _, _ = user32.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&at)))
 	// Without these two calls the menu stays open when people click elsewhere.
 	// Microsoft's page for TrackPopupMenu says to do it like this.
-	_, _, _ = user32.NewProc("SetForegroundWindow").Call(d.hwnd)
+	_, _, _ = user32.NewProc("SetForegroundWindow").Call(t.hwnd)
 	choice, _, _ := user32.NewProc("TrackPopupMenu").Call(menu, rightAlign|bottomAlign|returnChoice|rightButton,
-		uintptr(at.x), uintptr(at.y), 0, d.hwnd, 0)
-	_, _, _ = user32.NewProc("PostMessageW").Call(d.hwnd, 0, 0, 0)
+		uintptr(at.x), uintptr(at.y), 0, t.hwnd, 0)
+	_, _, _ = user32.NewProc("PostMessageW").Call(t.hwnd, 0, 0, 0)
 	switch choice {
 	case open:
-		showWindow(d.hwnd)
+		t.openPage()
 	case quit:
 		// Saving the history can take some seconds. Gone at once feels right.
-		_, _, _ = user32.NewProc("ShowWindow").Call(d.hwnd, showHide)
-		d.removeIcon()
-		d.quit()
+		if t.page != nil {
+			_, _, _ = user32.NewProc("ShowWindow").Call(t.page.hwnd, showHide)
+		}
+		t.removeIcon()
+		t.quit()
 	}
 }
 
@@ -255,35 +324,41 @@ const (
 	hasMessage, hasIcon, hasTip, hasInfo uint32 = 0x01, 0x02, 0x04, 0x10
 )
 
-func (d *desk) notify(do uintptr, n notifyIcon) bool {
-	n.size, n.hwnd, n.id = uint32(unsafe.Sizeof(n)), d.hwnd, iconID
+// about fills in which icon it is.
+func (t *tray) about(n notifyIcon) notifyIcon {
+	n.size, n.hwnd, n.id = uint32(unsafe.Sizeof(n)), t.hwnd, iconID
+	return n
+}
+
+// notify hands it to Windows.
+func notify(do uintptr, n notifyIcon) bool {
 	ok, _, _ := shell32.NewProc("Shell_NotifyIconW").Call(do, uintptr(unsafe.Pointer(&n)))
 	return ok != 0
 }
 
-func (d *desk) addIcon() {
-	if d.icon {
+func (t *tray) addIcon() {
+	if t.icon {
 		return
 	}
 	n := notifyIcon{flags: hasMessage | hasIcon | hasTip, callback: msgTray, icon: smallIcon()}
 	copy(n.tip[:len(n.tip)-1], windows.StringToUTF16(windowTitle))
-	if d.icon = d.notify(iconAdd, n); !d.icon {
+	if t.icon = t.show(iconAdd, t.about(n)); !t.icon {
 		slog.Warn("no icon next to the clock, so closing the window stops CrayonKat")
 	}
 }
 
-func (d *desk) removeIcon() {
-	if d.icon {
-		d.notify(iconDelete, notifyIcon{})
-		d.icon = false
+func (t *tray) removeIcon() {
+	if t.icon {
+		t.show(iconDelete, t.about(notifyIcon{}))
+		t.icon = false
 	}
 }
 
-func (d *desk) balloon(title, text string) {
+func (t *tray) balloon(title, text string) {
 	n := notifyIcon{flags: hasInfo}
 	copy(n.infoTitle[:len(n.infoTitle)-1], windows.StringToUTF16(title))
 	copy(n.info[:len(n.info)-1], windows.StringToUTF16(text))
-	d.notify(iconModify, n)
+	t.show(iconModify, t.about(n))
 }
 
 // smallIcon is the program's own icon in the size of the ones next to the
@@ -315,4 +390,113 @@ func showWindow(hwnd uintptr) {
 	}
 	_, _, _ = user32.NewProc("ShowWindow").Call(hwnd, how)
 	_, _, _ = user32.NewProc("SetForegroundWindow").Call(hwnd)
+}
+
+// placement is WINDOWPLACEMENT: where a window is, and where it goes when it's
+// no longer maximized.
+type placement struct {
+	size, flags, show uint32
+	points            [4]int32
+	normal            [4]int32
+}
+
+// pageWindow is the window with the page, while it's open.
+type pageWindow struct {
+	hwnd      uintptr
+	old       uintptr // What handles its messages. It still gets all of them.
+	away      func(bool)
+	ready     bool // WebView2 has started.
+	closing   bool // Closed before that.
+	minimized bool
+}
+
+var pageProc = windows.NewCallback(func(hwnd, msg, w, l uintptr) uintptr {
+	t := theTray
+	if t == nil || t.page == nil || t.page.hwnd != hwnd {
+		r, _, _ := user32.NewProc("DefWindowProcW").Call(hwnd, msg, w, l)
+		return r
+	}
+	p := t.page
+	switch msg {
+	case msgClose:
+		if isVisible(hwnd) {
+			t.notePlace(hwnd)
+		}
+		if !p.ready {
+			// go-webview2 can't be stopped halfway: the browser would stay
+			// behind. So it's only out of sight until started closes it.
+			p.closing = true
+			_, _, _ = user32.NewProc("ShowWindow").Call(hwnd, showHide)
+			if !t.keep.On() || !t.icon {
+				t.quit()
+			}
+			return 0
+		}
+	case msgDestroy:
+		t.page = nil
+	}
+	r, _, _ := user32.NewProc("CallWindowProcW").Call(p.old, hwnd, msg, w, l)
+	const minimized = 1 // SIZE_MINIMIZED
+	if now := w == minimized; msg == msgSize && now != p.minimized {
+		p.minimized = now
+		if p.ready {
+			p.away(now) // Nobody can see the page, or can again.
+		}
+	}
+	return r
+})
+
+const windowProc = ^uintptr(3) // GWLP_WNDPROC, which is -4.
+
+// watch takes over the messages of a new window, while WebView2 still starts.
+func (t *tray) watch(hwnd uintptr) {
+	p := &pageWindow{hwnd: hwnd, minimized: isMinimized(hwnd)}
+	p.old, _, _ = user32.NewProc("GetWindowLongPtrW").Call(hwnd, windowProc)
+	t.page = p
+	t.open = false // Here it is.
+	_, _, _ = user32.NewProc("SetWindowLongPtrW").Call(hwnd, windowProc, pageProc)
+}
+
+// drop takes away a window in which WebView2 didn't start. go-webview2 would
+// end the message loop with it, and that would close the box that says why. So it
+// doesn't hear about it.
+func (t *tray) drop(hwnd uintptr) {
+	t.page = nil
+	_, _, _ = user32.NewProc("SetWindowLongPtrW").Call(hwnd, windowProc, pageProc)
+	_, _, _ = user32.NewProc("DestroyWindow").Call(hwnd)
+}
+
+// started is called once WebView2 runs in the window.
+func (t *tray) started(away func(bool)) {
+	t.page.away, t.page.ready = away, true
+	if t.page.closing {
+		post(t.page.hwnd, msgClose, 0, 0)
+	}
+}
+
+func (t *tray) notePlace(hwnd uintptr) {
+	var p placement
+	p.size = uint32(unsafe.Sizeof(p))
+	if ok, _, _ := user32.NewProc("GetWindowPlacement").Call(hwnd, uintptr(unsafe.Pointer(&p))); ok != 0 {
+		t.place = &p
+	}
+}
+
+// putBack watches a new window and moves it to where the last one was. It's
+// asked for before the window is made, so it runs in the first moment, before
+// anybody can click there and before there's anything to see in it.
+func (t *tray) putBack() {
+	hwnd := ownWindow()
+	if hwnd == 0 || t.page != nil {
+		return
+	}
+	t.watch(hwnd)
+	if t.place != nil {
+		p := *t.place
+		const normal, minimized = 1, 2 // SW_SHOWNORMAL, SW_SHOWMINIMIZED
+		if p.show == minimized {
+			p.show = normal
+		}
+		_, _, _ = user32.NewProc("SetWindowPlacement").Call(hwnd, uintptr(unsafe.Pointer(&p)))
+	}
 }
