@@ -42,6 +42,7 @@ type connectionPage struct {
 	Played           []playedMonth // Newest first.
 	Playing          string        // The game that runs now.
 	Follow           bool          // It notices games by itself.
+	Cards            []placedCard  // Where the parts of the page are.
 }
 
 // serverRow is a game server in the list.
@@ -107,6 +108,7 @@ func (a *admin) connectionView(ctx context.Context) connectionPage {
 		return p
 	}
 	p.Riot = a.riotNotices(s.Servers)
+	p.Cards = placeCards(a.menu.layout())
 	p.State = placeState(s.Verdict.State)
 	p.Cat = cats[gaming]
 	p.Lead, p.Word, p.Tail, p.Note = verdictText(s)

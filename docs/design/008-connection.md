@@ -349,6 +349,18 @@ From the same minutes: the day in six parts of four hours, over the last 30 days
 - **Sorted by the clock on the wall.** The database has UTC, and India is half an hour off from it. So it reads parts of 15 minutes, which fits every time zone, and Go sorts them.
 - **The lowest is a whole minute,** because the sums don't have the lowest single ping. The page says so.
 
+### Own layout
+
+"Edit layout" turns every card into a low tile, so all of them fit on the screen, and lets people drag them above, below or next to another one.
+
+- **Rows of one or two cards.** Three would be too narrow for the chart and the lists. The cards look at their own width, not the window's, so half a row looks like a small window.
+- **Saved by CrayonKat, next to the menu pins.** The app window and a browser show the same, and the page arrives in the right order instead of jumping there.
+- **A list that's read gets cleaned.** Unknown cards go, doubles go, missing ones come last. A file from another version can't hide a card.
+- **Reset saves nothing** instead of the usual order. If that changes in a later version, people who never moved a card get the new one.
+- **Dragging only changes order and width.** The elements stay where they are in the document until the card is dropped, because the browser lets go of an element that's taken out while it's held.
+- **The arrow keys do the same,** for people who can't or don't want to drag.
+- **The headline and a message from Riot stay on top.** They're what someone opens the page for.
+
 ## Effect while playing
 
 A tool that looks for lag must not cause any.
@@ -382,8 +394,9 @@ A tool that looks for lag must not cause any.
 8. ✅ Best time to play.
 9. ✅ What the spikes look like.
 10. ✅ Detours.
-11. Linux, macOS and Docker.
-12. The measurement during a real match.
+11. ✅ Own layout.
+12. Linux, macOS and Docker.
+13. The measurement during a real match.
 
 ## Risks
 

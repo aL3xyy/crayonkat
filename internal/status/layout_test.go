@@ -1,0 +1,108 @@
+package status
+
+import (
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/aL3xyy/crayonkat/internal/connection"
+)
+
+const usualLayout = "path|chart|servers|way|best|played|outages"
+
+func TestLayoutIsCleaned(t *testing.T) {
+	tests := []struct{ name, saved, want string }{
+		{"nothing saved", "", usualLayout},
+		{"own order", "chart|way,best|path|servers|outages,played", "chart|way,best|path|servers|outages,played"},
+		{"a card this version doesn't have", "chart,future|path|servers|way|best|played|outages", "chart|path|servers|way|best|played|outages"},
+		{"a card the file doesn't know", "chart,best|path", "chart,best|path|servers|way|played|outages"},
+		{"twice", "chart,chart|path,chart|servers|way|best|played|outages", "chart|path|servers|way|best|played|outages"},
+		{"three in a row", "way,best,outages|path|chart|servers|played", "way,best|outages|path|chart|servers|played"},
+		{"rubbish", "|,,|<b>", usualLayout},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := joinLayout(cleanLayout(splitLayout(tt.saved))); got != tt.want {
+				t.Errorf("got  %s\nwant %s", got, tt.want)
+			}
+		})
+	}
+}
+
+// The pins and the layout share a file, so saving one must keep the other.
+func TestLayoutIsSaved(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "menu.json")
+	m := NewMenu(path)
+	const own = "way,best|chart|path|servers|played|outages"
+	if err := m.Arrange(splitLayout(own)); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Pin("alerts", false); err != nil {
+		t.Fatal(err)
+	}
+	m = NewMenu(path) // A restart.
+	if got := joinLayout(m.layout()); got != own {
+		t.Errorf("after a restart: %s", got)
+	}
+	if err := m.Arrange(nil); err != nil { // Reset.
+		t.Fatal(err)
+	}
+	if got := joinLayout(m.layout()); got != usualLayout {
+		t.Errorf("after a reset: %s", got)
+	}
+	if got := top(NewMenu(path)); got != "connection status admin" {
+		t.Errorf("the pins changed: %q", got)
+	}
+	// The usual order isn't saved, so a later version can change it.
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "layout") {
+		t.Errorf("a reset still saves a layout: %s", data)
+	}
+}
+
+func TestLayoutNotSaved(t *testing.T) {
+	m := NewMenu(filepath.Join(t.TempDir(), "missing", "menu.json"))
+	if err := m.Arrange(splitLayout("chart|path")); err == nil {
+		t.Fatal("no error for a folder that isn't there")
+	}
+	if got := joinLayout(m.layout()); got != usualLayout {
+		t.Errorf("a layout that wasn't saved still shows: %s", got)
+	}
+}
+
+func TestLayoutOnThePage(t *testing.T) {
+	ms, _, _ := newTestMonitors(t)
+	h := Handler(NewStore(nil), Options{Monitors: ms, Alerts: newTestControl(t, ""), Menu: NewMenu(""), Connection: &fakeConnection{status: connection.Status{On: true}}})
+	order := func() string {
+		var ids []string
+		for _, s := range strings.Split(do(h, "GET", "/admin/connection", nil).Body.String(), ` data-part="`)[1:] {
+			id, _, _ := strings.Cut(s, `"`)
+			ids = append(ids, id)
+		}
+		return strings.Join(ids, " ")
+	}
+	if got := order(); got != "path chart servers way best played outages" {
+		t.Errorf("at first: %s", got)
+	}
+	if rec := do(h, "POST", "/admin/connection/layout", url.Values{"rows": {"best,chart|outages|path|servers|way|played"}}); rec.Code != http.StatusNoContent {
+		t.Fatalf("save = %d", rec.Code)
+	}
+	if got := order(); got != "best chart outages path servers way played" {
+		t.Errorf("after a change: %s", got)
+	}
+	// A narrow card next to a wide one gets a third of the row. Not data-by:
+	// the tabs of the best time card use that, and look for it above them too.
+	if body := do(h, "GET", "/admin/connection", nil).Body.String(); !strings.Contains(body, `data-part="best" data-mate="chart" style="grid-column:span 2"`) || !strings.Contains(body, `data-part="chart" data-mate="best" style="grid-column:span 4"`) {
+		t.Error("the widths are wrong")
+	}
+	do(h, "POST", "/admin/connection/layout", url.Values{"rows": {""}})
+	if got := order(); got != "path chart servers way best played outages" {
+		t.Errorf("after a reset: %s", got)
+	}
+}

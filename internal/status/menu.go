@@ -30,8 +30,9 @@ type navPage struct {
 	Open           bool // the page being shown
 }
 
-// Menu remembers which pages are pinned to the top. It's saved here and not
-// in the browser, so the app window and a browser show the same.
+// Menu remembers which pages are pinned to the top, and where the cards of the
+// Connection page are. It's saved here and not in the browser, so the app
+// window and a browser show the same.
 type Menu struct {
 	path string
 
@@ -45,6 +46,8 @@ type Menu struct {
 type menuFile struct {
 	Top []string `json:"top"`
 	Off []string `json:"off,omitempty"`
+	// Layout is the rows of the Connection page, nothing for the usual ones.
+	Layout [][]string `json:"layout,omitempty"`
 }
 
 // NewMenu reads the pins saved at path. An empty path keeps them in memory
@@ -119,13 +122,18 @@ func (m *Menu) Pin(id string, on bool) error {
 	defer m.mu.Unlock()
 	is := func(other string) bool { return other == id }
 	// New lists, so a save that fails leaves the old ones.
-	next := menuFile{Top: m.top(), Off: slices.DeleteFunc(slices.Clone(m.saved.Off), is)}
+	next := menuFile{Layout: m.saved.Layout, Top: m.top(), Off: slices.DeleteFunc(slices.Clone(m.saved.Off), is)}
 	if !on {
 		next.Top = slices.DeleteFunc(next.Top, is)
 		next.Off = append(next.Off, id)
 	} else if !slices.Contains(next.Top, id) {
 		next.Top = append(next.Top, id)
 	}
+	return m.save(next)
+}
+
+// save keeps next, unless it can't be written. Needs m.mu.
+func (m *Menu) save(next menuFile) error {
 	if m.path != "" {
 		data, err := json.Marshal(next)
 		if err == nil {
