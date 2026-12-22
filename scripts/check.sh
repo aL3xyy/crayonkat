@@ -45,4 +45,14 @@ if [ "$(go env CGO_ENABLED)" = 1 ]; then
 else
 	echo "SKIP  go test -race (no C compiler here, CI runs it)"
 fi
+# The pages in a real browser. Only on Windows, like the Connection page, and
+# only once the tools are there: see e2e/README.md.
+if [ "$(go env GOOS)" != windows ]; then
+	echo "SKIP  browser tests (Windows only so far, CI runs them)"
+elif [ ! -d e2e/node_modules ]; then
+	echo "SKIP  browser tests (not set up here, see e2e/README.md; CI runs them)"
+else
+	step "browser tests" bash -c "cd e2e && npx playwright test --reporter=line"
+fi
+
 exit "$failed"

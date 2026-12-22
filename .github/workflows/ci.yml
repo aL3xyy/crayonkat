@@ -66,3 +66,33 @@ jobs:
       - uses: actions/checkout@v7
       - name: build and try the image
         run: scripts/docker-test.sh
+
+  # Opens the real app in a browser and uses the pages like a person would.
+  # Windows, because the Connection page only works there so far.
+  browser:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: install the test tools
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --only-shell chromium
+      - name: browser tests
+        working-directory: e2e
+        run: npx playwright test
+      # What happened, step by step, for `npx playwright show-trace`.
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-test-results
+          path: e2e/test-results/
+          retention-days: 7

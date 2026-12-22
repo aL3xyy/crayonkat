@@ -1,0 +1,11 @@
+{
+  "name": "crayonkat-browser-tests",
+  "private": true,
+  "description": "Opens the real app in a browser and tries the pages the way a person would.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
