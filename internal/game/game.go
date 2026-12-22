@@ -1,0 +1,51 @@
+// Package game finds out which of the games we know is running, only by the
+// names of the running programs. It never opens a game, reads its memory or
+// touches its files. An anti-cheat has no reason to mind.
+package game
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// programs are the names games run under, in lower case. The launchers and
+// anti-cheats next to them have others.
+var programs = map[string]string{
+	"valorant-win64-shipping.exe":       "Valorant",
+	"cs2.exe":                           "CS2",
+	"deadlock.exe":                      "Deadlock",
+	"project8.exe":                      "Deadlock", // Its name before the release.
+	"fortniteclient-win64-shipping.exe": "Fortnite",
+	// The old hl2.exe isn't here: dozens of other games are called that.
+	"tf_win64.exe": "TF2",
+	"cod.exe":      "CoD",
+}
+
+// newerCoD is a Call of Duty of one year, like cod25-cod.exe. The ones with sp
+// are the campaign, which you play alone.
+var newerCoD = regexp.MustCompile(`^(cod|mp)\d\d-cod\.exe$`)
+
+// Running returns the games that run now, by their names in our server list.
+func Running() ([]string, error) {
+	names, err := programNames()
+	if err != nil {
+		return nil, err
+	}
+	return find(names), nil
+}
+
+func find(names []string) []string {
+	var games []string
+	for _, name := range names {
+		name = strings.ToLower(name)
+		game := programs[name]
+		if game == "" && newerCoD.MatchString(name) {
+			game = "CoD"
+		}
+		if game != "" && !slices.Contains(games, game) {
+			games = append(games, game)
+		}
+	}
+	return games
+}

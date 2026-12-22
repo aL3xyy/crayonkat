@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/alert"
+	"github.com/aL3xyy/crayonkat/internal/connection"
 	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
@@ -40,7 +41,8 @@ type admin struct {
 	provider   Provider
 	// history is nil without a database.
 	history *history.DB
-	outages outageLog
+	outages lastRead[connection.Outage]
+	played  lastRead[connection.Session]
 
 	lastCheckup lastCheckup
 
@@ -87,6 +89,7 @@ func (a *admin) handler() http.Handler {
 		mux.HandleFunc("POST /admin/connection/test", a.testGame)
 		mux.HandleFunc("POST /admin/connection/checkup", a.checkup)
 		mux.HandleFunc("POST /admin/connection/provider", a.showProvider)
+		mux.HandleFunc("POST /admin/connection/games", a.followGames)
 	}
 	// Even on localhost, any website open in the browser could post a form
 	// to 127.0.0.1 (cross-site request forgery). CrossOriginProtection

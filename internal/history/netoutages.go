@@ -43,7 +43,21 @@ type netLeftOpen struct{}
 
 func (netLeftOpen) save(ctx context.Context, tx *changeTx) error {
 	_, err := tx.ExecContext(ctx, `UPDATE net_outages SET state = 'unseen' WHERE state = 'going'`)
+	if err == nil {
+		_, err = tx.ExecContext(ctx, `UPDATE net_games SET state = 'unseen' WHERE state = 'going'`)
+	}
 	return err
+}
+
+// netState reads a state from the file. One this version doesn't know has an
+// end nobody saw, that's never wrong.
+func netState(text string) connection.OutageState {
+	for s, t := range netStates {
+		if t == text {
+			return s
+		}
+	}
+	return connection.Unseen
 }
 
 func cleanNetOutages(ctx context.Context, tx *sql.Tx, now time.Time) error {
@@ -75,12 +89,7 @@ func (d *DB) netOutages(ctx context.Context, since time.Time) ([]connection.Outa
 		if err := rows.Scan(&start, &end, &state, &cause); err != nil {
 			return nil, err
 		}
-		o := connection.Outage{Start: time.Unix(start, 0), End: time.Unix(end, 0), State: connection.Unseen, Cause: connection.HomeOrProvider}
-		for s, text := range netStates {
-			if text == state {
-				o.State = s
-			}
-		}
+		o := connection.Outage{Start: time.Unix(start, 0), End: time.Unix(end, 0), State: netState(state), Cause: connection.HomeOrProvider}
 		for c, text := range netCauses {
 			if text == cause {
 				o.Cause = c

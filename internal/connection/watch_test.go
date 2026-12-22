@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -53,6 +54,12 @@ func (c *fakeCatalog) Find(id string) (servers.Server, bool) {
 	return servers.Server{}, false
 }
 
+func (c *fakeCatalog) List() []servers.Server {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.list)
+}
+
 func (c *fakeCatalog) Refresh(context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -81,6 +88,7 @@ type fakeNet struct {
 	mu        sync.Mutex
 	router    netip.Addr
 	routerErr error
+	link      ping.Link // Cable if it's empty.
 	dead      map[netip.Addr]bool
 	err       error                        // What every ping ends with, if set.
 	stuck     time.Duration                // How long the next ping hangs.
@@ -91,6 +99,7 @@ type fakeNet struct {
 	overlaps  int  // Pings to an address that another one was on its way to.
 	open      int  // Handles not closed yet.
 	noPings   bool // The internet works, only without pings.
+	games     []string
 }
 
 func (n *fakeNet) set(change func()) {
@@ -173,6 +182,11 @@ func newTestWatch(t *testing.T, n *fakeNet) *Watch {
 		n.set(func() { n.open++ })
 		return &fakeHandle{fakeNet: n}, nil
 	}
+	w.games = func() ([]string, error) {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		return slices.Clone(n.games), nil
+	}
 	w.online = func(context.Context) bool {
 		n.mu.Lock()
 		defer n.mu.Unlock()
@@ -181,7 +195,7 @@ func newTestWatch(t *testing.T, n *fakeNet) *Watch {
 	w.route = func() (ping.Route, error) {
 		n.mu.Lock()
 		defer n.mu.Unlock()
-		return ping.Route{Router: n.router, Link: ping.Cable}, n.routerErr
+		return ping.Route{Router: n.router, Link: cmp.Or(n.link, ping.Cable)}, n.routerErr
 	}
 	return w
 }

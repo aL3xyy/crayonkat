@@ -97,6 +97,32 @@ func TestCheckupAnswer(t *testing.T) {
 	}
 }
 
+// It's in the settings, so on every page, and not on the Connection page itself.
+func TestCheckupInSettings(t *testing.T) {
+	m, _, _ := newTestMonitors(t)
+	c := &fakeConnection{status: connection.Status{On: true}}
+	h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Connection: c})
+	page := func(path string) string { return do(h, "GET", path, nil).Body.String() }
+	for _, path := range []string{"/", "/admin", "/admin/connection"} {
+		if body := page(path); strings.Count(body, `data-pane="checkup"`) != 1 || strings.Count(body, `id="check-run"`) != 1 {
+			t.Errorf("%s: no checkup in the settings", path)
+		}
+	}
+	if strings.Contains(page("/admin/connection/live"), "Checkup") {
+		t.Error("still on the Connection page")
+	}
+	// The same while it's stopped: a page that's open can't know, so Start
+	// asks and says what to do.
+	c.status.On = false
+	if !strings.Contains(page("/admin"), `id="check-run"`) {
+		t.Error("gone while it's stopped")
+	}
+	c.cantPing = true
+	if strings.Contains(page("/admin"), `data-pane="checkup"`) {
+		t.Error("offered where it can't work")
+	}
+}
+
 type fakeProvider struct {
 	name string
 	on   bool

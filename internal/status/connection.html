@@ -6,7 +6,6 @@ asks for "connection-live" every second and copies what changed. */}}
 <style>
 /* Lime is only for the main buttons here, and the light that runs between the
    boxes. With this many numbers and tags in it, nothing would stand out. */
-.cx{--calm:light-dark(#2f7350,#86cfa0)}
 .cx .kw-up{margin:0;background:none;box-shadow:none;color:var(--calm)}
 .cx .st-up{background:var(--chip);color:var(--text)}
 .cx .st-up i{background:var(--calm)}
@@ -160,6 +159,20 @@ asks for "connection-live" every second and copies what changed. */}}
 .log li .dim{font-size:14px}
 .log li .num{font-size:15px;text-align:right}
 .log .now{color:var(--down-t)}
+/* the games: like the outages, with numbers in columns */
+.pl .block-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 18px}
+.pl .block-h>div{flex:1 1 300px}
+.pl .block-h>.follow{flex:none;display:flex;align-items:center;gap:12px;font-size:14.5px}
+.follow form{display:contents}
+.log .pl-r{grid-template-columns:minmax(0,1fr) repeat(4,74px);min-height:58px}
+.pl .pl-h{min-height:32px;color:var(--text-3);font-size:13.5px;text-align:center}
+.pl .pl-h:hover{background:none}
+.pl-n{display:grid;grid-template-columns:30px minmax(0,1fr);column-gap:12px;align-items:center}
+.pl-n .logo{grid-row:1/3;width:26px;height:26px;justify-self:center}
+.pl-n b{font-weight:500}
+.log .pl-n .dim{grid-column:2;grid-row:auto;font-size:13.5px}
+.log .pl-r .num{text-align:center;white-space:nowrap}
+.pl .playing{color:var(--calm)}
 .log .none{margin:0;padding:10px 12px 18px;color:var(--text-2)}
 .addp{width:520px}
 #game-test{width:600px}
@@ -195,24 +208,8 @@ asks for "connection-live" every second and copies what changed. */}}
 .t-out{height:min(44vh,330px);overflow:auto;margin:16px 0 12px;padding-right:8px}
 .t-out .meter{margin-top:14px}
 .t-out .meter i{background:var(--calm)}
-.t-v{margin:0 0 12px}
-.t-v b{display:block;font-size:20px;font-weight:500}
 .t-r{grid-template-columns:minmax(0,1fr) auto 104px}
 .t-r .st{justify-self:end;animation:none}
-#checkup{width:600px}
-#checkup .t-out{height:min(52vh,440px)}
-.steps{margin:0;padding:0 0 0 4px;list-style:none}
-.steps li{display:flex;align-items:center;gap:12px;min-height:44px;color:var(--text-3);transition:color calc(.3s*var(--t))}
-.steps li::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--unknown);transition:background calc(.3s*var(--t)),scale calc(.3s*var(--t)) var(--ease)}
-.steps .now{color:var(--text)}
-.steps .now::before{background:var(--text);scale:1.5}
-.steps .done{color:var(--text-2)}
-.steps .done::before{background:var(--calm)}
-.chk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:10px 4px;border-top:1px solid var(--line)}
-.chk b{font-weight:500}
-.chk .dim,.chk p{grid-column:1/-1;margin:0;font-size:14px}
-.chk p{padding:10px 14px;margin-top:5px;border-radius:14px;background:var(--tile);color:var(--text-2)}
-.chk .st{animation:none}
 .isp{display:flex;align-items:baseline;gap:8px;min-width:0}
 .isp .dim{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .isp .link{color:var(--text-3);font-size:13.5px}
@@ -245,6 +242,11 @@ asks for "connection-live" every second and copies what changed. */}}
   .srv-x{position:absolute;right:8px;top:18px;margin:0}
   .log li{grid-template-columns:minmax(0,1fr) auto}
   .log li .dim{grid-row:2;grid-column:1/-1}
+  .log .pl-h{display:none}
+  .log .pl-r{grid-template-columns:repeat(4,1fr);padding-block:10px}
+  .pl-n{grid-column:1/-1}
+  .log .pl-r .num{text-align:left}
+  .log .pl-r .num::before{content:attr(data-l);display:block;color:var(--text-3);font-size:13px}
 }
 </style></head>
 <body>
@@ -255,14 +257,16 @@ asks for "connection-live" every second and copies what changed. */}}
   <form class="card start" method="post" action="/admin/connection">
     <h2>What Start does</h2>
     <ul>
-      <li>Sends a tiny ping every second to your router, to Cloudflare or Google, and to the game servers you add.</li>
+      <li>Sends a tiny ping every second to your router, to Cloudflare or Google, and to the game servers in your list.</li>
       <li>Keeps going while CrayonKat runs, until you press Stop. It remembers that after a restart.</li>
-      <li>If you add a Valorant server, it also reads Riot's status page, every 5 minutes while this page is open.</li>
-      <li>The checkup, and the name of your provider, only run when you ask for them. They use Cloudflare too.</li>
+      <li>Notices when you start a game it has servers for, and adds the nearest one. It only reads the names of running programs, and you can turn it off.</li>
+      <li>If you have a Valorant server, it also reads Riot's status page, every 5 minutes while this page is open.</li>
+      <li>The checkup in Settings, and the name of your provider, only run when you ask for them. They use Cloudflare too.</li>
       <li>Never touches your games. The results stay on this computer.</li>
     </ul>
     <button class="btn btn-primary btn-lg" name="on" value="1">Start</button>
   </form>
+  {{if .Played}}{{template "connection-played" .}}{{end}}
   {{if .Outages}}{{template "connection-outages" .}}{{end}}
 {{else}}
   <div id="live">{{template "connection-live" .}}</div>
@@ -283,12 +287,6 @@ asks for "connection-live" every second and copies what changed. */}}
     <p class="hint">Tests the connection only, not how many frames your PC can draw.</p>
     <form method="dialog" class="popup-act"><button class="btn btn-ghost">Close</button><button type="button" class="btn btn-primary" id="test-run">Test</button></form>
   </dialog>
-  <dialog class="card popup addp" id="checkup" aria-labelledby="check-h">
-    <h2 id="check-h">Checkup</h2>
-    <div class="t-out" id="check-out" role="status" tabindex="0"></div>
-    <div class="also"><span><b id="busy-h">Also test with a busy line</b><span class="dim">Downloads and uploads at full speed for 16 seconds, at most 1 GB. Don't run it during a match.</span></span><button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="busy-h" id="check-busy"><i></i></button></div>
-    <form method="dialog" class="popup-act"><button class="btn btn-ghost">Close</button><button type="button" class="btn btn-primary" id="check-run">Start</button></form>
-  </dialog>
   <p class="toast" id="say" role="status"></p>
 {{end}}
   {{template "version" .Nav}}
@@ -305,7 +303,7 @@ asks for "connection-live" every second and copies what changed. */}}
   <section class="sum s-{{.State}}" id="sum" data-live>
     <div id="mood-{{.State}}" data-live>{{.Cat}}</div>
     <div class="sum-t" role="status"><h1 id="verdict" data-live>{{.Lead}}{{with .Word}}<span class="kw-{{$.State}}">{{.}}</span>{{end}}{{.Tail}}</h1><p class="sub" id="note" data-live>{{.Note}}</p></div>
-    <div class="sum-b"><button type="button" class="btn btn-primary js-only" id="test">Test a game</button><button type="button" class="btn btn-ghost js-only" id="check">Checkup</button>{{template "connection-stop"}}</div>
+    <div class="sum-b"><button type="button" class="btn btn-primary js-only" id="test">Test a game</button>{{template "connection-stop"}}</div>
   </section>
   <section class="card path" id="path" data-set="{{len .Hops}}" aria-label="The way your traffic takes">{{range .Hops}}
     <div class="hop h-{{or .State "none"}}{{if .Broken}} h-broken{{end}}" id="{{.ID}}" data-live>
@@ -331,7 +329,7 @@ asks for "connection-live" every second and copies what changed. */}}
     <div class="ticks" id="pc-ticks" aria-hidden="true"></div>
   </section>
   <section class="card list gs">
-    <div class="block-h"><div><h2>Game servers</h2><span class="dim" id="pick-hint" data-live>{{if gt (len .Servers) 1}}Pick the one you're playing on{{end}}</span></div>
+    <div class="block-h"><div><h2>Game servers</h2><span class="dim" id="pick-hint" data-live>{{if .Playing}}You're playing {{.Playing}}{{else if gt (len .Servers) 1}}Pick the one you're playing on{{end}}</span></div>
       <button type="button" class="btn btn-primary js-only" id="add"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add server</button></div>
     <div id="servers" data-set="{{.Set}}">{{if .Servers}}<div class="srvs">
       <div class="srv srv-h"><span>Server</span><span>Last minute</span><span>Ping</span><span>Jitter</span><span>Loss</span><span>Status</span><span>Status page</span><span></span></div>{{range .Servers}}
@@ -347,8 +345,17 @@ asks for "connection-live" every second and copies what changed. */}}
       </div>{{end}}
     </div>{{else}}<p class="none">None yet. Add the server you play on, and you'll see the way there too.</p>{{end}}</div>
   </section>
+  {{template "connection-played" .}}
   {{template "connection-outages" .}}
 {{end}}{{end}}
+
+{{define "connection-played"}}<section class="card list log pl">
+    <div class="block-h"><div><h2>Games you played</h2><span class="dim">How the connection was while a game was open. A spike is a ping 50 ms over your usual one.</span></div>{{if .On}}
+      <div class="follow"><span id="follow-t" title="Looks every 5 seconds which programs are running, only by their names">Notice games by itself</span><span id="follow" data-live><form method="post" action="/admin/connection/games"><button class="switch" role="switch" aria-checked="{{.Follow}}" name="on" value="{{if .Follow}}0{{else}}1{{end}}" id="follow-b" aria-labelledby="follow-t"><i></i></button></form></span></div>{{end}}</div>
+    <div id="played" data-set="{{.PlayedSet}}">{{range $i,$m := .Played}}<details{{if eq $i 0}} open{{end}}><summary><b>{{.Name}}</b><span class="dim" id="play-sum-{{$i}}" data-live>{{.Sum}}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary>
+      <ul><li class="pl-r pl-h" aria-hidden="true"><span></span><span>Ping</span><span>Worst</span><span>Loss</span><span>Spikes</span></li>{{range .Rows}}<li class="pl-r"><span class="pl-n">{{logo .Game}}<b>{{.Name}}</b><span class="dim" id="{{.ID}}" data-live>{{if .Going}}<span class="playing">Playing now</span> · {{end}}{{.When}}</span></span>
+        <span class="num{{with .Level}} ms-{{.}}{{end}}" data-l="Ping" id="{{.ID}}-avg" data-live>{{units .Ping}}</span><span class="num{{with .WorstLevel}} ms-{{.}}{{end}}" data-l="Worst" id="{{.ID}}-worst" data-live>{{units .Worst}}</span><span class="num" data-l="Loss" id="{{.ID}}-loss" data-live>{{units .Loss}}</span><span class="num" data-l="Spikes" id="{{.ID}}-spikes" data-live>{{.Spikes}}</span></li>{{end}}</ul>{{with .More}}<p class="none">And {{.}} more</p>{{end}}</details>{{else}}<p class="none">None yet. {{if .Follow}}Start a game, and it shows up here after a minute.{{else}}Turn on the switch above, and the games you play show up here.{{end}}</p>{{end}}</div>
+  </section>{{end}}
 
 {{define "connection-outages"}}<section class="card list log">
     <div class="block-h"><div><h2>Internet outages</h2><span class="dim">Every time the internet was gone for 5 seconds or more, while CrayonKat was measuring</span></div></div>
@@ -444,12 +451,13 @@ asks for "connection-live" every second and copies what changed. */}}
   }
   live.addEventListener("submit",function(e){
     var form=e.target,b=e.submitter;
-    if(form.getAttribute("action")==="/admin/connection/provider"){
+    if(/connection\/(provider|games)$/.test(form.getAttribute("action"))){
       e.preventDefault();
+      if(b.id==="follow-b"){changes++;b.setAttribute("aria-checked",b.value==="1")}
       fetch(form.action,{method:"POST",body:new URLSearchParams({on:b.value})}).then(function(r){
         if(!r.ok)throw 0;
         changes++;busy=false;ask();
-      }).catch(function(){toast("Couldn't save that.",true)});
+      }).catch(function(){toast("Couldn't save that.",true);busy=false;ask()});
       return;
     }
     if(form.getAttribute("action")!=="/admin/connection/servers"||!b)return;
@@ -592,59 +600,6 @@ asks for "connection-live" every second and copies what changed. */}}
     }).catch(function(){
       if(stop!==mine)return; // Closed meanwhile.
       idle();run.textContent="Test again";line("CrayonKat isn't running.");
-    });
-  });
-  // The checkup: it tells which part it's at, and has the result at the end.
-  var check=byId("checkup"),found=byId("check-out"),go=byId("check-run"),full=byId("check-busy"),checking=null;
-  var steps=[["ping","Router and internet"],["dns","Finding websites (DNS)"],["idle","Ping with a quiet line"],["down","Ping while downloading"],["up","Ping while uploading"]];
-  closeOutside(check);
-  function plan(){
-    var ul=document.createElement("ul");ul.className="steps";
-    steps.slice(0,full.getAttribute("aria-checked")==="true"?5:2).forEach(function(s){
-      var li=document.createElement("li");li.dataset.step=s[0];li.textContent=s[1];ul.append(li);
-    });
-    found.replaceChildren(ul);
-  }
-  function tell(text){var p=document.createElement("p");p.className="dim";p.textContent=text;found.replaceChildren(p)}
-  function rest(){checking=null;go.disabled=full.disabled=false;go.textContent="Check again"}
-  function progress(step){
-    var past=true;
-    found.querySelectorAll("li").forEach(function(li){
-      if(li.dataset.step===step)past=false;
-      li.className=li.dataset.step===step?"now":past?"done":"";
-    });
-  }
-  live.addEventListener("click",function(e){
-    if(!e.target.closest("#check"))return;
-    plan();go.textContent="Start";check.showModal();go.focus();
-  });
-  full.addEventListener("click",function(){full.setAttribute("aria-checked",full.getAttribute("aria-checked")!=="true");plan();go.textContent="Start"});
-  check.addEventListener("close",function(){if(checking)checking.abort();rest()});
-  go.addEventListener("click",function(){
-    var mine=checking=new AbortController(),over=false;
-    go.disabled=full.disabled=true;go.textContent="Checking";plan();
-    function hear(line){
-      var m=JSON.parse(line);
-      if(m.step)return progress(m.step);
-      over=true;rest();
-      if(m.error)return tell(m.error);
-      found.innerHTML=m.html;found.scrollTop=0;
-      found.querySelectorAll(".chk").forEach(function(row,i){move(row,{opacity:[0,1],transform:["translateY(10px)","none"]},350,i*60)});
-    }
-    fetch("/admin/connection/checkup",{method:"POST",body:new URLSearchParams({busy:full.getAttribute("aria-checked")==="true"?1:0}),signal:mine.signal}).then(function(r){
-      if(!r.ok)return r.text().then(function(t){if(checking!==mine)return;over=true;rest();tell(r.status===404?"Press Start first.":t.trim())});
-      var from=r.body.getReader(),text=new TextDecoder(),left="";
-      return from.read().then(function next(part){
-        if(checking!==mine)return;
-        left+=text.decode(part.value||new Uint8Array(),{stream:!part.done});
-        var lines=left.split("\n");left=lines.pop();
-        lines.forEach(hear);
-        if(!part.done)return from.read().then(next);
-        if(!over)throw 0; // It ended without a result.
-      });
-    }).catch(function(){
-      if(checking!==mine)return; // Closed meanwhile.
-      rest();tell("CrayonKat isn't running, or the checkup broke off.");
     });
   });
   // The ping chart. It asks on its own, the long ones only once a minute.

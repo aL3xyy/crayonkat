@@ -240,6 +240,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 		opts.Alerts = control
 		watch.OnOutage(writer.NetOutage)
 		watch.OnMinute(writer.NetMinute)
+		watch.OnSession(writer.NetGame)
 		go func() { defer close(watched); watch.Run(ctx) }()
 		opts.Connection, opts.Servers, opts.Riot = watch, known, riot.New(ctx)
 		opts.Provider = provider.New(ctx, filepath.Join(filepath.Dir(file), "crayonkat-provider.json"))

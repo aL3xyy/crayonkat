@@ -36,6 +36,9 @@ type connectionPage struct {
 	Games            []gameServers // To add one from.
 	Outages          []outageMonth // Newest first.
 	Riot             []riotNotice
+	Played           []playedMonth // Newest first.
+	Playing          string        // The game that runs now.
+	Follow           bool          // It notices games by itself.
 }
 
 // serverRow is a game server in the list.
@@ -91,7 +94,9 @@ type hop struct {
 
 func (a *admin) connectionView(ctx context.Context) connectionPage {
 	s := a.connection.Status()
-	p := connectionPage{On: s.On, Fail: s.Err != nil, State: "waiting", Outages: a.outageMonths(ctx, s.On && s.Err == nil)}
+	p := connectionPage{On: s.On, Fail: s.Err != nil, State: "waiting", Playing: s.Playing, Follow: s.Follow}
+	measuring := s.On && s.Err == nil
+	p.Outages, p.Played = a.outageMonths(ctx, measuring), a.playedMonths(ctx, measuring)
 	if !s.On || p.Fail {
 		p.Cat = cats[moodOf[p.State]]
 		return p

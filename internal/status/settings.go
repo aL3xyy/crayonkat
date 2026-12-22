@@ -37,6 +37,8 @@ type settingsMenu struct {
 	// Internet is false when there are no hosts to test, which leaves
 	// nothing to switch.
 	Internet, InternetOn bool
+	// Checkup is false where nothing can be pinged.
+	Checkup bool
 }
 
 func (a *admin) settings(r *http.Request) *settingsMenu {
@@ -49,6 +51,7 @@ func (a *admin) settings(r *http.Request) *settingsMenu {
 	if a.internet != nil {
 		m.Internet, m.InternetOn = true, a.internet.Status().On
 	}
+	m.Checkup = a.connection != nil && a.connection.CanPing()
 	if a.updates == nil {
 		return m
 	}

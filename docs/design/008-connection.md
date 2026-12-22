@@ -18,7 +18,7 @@ The [internet check](../usage.md) only runs when a site doesn't answer, to tell 
 
 **Out, each gets its own step later:**
 
-- Finding games by themselves, match records, and the reason behind a spike (weak WiFi, a download)
+- The reason behind a spike (weak WiFi, a download)
 - IPv6. Everything is reached over IPv4
 
 ## How it tells where the problem is
@@ -101,7 +101,7 @@ The [scheduler](002-scheduler.md) spreads thousands of sites over a pool of work
 
 - **Router:** the gateway of the network the internet traffic uses. Looked up again every 10 seconds, because laptops change networks. With a VPN on, there may be none, and the box says so.
 - **Internet:** 1.1.1.1, and 8.8.8.8 if that one stops answering. After 3 lost pings in a row the second is asked. If it answers, the first gets one more try. If that's lost too, the first has the problem and not your connection, so its lost pings don't count. It stays with the second until that one stops too: the two are a few milliseconds apart, so every switch adds jitter.
-- **Game server:** one the player adds, or the one for the game that starts (a later step). Until then there's no third box, and nothing is sent to one.
+- **Game server:** one the player adds, or the one for the game that starts. Until then there's no third box, and nothing is sent to one.
 
 ### The server list
 
@@ -149,6 +149,26 @@ Valorant's servers can't be asked, so the third box can look good while Valorant
 - **One city down** is only shown to people who added that city. If the text names one CrayonKat doesn't know, everybody in the region sees it. Riot has had Dubai in its list since March.
 - **Asked every 5 minutes, and only while the page is open.** Not while the window is minimized. Behind a full-screen game it can go on, that's one small file. Something older than 15 minutes isn't shown.
 
+### Which game runs
+
+Most people will never add a server by hand. So when a game from the list starts, its server is picked, and added if there's none yet.
+
+- **Only the names of running programs,** every 5 seconds. It's the list the Task Manager shows. No process is opened and no memory is read, so there's nothing an anti-cheat could mind. One look takes about 3 ms.
+- **Which server:** the picked one if it's for this game, or the one picked last time, or the nearest in the list. If the list has none, all servers of the game get one ping and the fastest is added.
+- **A click wins.** Pick another server while playing, and it stays until the next game starts.
+- **Two games open:** the one that started last counts. When it's closed, it's the other one again.
+- **Taken off means off.** Remove the last server of a game and it isn't added again, until you add one by hand.
+- **A switch turns all of it off.** It's on at first, because the Start page says what it does before anything runs.
+- **`hl2.exe` isn't in it.** The old TF2 has that name, and so do dozens of other games.
+
+**Games you played** lists each time a game was open: how long, the average and the worst ping, loss and spikes. It says session and not match, because from outside nobody can tell when a match starts.
+
+- **Gone twice in a row ends it,** so one missed look doesn't cut it in two. Sleep and Stop end it too.
+- **Another server starts another session.** Numbers of two servers mixed together say nothing about either.
+- **Under a minute isn't saved.** That's a crash at the start or a wrong click.
+- **Summed up as the pings come in,** because memory only has the last 10 minutes. Saved once a minute in `net_games`, kept for a year.
+- **For Valorant and Call of Duty** it's the ping to the stand-in, like everywhere else on the page. And nobody checks that the match really runs in the city that's picked.
+
 ### On the status page
 
 Each server has a switch that puts it on the status page. It's off at first: that page can be public, and which games you play is your business.
@@ -179,7 +199,7 @@ It takes 10 to 15 seconds. The second round is at most 16 pings a second, about 
 
 ### The checkup
 
-A button that looks at the whole connection once, from near to far, and says what to do about each problem. The boxes show that something is wrong, this is for finding out what.
+A section in the settings, with a button that looks at the whole connection once, from near to far, and says what to do about each problem. The boxes show that something is wrong, this is for finding out what.
 
 | Part | How | A problem is |
 |---|---|---|
@@ -285,7 +305,7 @@ A tool that looks for lag must not cause any.
 - **Network:** one packet a second for each place, 60 bytes each. With one game server that's about 1.4 kbit/s in each direction, with the most you can add (8) about 4.8.
 - **CPU:** the test above used about 16 ms in 26 seconds with four places, which is the smallest step Windows counts in.
 - **Disk:** one small save a minute.
-- **The game:** never touched. CrayonKat doesn't open its process, read its memory or look at its traffic.
+- **The game:** never touched. CrayonKat sees its name in the list of running programs. It doesn't open its process, read its memory or look at its traffic.
 
 **Before this ships:** the ping to the game server and the frame times of a real match, with CrayonKat off and on. If there's a difference, it doesn't ship.
 
@@ -307,8 +327,9 @@ A tool that looks for lag must not cause any.
 4. ✅ The page with the three boxes and the headline.
 5. ✅ Saving, cleanup and the chart.
 6. ✅ The server list, the picker and Test a game.
-7. Linux, macOS and Docker.
-8. The measurement during a real match.
+7. ✅ Noticing which game runs, and a record of each session.
+8. Linux, macOS and Docker.
+9. The measurement during a real match.
 
 ## Risks
 

@@ -3,6 +3,7 @@ package status
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -48,6 +49,11 @@ func (f *fakeConnection) Add(id string) error {
 
 func (f *fakeConnection) Remove(id string) error { f.done = append(f.done, "remove "+id); return f.err }
 func (f *fakeConnection) Pick(id string) error   { f.done = append(f.done, "pick "+id); return f.err }
+
+func (f *fakeConnection) SetFollow(on bool) error {
+	f.done = append(f.done, fmt.Sprint("follow ", on))
+	return f.err
+}
 
 func (f *fakeConnection) Once(context.Context, []servers.Server) (map[string]time.Duration, error) {
 	return map[string]time.Duration{"cs2-mumbai": 40600 * time.Microsecond}, f.err

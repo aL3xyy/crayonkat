@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/files"
+	"github.com/aL3xyy/crayonkat/internal/game"
 	"github.com/aL3xyy/crayonkat/internal/ping"
 	"github.com/aL3xyy/crayonkat/internal/servers"
 	"github.com/aL3xyy/crayonkat/internal/traffic"
@@ -56,6 +57,7 @@ type pinger interface {
 // Catalog knows the game servers and their addresses.
 type Catalog interface {
 	Find(id string) (servers.Server, bool)
+	List() []servers.Server
 	Refresh(ctx context.Context) error
 }
 
@@ -63,6 +65,10 @@ type settings struct {
 	On      bool     `json:"on,omitzero"`
 	Servers []string `json:"servers,omitempty"` // IDs in the catalog, as they were added.
 	Picked  string   `json:"picked,omitempty"`  // The one the headline is about.
+
+	NoFollow bool              `json:"no_follow,omitzero"` // Don't look which game runs.
+	Last     map[string]string `json:"last,omitempty"`     // The server picked last, for each game.
+	Skip     []string          `json:"skip,omitempty"`     // Games whose last server was taken off, so none is added by itself.
 }
 
 // place is the router, the internet or a game server, and what's known about
@@ -90,6 +96,7 @@ type Watch struct {
 	asking flights
 	fill   func(ctx context.Context, up bool, most int64, moved *atomic.Int64) error
 	lookUp func(ctx context.Context, server string) (time.Duration, error)
+	games  func() ([]string, error) // Which ones run now.
 
 	refreshed atomic.Int64 // When a check last looked up addresses, Unix seconds.
 
@@ -108,12 +115,18 @@ type Watch struct {
 	noted  int64 // Every minute before this one was handed over.
 	seen   int64 // When note last ran.
 	err    error // Why it can't ping at all.
+
+	playing playing
+	running map[string]int64 // When each game was last seen.
+	session func(Session)
 }
 
 // Status is what the page shows.
 type Status struct {
 	On       bool
-	Err      error // Why it can't ping at all, though it's on.
+	Follow   bool   // It notices games by itself.
+	Playing  string // The game that runs now, "" if there's none.
+	Err      error  // Why it can't ping at all, though it's on.
 	Verdict  Verdict
 	Link     ping.Link // WiFi or cable, "" if it can't tell.
 	Router   Box
@@ -137,19 +150,22 @@ type Box struct {
 // off, and so does a broken one.
 func New(path string, known Catalog) *Watch {
 	w := &Watch{
-		path:   path,
-		known:  known,
-		open:   func() (pinger, error) { return ping.New() },
-		route:  func() (ping.Route, error) { return ping.RouteTo(internetHosts[0]) },
-		now:    time.Now,
-		wake:   make(chan struct{}, 1),
-		once:   make(chan struct{}, 1),
-		trying: make(chan struct{}, 1),
-		report: func(Outage) {},
-		minute: func(Minute) {},
-		online: canConnect,
-		fill:   traffic.Fill,
-		lookUp: lookUpTime,
+		path:    path,
+		known:   known,
+		open:    func() (pinger, error) { return ping.New() },
+		route:   func() (ping.Route, error) { return ping.RouteTo(internetHosts[0]) },
+		now:     time.Now,
+		wake:    make(chan struct{}, 1),
+		once:    make(chan struct{}, 1),
+		trying:  make(chan struct{}, 1),
+		report:  func(Outage) {},
+		minute:  func(Minute) {},
+		online:  canConnect,
+		fill:    traffic.Fill,
+		lookUp:  lookUpTime,
+		games:   game.Running,
+		session: func(Session) {},
+		running: map[string]int64{},
 	}
 	data, err := os.ReadFile(path)
 	if err == nil {
@@ -187,6 +203,8 @@ func (s *settings) fixPick() {
 // forget starts over with nothing measured. mu must be held.
 func (w *Watch) forget() {
 	w.noteAll(everyone)
+	w.stopPlaying(Unseen)
+	clear(w.running)
 	w.tell(w.log.stop())
 	w.looked, w.link, w.shown, w.err = time.Time{}, "", steady{}, nil
 	w.places = []place{
@@ -227,6 +245,7 @@ func (w *Watch) Run(ctx context.Context) {
 		defer w.mu.Unlock()
 		w.tell(w.log.stop())
 		w.noteAll(everyone)
+		w.stopPlaying(Unseen)
 	}()
 	for ctx.Err() == nil {
 		w.mu.Lock()
@@ -288,6 +307,7 @@ func (w *Watch) measure(ctx context.Context) error {
 	if len(pingers) > firstServer {
 		wg.Go(func() { w.keepAddresses(ctx) })
 	}
+	wg.Go(func() { w.watchGames(ctx) })
 	wg.Go(func() {
 		eachSecond(ctx, w.now, 0, func(second int64) {
 			w.mu.Lock()
@@ -421,6 +441,7 @@ func (w *Watch) ping(ctx context.Context, i int, p pinger, second int64) {
 	}
 	pl.err = err
 	w.note(w.now().Unix())
+	w.stopIfLost(w.now().Unix())
 	pl.track.put(second, result)
 	if _, ok := result.RTT(); ok {
 		pl.answered = true
@@ -497,6 +518,9 @@ func (w *Watch) findRouter(ctx context.Context) error {
 		w.looked = time.Time{} // Look again in a second.
 		return err
 	}
+	// First of all: a game from before a sleep ran on the old network, and the
+	// count below would skip its last seconds.
+	w.stopIfLost(w.now().Unix())
 	w.looked, w.link = time.Now(), route.Link
 	// Without a router there's nothing to keep, not even the seconds without
 	// a network before it.
@@ -513,6 +537,7 @@ func (w *Watch) findRouter(ctx context.Context) error {
 	// without one, says nothing about it. Kept, it would look like the
 	// provider's fault: a new router without a history is good at once.
 	if before != route.Router {
+		w.count(w.now().Unix())
 		for i := internet; i < len(w.places); i++ {
 			w.places[i].track = track{}
 		}
@@ -556,7 +581,7 @@ func (w *Watch) Status() Status {
 		}
 		return b
 	}
-	s := Status{On: w.saved.On}
+	s := Status{On: w.saved.On, Follow: !w.saved.NoFollow, Playing: w.playing.game}
 	for i := firstServer; i < len(w.places); i++ {
 		b := box(i)
 		s.Servers = append(s.Servers, b)
@@ -622,6 +647,7 @@ func (w *Watch) Add(id string) error {
 	}
 	next := w.saved
 	next.Servers = append(slices.Clone(next.Servers), id)
+	next.Skip = slices.DeleteFunc(slices.Clone(next.Skip), func(g string) bool { return g == server.Game })
 	return w.change(next, func() { w.places = append(w.places, serverPlace(server)) })
 }
 
@@ -635,10 +661,19 @@ func (w *Watch) Remove(id string) error {
 	}
 	next := w.saved
 	next.Servers = slices.Delete(slices.Clone(next.Servers), at, at+1)
+	game := w.places[firstServer+at].server.Game
+	if !slices.ContainsFunc(w.places[firstServer:], func(p place) bool { return p.server.Game == game && p.server.ID != id }) && !slices.Contains(next.Skip, game) {
+		next.Skip = append(slices.Clone(next.Skip), game)
+	}
 	return w.change(next, func() {
 		// Only this one. The others go on, and a lost ping of theirs can still
 		// turn out to be the host's fault.
 		w.noteAll(firstServer + at)
+		if w.playing.server == id {
+			// The game goes on, but these numbers don't.
+			w.stopPlaying(Over)
+			w.startPlaying(game, w.now().Unix())
+		}
 		w.places = slices.Delete(w.places, firstServer+at, firstServer+at+1)
 	})
 }
@@ -668,15 +703,26 @@ func (w *Watch) Pick(id string) error {
 	if !slices.Contains(w.saved.Servers, id) {
 		return ErrUnknown
 	}
-	if id == w.saved.Picked {
-		return nil
-	}
+	return w.pick(id)
+}
+
+// pick is Pick for a server that's in the list. mu must be held.
+func (w *Watch) pick(id string) error {
 	next := w.saved
 	next.Picked = id
+	if s, ok := w.known.Find(id); ok {
+		if id == w.saved.Picked && w.saved.Last[s.Game] == id {
+			return nil
+		}
+		next.remember(s.Game, id)
+	}
+	again := id == w.saved.Picked
 	if err := w.save(next); err != nil {
 		return err
 	}
-	w.shown = steady{shown: w.verdict(w.now().Unix())} // It was about another server.
+	if !again {
+		w.shown = steady{shown: w.verdict(w.now().Unix())} // It was about another server.
+	}
 	return nil
 }
 

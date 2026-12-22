@@ -38,10 +38,10 @@ func TestMonthsOf(t *testing.T) {
 	}
 
 	var many []connection.Outage
-	for i := range outageRows + 7 {
+	for i := range logRows + 7 {
 		many = append(many, out(now.Add(-time.Duration(i)*time.Minute), 10*time.Second, connection.Over, connection.Provider))
 	}
-	if got := monthsOf(many, now); len(got) != 1 || len(got[0].Rows) != outageRows || got[0].More != 7 || !strings.HasPrefix(got[0].Sum, "57 outages") {
+	if got := monthsOf(many, now); len(got) != 1 || len(got[0].Rows) != logRows || got[0].More != 7 || !strings.HasPrefix(got[0].Sum, "57 outages") {
 		t.Errorf("many: %d months", len(got))
 	}
 }

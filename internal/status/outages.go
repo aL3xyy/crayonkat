@@ -3,33 +3,14 @@ package status
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/connection"
 )
 
 // This file is the log of internet outages on the Connection page.
-
-const (
-	// outageYear is how far back it goes.
-	outageYear = 365 * 24 * time.Hour
-	// outageRows is how many a month shows. More than that, and only the sum
-	// matters.
-	outageRows = 50
-	// The page asks every second, but new ones are only saved every few.
-	outagesFor = 4 * time.Second
-)
-
-// outageLog keeps the last read for a moment.
-type outageLog struct {
-	mu   sync.Mutex
-	read time.Time
-	list []connection.Outage
-}
 
 // outageMonth is a month with outages. One that goes into the next month
 // counts where it started.
@@ -55,21 +36,7 @@ func (a *admin) outageMonths(ctx context.Context, measuring bool) []outageMonth 
 		return nil
 	}
 	now := time.Now()
-	l := &a.outages
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if now.Sub(l.read).Abs() >= outagesFor {
-		list, err := a.history.NetOutages(ctx, now.Add(-outageYear))
-		if err != nil {
-			if ctx.Err() == nil {
-				slog.Error("read the outage log", "err", err)
-			}
-		} else {
-			l.list = list
-		}
-		l.read = now // After a failure too, or the log gets a line every second.
-	}
-	list := l.list
+	list := a.outages.get(ctx, now, a.history.NetOutages)
 	if !measuring {
 		list = slices.Clone(list)
 		for i := range list {
@@ -106,7 +73,7 @@ func monthsOf(list []connection.Outage, now time.Time) []outageMonth {
 				m.Sum = fmt.Sprintf("%d outages, %s", count, length(total))
 			}
 		}
-		if len(m.Rows) == outageRows {
+		if len(m.Rows) == logRows {
 			m.More++
 			continue
 		}
