@@ -78,6 +78,13 @@ func testAccount() account {
 	return account{ID: "id", Token: "token", Key: key, Peer: key, V4: "172.16.0.2", V6: "2001:db8::2"}
 }
 
+// settle waits until nothing goes on anymore. Sleeping alone would do, but the race
+// detector only takes Wait as proof that the others are done.
+func settle() {
+	time.Sleep(time.Minute)
+	synctest.Wait()
+}
+
 func newTest(t *testing.T, f *fakeSystem) (*Switch, string) {
 	path := filepath.Join(t.TempDir(), "tunnel.json")
 	return newSwitch(t.Context(), path, f.system()), path
@@ -96,7 +103,7 @@ func TestOnAndOff(t *testing.T) {
 		if err := s.SetMode(Proxy, true); !errors.Is(err, ErrBusy) {
 			t.Errorf("while Windows asks: %v", err)
 		}
-		time.Sleep(time.Minute)
+		settle()
 		if st := s.Status(); st.State != On || st.Mode != AllUDP || st.Err != nil {
 			t.Fatalf("%+v", st)
 		}
@@ -104,7 +111,7 @@ func TestOnAndOff(t *testing.T) {
 		if err := s.SetMode(AllTLS, false); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(time.Minute)
+		settle()
 		if f.asked != 1 || s.Status().Mode != AllTLS || len(f.last.modes) != 2 {
 			t.Errorf("asked %d times, %+v", f.asked, s.Status())
 		}
@@ -113,13 +120,13 @@ func TestOnAndOff(t *testing.T) {
 		if err := s.SetMode(Proxy, false); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(time.Minute)
+		settle()
 		if !old.closed || s.Status().Mode != Proxy || s.Status().State != On {
 			t.Errorf("closed %v, %+v", old.closed, s.Status())
 		}
 		after := false
 		s.Stop(func() error { after = f.last.closed; return nil })
-		time.Sleep(time.Minute)
+		settle()
 		if st := s.Status(); !after || st.State != Off || st.Mode != "" {
 			t.Errorf("after stopping: %v %+v", after, st)
 		}
@@ -128,7 +135,7 @@ func TestOnAndOff(t *testing.T) {
 		if err := s.SetMode(TrafficOnly, false); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(time.Minute)
+		settle()
 		if f.registered != 1 {
 			t.Errorf("registered %d times", f.registered)
 		}
@@ -147,7 +154,7 @@ func TestDoesntStayWithoutInternet(t *testing.T) {
 		if err := s.SetMode(AllUDP, true); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(time.Minute)
+		settle()
 		if st := s.Status(); st.State != Off || !errors.Is(st.Err, errNoInternet) || !f.last.closed {
 			t.Errorf("%+v, closed %v", st, f.last.closed)
 		}
@@ -175,7 +182,7 @@ func TestRefused(t *testing.T) {
 		if err := s.SetMode(AllUDP, true); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(time.Minute)
+		settle()
 		if st := s.Status(); st.State != Off || !errors.Is(st.Err, ErrDeclined) {
 			t.Errorf("clicked No: %+v", st)
 		}
@@ -190,17 +197,17 @@ func TestNewAccountOnlyIfGone(t *testing.T) {
 		s, _ := newTest(t, f)
 		for range 2 {
 			_ = s.SetMode(AllUDP, true)
-			time.Sleep(time.Minute)
+			settle()
 		}
 		if f.registered != 1 {
 			t.Errorf("blocked: registered %d times", f.registered)
 		}
 		f.gone = true
 		_ = s.SetMode(AllUDP, true)
-		time.Sleep(time.Minute)
+		settle()
 		f.startErr, f.gone = nil, false
 		_ = s.SetMode(AllUDP, true)
-		time.Sleep(time.Minute)
+		settle()
 		if f.registered != 2 || s.Status().State != On {
 			t.Errorf("gone: registered %d times, %+v", f.registered, s.Status())
 		}
@@ -212,7 +219,7 @@ func TestEndsByItself(t *testing.T) {
 		f := &fakeSystem{}
 		s, _ := newTest(t, f)
 		_ = s.SetMode(AllUDP, true)
-		time.Sleep(time.Minute)
+		settle()
 		f.last.end()
 		if st := s.Status(); st.State != Off || !errors.Is(st.Err, errStopped) {
 			t.Errorf("%+v", st)
@@ -309,7 +316,7 @@ func TestEndsWhileChecked(t *testing.T) {
 		s, _ := newTest(t, f)
 		f.during = func() { f.last.end() }
 		_ = s.SetMode(AllUDP, true)
-		time.Sleep(time.Minute)
+		settle()
 		if st := s.Status(); st.State != Off || !errors.Is(st.Err, errStopped) {
 			t.Errorf("%+v", st)
 		}
@@ -335,7 +342,7 @@ func TestNoOutageWhileChecked(t *testing.T) {
 			}
 		}
 		_ = s.SetMode(AllUDP, true)
-		time.Sleep(time.Minute)
+		settle()
 	})
 }
 
@@ -344,7 +351,7 @@ func TestForget(t *testing.T) {
 		f := &fakeSystem{startErr: errNoAnswer}
 		s, _ := newTest(t, f)
 		_ = s.SetMode(AllUDP, true)
-		time.Sleep(time.Minute)
+		settle()
 		s.Forget()
 		if st := s.Status(); st.Err != nil || !st.Accepted {
 			t.Errorf("%+v", st)
