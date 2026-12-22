@@ -74,6 +74,7 @@ func (a *admin) handler() http.Handler {
 		mux.HandleFunc("POST /admin/connection/servers", a.changeServers)
 		// A POST, because it sends pings. A GET could be started by any website.
 		mux.HandleFunc("POST /admin/connection/pings", a.serverPings)
+		mux.HandleFunc("POST /admin/connection/test", a.testGame)
 	}
 	// Even on localhost, any website open in the browser could post a form
 	// to 127.0.0.1 (cross-site request forgery). CrossOriginProtection

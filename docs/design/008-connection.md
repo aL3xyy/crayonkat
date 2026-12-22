@@ -120,6 +120,23 @@ None of these is the match server itself, and the page says what each one is. Th
 - **Up to 8 at once.** One of them is picked: it's the third box and decides the headline. The others only have a row in the table.
 - **The picker shows the ping to each server,** nearest first. For that every server is asked once, 8 at a time, and only when the picker is opened.
 
+### Test a game
+
+A button that answers "how would it play right now?" for one game, without adding anything.
+
+1. One ping to every server of the game, 8 at a time.
+2. The ones that stay silent get a second ping. After that, 20 pings go to each of the 8 nearest, two a second. One ping shows how far away a server is, but jitter and loss only show up over many.
+
+| | Average ping | Lost of 20 | Jitter |
+|---|---|---|---|
+| Smooth | under 70 ms | 0 or 1 | under 12 ms |
+| Playable | under 120 ms | 2 or 3 | under 60 ms |
+| Laggy | 120 ms or more | 4 or more | 60 ms or more |
+
+The worst of the three decides. Loss and jitter use the same limits as the boxes, the ping limits are a starting point like those.
+
+It takes 10 to 15 seconds. The second round is at most 16 pings a second, about 7.7 kbit/s in each direction. The test says nothing about the frame rate, and the window says so. If the router or the provider has trouble at that moment, the result says that too, because then every server looks worse than it is.
+
 ### Off until you press Start
 
 The loop sends a packet to Cloudflare or Google every second, for as long as CrayonKat runs. Nobody should find that out by accident, least of all on a server that only watches websites. The Connection page explains it and has a Start button. After that it's remembered, and starts together with CrayonKat until you turn it off.
@@ -206,7 +223,7 @@ A tool that looks for lag must not cause any.
 3. ✅ The loop, the three places, Start and Stop.
 4. ✅ The page with the three boxes and the headline.
 5. Saving and cleanup. Measure the file size over a day.
-6. ✅ The server list and the picker.
+6. ✅ The server list, the picker and Test a game.
 7. Linux, macOS and Docker.
 8. The measurement during a real match.
 

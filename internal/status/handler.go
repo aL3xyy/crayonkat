@@ -86,6 +86,7 @@ type Connection interface {
 	Remove(id string) error
 	Pick(id string) error
 	Once(ctx context.Context, list []servers.Server) (map[string]time.Duration, error)
+	Try(ctx context.Context, list []servers.Server) ([]connection.Trial, error)
 }
 
 // Servers is what the dashboard needs from servers.Catalog.

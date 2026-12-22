@@ -3,6 +3,7 @@ package status
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -20,8 +21,9 @@ import (
 type fakeConnection struct {
 	status connection.Status
 	err    error
-	addErr []error  // What Add says, one after the other.
-	done   []string // What was asked of it.
+	addErr []error       // What Add says, one after the other.
+	done   []string      // What was asked of it.
+	slow   time.Duration // How long Try takes.
 }
 
 func (f *fakeConnection) Add(id string) error {
@@ -39,6 +41,18 @@ func (f *fakeConnection) Pick(id string) error   { f.done = append(f.done, "pick
 
 func (f *fakeConnection) Once(context.Context, []servers.Server) (map[string]time.Duration, error) {
 	return map[string]time.Duration{"cs2-mumbai": 40600 * time.Microsecond}, f.err
+}
+
+func (f *fakeConnection) Try(_ context.Context, list []servers.Server) ([]connection.Trial, error) {
+	time.Sleep(f.slow)
+	if f.err != nil {
+		return nil, f.err
+	}
+	var trials []connection.Trial
+	for i, s := range list {
+		trials = append(trials, connection.Trial{Server: s, Play: connection.Play(i), Numbers: connection.Numbers{Measured: 20, Lost: i, Average: 40 * time.Millisecond}})
+	}
+	return trials, nil
 }
 
 type fakeServers struct{ refreshed int }
@@ -212,8 +226,78 @@ func TestConnectionServers(t *testing.T) {
 	if code := do(h, "GET", "/admin/connection/pings", nil).Code; code != 405 {
 		t.Errorf("a website could start the pings with a GET: code %d", code)
 	}
+	// Not a 200, or the page would keep its dashes for a minute.
+	c.err = context.DeadlineExceeded
+	if code := do(h, "POST", "/admin/connection/pings", nil).Code; code != 503 {
+		t.Errorf("no time for the pings: code %d", code)
+	}
 	c.status.On = false
 	if code := do(h, "POST", "/admin/connection/pings", nil).Code; code != 404 {
 		t.Errorf("pinged before Start: code %d", code)
+	}
+}
+
+func TestGameTest(t *testing.T) {
+	m, _, _ := newTestMonitors(t)
+	c := &fakeConnection{status: connection.Status{On: true}}
+	h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Connection: c, Servers: &fakeServers{}})
+	try := func(game string) (int, string) {
+		rec := do(h, "POST", "/admin/connection/test", url.Values{"game": {game}})
+		return rec.Code, rec.Body.String()
+	}
+	tests := []struct {
+		name, game string
+		cause      connection.Cause
+		err        error
+		code       int
+		want       []string
+		not        string
+	}{
+		{"fine", "CS2", connection.Fine, nil, 200, []string{"Smooth on Mumbai", "best place for you", "Tokyo", "loss 5%", "st-degraded"}, "Valorant"},
+		{"stand-in", "Valorant", connection.Fine, nil, 200, []string{"Smooth on Mumbai area", "so this is an estimate"}, "Tokyo"},
+		{"trouble at home", "CS2", connection.Home, nil, 200, []string{"Your own connection has trouble"}, "best place"},
+		{"network gone", "CS2", connection.NoConnection, nil, 200, []string{"has no network"}, "best place"},
+		{"network gone, stand-in", "Valorant", connection.NoConnection, nil, 200, []string{"has no network"}, "estimate"},
+		{"two at once", "CS2", connection.Fine, connection.ErrBusy, 409, []string{"pinged already"}, "log"},
+		{"no such game", "<b>", connection.Fine, nil, 400, []string{"no servers"}, "<b>"},
+		{"nobody answers", "CS2", connection.Fine, connection.ErrNoneAnswered, 502, []string{"None of the CS2 servers"}, "log"},
+		{"our mistake", "CS2", connection.Fine, errors.New("wrong argument"), 500, []string{"CrayonKat's log"}, "wrong argument"},
+	}
+	for _, tt := range tests {
+		c.status.Verdict.Cause, c.err = tt.cause, tt.err
+		code, body := try(tt.game)
+		if code != tt.code || strings.Contains(body, tt.not) {
+			t.Errorf("%s: code %d, or %q is in there: %s", tt.name, code, tt.not, body)
+		}
+		for _, s := range tt.want {
+			if !strings.Contains(body, s) {
+				t.Errorf("%s: %q is missing in %s", tt.name, s, body)
+			}
+		}
+	}
+	if code := do(h, "GET", "/admin/connection/test", nil).Code; code != 405 {
+		t.Errorf("a website could start a test with a GET: code %d", code)
+	}
+	c.status.On = false
+	if code, _ := try("CS2"); code != 404 {
+		t.Errorf("tested before Start: code %d", code)
+	}
+}
+
+// The web server cuts answers off after a while. A test takes longer than that.
+func TestGameTestGetsMoreTime(t *testing.T) {
+	m, _, _ := newTestMonitors(t)
+	c := &fakeConnection{status: connection.Status{On: true}, slow: 300 * time.Millisecond}
+	srv := httptest.NewUnstartedServer(Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Connection: c, Servers: &fakeServers{}}))
+	srv.Config.WriteTimeout = 100 * time.Millisecond
+	srv.Start()
+	defer srv.Close()
+	resp, err := http.PostForm(srv.URL+"/admin/connection/test", url.Values{"game": {"CS2"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if body, err := io.ReadAll(resp.Body); err != nil || resp.StatusCode != 200 || !strings.Contains(string(body), "Smooth on Mumbai") {
+		t.Errorf("code %d, err %v, body %q", resp.StatusCode, err, body)
 	}
 }

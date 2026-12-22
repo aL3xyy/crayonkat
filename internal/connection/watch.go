@@ -76,13 +76,14 @@ type place struct {
 // without a game server: nobody should find out by accident that it sends
 // something to someone every second.
 type Watch struct {
-	path  string // Where the settings are saved.
-	known Catalog
-	open  func() (pinger, error)
-	route func() (ping.Route, error)
-	now   func() time.Time
-	wake  chan struct{} // Turned on.
-	once  chan struct{} // Held by Once.
+	path   string // Where the settings are saved.
+	known  Catalog
+	open   func() (pinger, error)
+	route  func() (ping.Route, error)
+	now    func() time.Time
+	wake   chan struct{} // Turned on.
+	once   chan struct{} // Held while the whole list is pinged.
+	trying chan struct{} // Held by Try.
 
 	mu     sync.Mutex
 	saved  settings
@@ -121,13 +122,14 @@ type Box struct {
 // off, and so does a broken one.
 func New(path string, known Catalog) *Watch {
 	w := &Watch{
-		path:  path,
-		known: known,
-		open:  func() (pinger, error) { return ping.New() },
-		route: func() (ping.Route, error) { return ping.RouteTo(internetHosts[0]) },
-		now:   time.Now,
-		wake:  make(chan struct{}, 1),
-		once:  make(chan struct{}, 1),
+		path:   path,
+		known:  known,
+		open:   func() (pinger, error) { return ping.New() },
+		route:  func() (ping.Route, error) { return ping.RouteTo(internetHosts[0]) },
+		now:    time.Now,
+		wake:   make(chan struct{}, 1),
+		once:   make(chan struct{}, 1),
+		trying: make(chan struct{}, 1),
 	}
 	data, err := os.ReadFile(path)
 	if err == nil {
@@ -319,6 +321,20 @@ func eachSecond(ctx context.Context, clock func() time.Time, offset time.Duratio
 	}
 }
 
+// outcome turns what a ping came back with into what gets written down. An
+// error is a mistake of ours, and says nothing about the connection.
+func outcome(reply ping.Reply, err error) (Ping, error) {
+	switch {
+	case err == nil:
+		return took(reply.RTT), nil
+	case errors.Is(err, ping.ErrNoAnswer):
+		return Lost, nil
+	case errors.Is(err, ping.ErrNoNetwork):
+		return NoNetwork, nil
+	}
+	return NotMeasured, err
+}
+
 // ping sends one ping to a place and writes down what came of it.
 func (w *Watch) ping(ctx context.Context, i int, p pinger, second int64) {
 	var err error
@@ -341,15 +357,7 @@ func (w *Watch) ping(ctx context.Context, i int, p pinger, second int64) {
 	if err == nil {
 		reply, err = p.Ping(addr, answerWithin)
 	}
-	result := NotMeasured
-	switch {
-	case err == nil:
-		result = took(reply.RTT)
-	case errors.Is(err, ping.ErrNoAnswer):
-		result, err = Lost, nil
-	case errors.Is(err, ping.ErrNoNetwork):
-		result, err = NoNetwork, nil
-	}
+	result, err := outcome(reply, err)
 
 	w.mu.Lock()
 	defer w.mu.Unlock()

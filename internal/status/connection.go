@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -311,6 +312,91 @@ func (a *admin) changeServers(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// freshServers looks up old addresses first, but doesn't wait long for it.
+func (a *admin) freshServers(ctx context.Context) []servers.Server {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if err := a.servers.Refresh(ctx); err != nil {
+		slog.Warn("some game server addresses may be old", "err", err)
+	}
+	return a.servers.List()
+}
+
+// trial is a server in the result of a test.
+type trial struct {
+	hop
+	City string
+}
+
+// testGame tests the servers of one game and answers with the result, ready
+// to put on the page.
+func (a *admin) testGame(w http.ResponseWriter, r *http.Request) {
+	if a.servers == nil || !a.connection.Status().On {
+		http.NotFound(w, r)
+		return
+	}
+	// Longer than the server normally waits for an answer (WriteTimeout in
+	// cmd/crayonkat). Try has limits of its own, together 21 seconds with the last ping of
+	// each round, and looking up addresses takes up to 2.
+	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(28 * time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		slog.Warn("more time for the game test", "err", err)
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	game := r.PostFormValue("game")
+	list := slices.DeleteFunc(a.freshServers(ctx), func(s servers.Server) bool { return s.Game != game })
+	if len(list) == 0 {
+		http.Error(w, "There are no servers for this game.", http.StatusBadRequest)
+		return
+	}
+	trials, err := a.connection.Try(ctx, list)
+	switch {
+	case r.Context().Err() != nil:
+		return // The window was closed.
+	case errors.Is(err, connection.ErrBusy):
+		http.Error(w, "The servers are being pinged already. Try again in a few seconds.", http.StatusConflict)
+		return
+	case errors.Is(err, connection.ErrNoneAnswered):
+		http.Error(w, "None of the "+game+" servers answered. Is the internet working?", http.StatusBadGateway)
+		return
+	case err != nil:
+		slog.Error("test a game", "game", game, "err", err)
+		http.Error(w, "The test didn't work. The reason is in CrayonKat's log.", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	render(w, "connection-test", testView(trials, a.connection.Status().Verdict.Cause), http.StatusOK)
+}
+
+type testResult struct {
+	Best trial
+	Note string
+	All  []trial
+}
+
+func testView(trials []connection.Trial, cause connection.Cause) testResult {
+	var res testResult
+	for _, t := range trials {
+		h := toHop(t.Server.ID, t.Server.Name(), connection.Box{Numbers: t.Numbers, State: connection.Good})
+		h.State, h.Word = playState[t.Play], t.Play.String()
+		res.All = append(res.All, trial{hop: h, City: t.Server.City})
+	}
+	res.Best = res.All[0]
+	switch {
+	case cause == connection.NoConnection:
+		res.Note = "This computer has no network right now, so this says nothing about the servers."
+	case cause == connection.Home, cause == connection.HomeOrProvider, cause == connection.Provider:
+		res.Note = "Your own connection has trouble right now, so every server looks worse than it is."
+	case trials[0].Server.StandIn:
+		res.Note = trials[0].Server.Note() + ", so this is an estimate."
+	default:
+		res.Note = "The best place for you right now."
+	}
+	return res
+}
+
+var playState = map[connection.Play]string{connection.Smooth: "up", connection.Playable: "degraded", connection.Laggy: "down"}
+
 // serverPings asks every game server once, so people can add the nearest.
 func (a *admin) serverPings(w http.ResponseWriter, r *http.Request) {
 	// Before Start, nothing is sent to anyone.
@@ -322,14 +408,11 @@ func (a *admin) serverPings(w http.ResponseWriter, r *http.Request) {
 	// in cmd/crayonkat).
 	ctx, cancel := context.WithTimeout(r.Context(), 7*time.Second)
 	defer cancel()
-	refresh, done := context.WithTimeout(ctx, 2*time.Second)
-	if err := a.servers.Refresh(refresh); err != nil {
-		slog.Warn("some game server addresses may be old", "err", err)
-	}
-	done()
-	pings, err := a.connection.Once(ctx, a.servers.List())
+	pings, err := a.connection.Once(ctx, a.freshServers(ctx))
 	if err != nil {
 		slog.Warn("ping the game servers", "err", err)
+		http.Error(w, "couldn't ping the servers", http.StatusServiceUnavailable)
+		return
 	}
 	ms := make(map[string]int, len(pings))
 	for id, rtt := range pings {

@@ -73,6 +73,18 @@ asks for "connection-live" every second and copies what changed. */}}
 .opt b{font-weight:500}
 .opt span .dim{display:block;font-size:13px}
 .opt .btn{justify-content:center}
+.sum-b{display:flex;flex-wrap:wrap;gap:10px}
+.games{display:flex;flex-wrap:wrap;gap:4px;width:max-content;max-width:100%;margin-top:18px;padding:4px;border:1px solid var(--line);border-radius:26px}
+.games button{min-height:36px;padding:0 16px;border:0;border-radius:var(--r-pill);background:none;color:var(--text-2);font:inherit;cursor:pointer;transition:background calc(.2s*var(--t)),color calc(.2s*var(--t))}
+.games button:hover{color:var(--text)}
+.games [aria-pressed=true]{background:var(--text);color:var(--bg);font-weight:500}
+.games button:disabled{cursor:default}
+.t-out{height:min(44vh,330px);overflow:auto;margin:16px 0 12px;padding-right:8px}
+.t-out .meter{margin-top:14px}
+.t-v{margin:0 0 12px}
+.t-v b{display:block;font-size:20px;font-weight:500}
+.t-r{grid-template-columns:minmax(0,1fr) auto 104px}
+.t-r .st{justify-self:end;animation:none}
 @container (max-width:860px){
   .srvs{grid-template-columns:minmax(0,1fr) repeat(3,56px) 100px 22px}
   .srv .mini,.srv-h>:nth-child(2){display:none}
@@ -123,6 +135,13 @@ asks for "connection-live" every second and copies what changed. */}}
       <p class="dim" id="add-none" hidden>Nothing found. Try a game or a city.</p></div>
     <form method="dialog" class="popup-act"><button class="btn btn-ghost">Done</button></form>
   </dialog>
+  <dialog class="card popup addp" id="game-test" aria-labelledby="test-h">
+    <h2 id="test-h">How would it play now?</h2>
+    <div class="games" role="group" aria-label="Game">{{range .Games}}<button type="button" data-game="{{.Game}}" aria-pressed="false">{{.Game}}</button>{{end}}</div>
+    <div class="t-out" id="test-out" role="status" tabindex="0"></div>
+    <p class="hint">Tests the connection only, not how many frames your PC can draw.</p>
+    <form method="dialog" class="popup-act"><button class="btn btn-ghost">Close</button><button type="button" class="btn btn-primary" id="test-run">Test</button></form>
+  </dialog>
   <p class="toast" id="say" role="status"></p>
 {{end}}
   {{template "version" .Nav}}
@@ -139,7 +158,7 @@ asks for "connection-live" every second and copies what changed. */}}
   <section class="sum s-{{.State}}" id="sum" data-live>
     <div id="mood-{{.State}}" data-live>{{.Cat}}</div>
     <div class="sum-t" role="status"><h1 id="verdict" data-live>{{.Lead}}{{with .Word}}<span class="kw-{{$.State}}">{{.}}</span>{{end}}{{.Tail}}</h1><p class="sub" id="note" data-live>{{.Note}}</p></div>
-    {{template "connection-stop"}}
+    <div class="sum-b"><button type="button" class="btn btn-primary js-only" id="test">Test a game</button>{{template "connection-stop"}}</div>
   </section>
   <section class="card path" id="path" data-set="{{len .Hops}}" aria-label="The way your traffic takes">{{range .Hops}}
     <div class="hop h-{{or .State "none"}}{{if .Broken}} h-broken{{end}}" id="{{.ID}}" data-live>
@@ -166,6 +185,9 @@ asks for "connection-live" every second and copies what changed. */}}
     </div>{{else}}<p class="none">None yet. Add the server you play on, and you'll see the way there too.</p>{{end}}</div>
   </section>
 {{end}}{{end}}
+
+{{define "connection-test"}}<p class="t-v"><b>{{.Best.Word}} on {{.Best.City}}</b><span class="dim">{{.Note}}</span></p>{{range .All}}
+<div class="opt t-r"><span><b>{{.City}}</b><span class="dim">Jitter {{.Jitter}}, loss {{.Loss}}</span></span><span class="num">{{units .Ping}}</span><span class="st st-{{.State}}"><i></i>{{.Word}}</span></div>{{end}}{{end}}
 
 {{define "connection-stop"}}<form method="post" action="/admin/connection"><button class="btn btn-ghost" name="on" value="0">Stop</button></form>{{end}}
 
@@ -241,7 +263,7 @@ asks for "connection-live" every second and copies what changed. */}}
     var what=form.elements.do.value,name=(b.getAttribute("aria-label")||"").replace(/^Remove /,"");
     change(what,b.value).then(function(){if(what==="remove")toast("Removed "+name)},function(err){toast(err.message,true)});
   });
-  var dlg=document.getElementById("servers-add"),q=document.getElementById("add-q"),said=document.getElementById("add-said"),opts=Array.from(dlg.querySelectorAll(".opt")),pinged=0;
+  var dlg=document.getElementById("servers-add"),q=document.getElementById("add-q"),said=document.getElementById("add-said"),opts=Array.from(dlg.querySelectorAll(".opt")),pinged=0,pinging=null;
   function complain(text){said.textContent=text||"";said.hidden=!text}
   function added(o,yes){
     var b=o.querySelector("button");
@@ -263,7 +285,8 @@ asks for "connection-live" every second and copies what changed. */}}
     if(Date.now()-pinged<60000)return;
     pinged=Date.now();
     opts.forEach(function(o){o.querySelector("[data-ping]").textContent="…"});
-    fetch("/admin/connection/pings",{method:"POST"}).then(function(r){if(!r.ok)throw 0;return r.json()}).catch(function(){pinged=0;return {}}).then(function(ms){
+    pinging=new AbortController();
+    fetch("/admin/connection/pings",{method:"POST",signal:pinging.signal}).then(function(r){if(!r.ok)throw 0;return r.json()}).catch(function(){pinged=0;return {}}).then(function(ms){
       opts.forEach(function(o){
         var v=ms[o.dataset.id],el=o.querySelector("[data-ping]");
         el.textContent=v===undefined?"–":v;
@@ -281,20 +304,68 @@ asks for "connection-live" every second and copies what changed. */}}
     q.value="";complain();search();dlg.showModal();pings();
   });
   q.addEventListener("input",search);
-  // The window's own edge counts as the dialog too, so ask where it was.
-  function outside(e){
-    var r=dlg.getBoundingClientRect();
-    return e.target===dlg&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom);
+  // A click next to a window closes it.
+  function closeOutside(box){
+    var away=false; // Selecting text and letting go outside isn't a click there.
+    // The window's own edge counts as the dialog too, so ask where it was.
+    function outside(e){
+      var r=box.getBoundingClientRect();
+      return e.target===box&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom);
+    }
+    box.addEventListener("pointerdown",function(e){away=outside(e)});
+    box.addEventListener("click",function(e){if(away&&outside(e))box.close()});
   }
-  var away=false; // Selecting text and letting go outside isn't a click there.
-  dlg.addEventListener("pointerdown",function(e){away=outside(e)});
+  closeOutside(dlg);
+  // Nobody looks at the pings anymore, and a test may want to start.
+  dlg.addEventListener("close",function(){if(pinging)pinging.abort()});
   dlg.addEventListener("click",function(e){
     var b=e.target.closest(".opt button");
-    if(away&&outside(e)){dlg.close();return}
     if(!b)return;
     var o=b.closest(".opt");
     b.disabled=true;complain();
     change("add",o.dataset.id).then(function(){added(o,true)},function(err){added(o,false);complain(err.message)});
+  });
+  // Test a game: the server pings all its places, the nearest ones for longer.
+  var test=document.getElementById("game-test"),out=document.getElementById("test-out"),run=document.getElementById("test-run"),games=Array.from(test.querySelectorAll("[data-game]")),game="",stop=null,tick=0;
+  closeOutside(test);
+  function line(text){var p=document.createElement("p");p.className="dim";p.textContent=text;out.replaceChildren(p)}
+  function choose(name){
+    game=name;run.textContent="Test";
+    games.forEach(function(b){b.setAttribute("aria-pressed",b.dataset.game===name)});
+    line("Pings every "+name+" server once, then the nearest ones for 10 seconds.");
+  }
+  function idle(){
+    clearInterval(tick);stop=null;run.disabled=false;
+    games.forEach(function(b){b.disabled=false});
+  }
+  live.addEventListener("click",function(e){
+    if(!e.target.closest("#test"))return;
+    // The game you play on, if there's one.
+    var on=live.querySelector(".srv.on .nm"),name=on?on.textContent:"";
+    var b=games.find(function(b){return name.indexOf(b.dataset.game+" ")===0})||games[0];
+    choose(b.dataset.game);test.showModal();run.focus();
+  });
+  games.forEach(function(b){b.addEventListener("click",function(){choose(b.dataset.game)})});
+  test.addEventListener("close",function(){if(stop)stop.abort();idle()});
+  run.addEventListener("click",function(){
+    var mine=stop=new AbortController(),start=Date.now();
+    run.disabled=true;run.textContent="Testing";
+    games.forEach(function(b){b.disabled=true});
+    line("Pinging "+game+" servers");
+    var meter=document.createElement("div"),fill=document.createElement("i");
+    meter.className="meter";meter.append(fill);out.append(meter);
+    // About 14 seconds. It waits at the end if it takes longer.
+    tick=setInterval(function(){fill.style.width=Math.min(96,(Date.now()-start)/140)+"%"},100);
+    fetch("/admin/connection/test",{method:"POST",body:new URLSearchParams({game:game}),signal:mine.signal}).then(function(r){
+      return r.text().then(function(text){
+        if(stop!==mine)return;
+        idle();run.textContent="Test again";out.scrollTop=0;
+        if(r.ok)out.innerHTML=text;else line(r.status===404?"Press Start first.":text.trim());
+      });
+    }).catch(function(){
+      if(stop!==mine)return; // Closed meanwhile.
+      idle();run.textContent="Test again";line("CrayonKat isn't running.");
+    });
   });
   inStep();
   setInterval(ask,1000);

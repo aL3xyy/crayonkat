@@ -1,6 +1,7 @@
 package connection
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -75,8 +76,10 @@ type fakeNet struct {
 	router    netip.Addr
 	routerErr error
 	dead      map[netip.Addr]bool
-	err       error         // What every ping ends with, if set.
-	stuck     time.Duration // How long the next ping hangs.
+	err       error                        // What every ping ends with, if set.
+	stuck     time.Duration                // How long the next ping hangs.
+	loseFirst map[netip.Addr]bool          // The next ping to it gets lost, the ones after don't.
+	far       map[netip.Addr]time.Duration // 20 ms if it's not in here.
 	sent      []sent
 	open      int // Handles not closed yet.
 }
@@ -90,7 +93,9 @@ func (n *fakeNet) set(change func()) {
 func (n *fakeNet) Ping(addr netip.Addr, timeout time.Duration) (ping.Reply, error) {
 	n.mu.Lock()
 	n.sent = append(n.sent, sent{addr, time.Now()})
-	dead, err, stuck := n.dead[addr], n.err, n.stuck
+	dead, err, stuck := n.dead[addr] || n.loseFirst[addr], n.err, n.stuck
+	delete(n.loseFirst, addr)
+	rtt := cmp.Or(n.far[addr], 20*time.Millisecond)
 	n.stuck = 0
 	n.mu.Unlock()
 	time.Sleep(stuck)
@@ -101,8 +106,8 @@ func (n *fakeNet) Ping(addr netip.Addr, timeout time.Duration) (ping.Reply, erro
 		time.Sleep(timeout)
 		return ping.Reply{}, ping.ErrNoAnswer
 	}
-	time.Sleep(20 * time.Millisecond)
-	return ping.Reply{RTT: 20 * time.Millisecond}, nil
+	time.Sleep(rtt)
+	return ping.Reply{RTT: rtt}, nil
 }
 
 // fakeHandle notices what would crash or misbehave with a real one.
