@@ -119,7 +119,7 @@ Results are saved in `crayonkat.db`, next to the monitors file, or wherever `-db
 - **Uptime** is the share of checks that got an answer. Time when CrayonKat wasn't running doesn't count either way. A site that's newer than the 24 hours, 7 days or 30 days says since when it's been watched.
 - **Renaming a site** in the dashboard keeps its history. A new address starts over, and so does a rename in the file.
 - **Removing a site** keeps its history until it's too old. Add the same name and address again to get it back.
-- **Backup:** stop CrayonKat, then copy `crayonkat.db`, `monitors.json`, `crayonkat-alerts.json`, `crayonkat-updates.json`, `crayonkat-internet.json`, `crayonkat-menu.json` and the `crayonkat-pictures` folder. While it runs, the newest data can still be in the `crayonkat.db-wal` file next to it.
+- **Backup:** stop CrayonKat, then copy `crayonkat.db`, `monitors.json`, `crayonkat-alerts.json`, `crayonkat-updates.json`, `crayonkat-internet.json`, `crayonkat-connection.json`, `crayonkat-menu.json` and the `crayonkat-pictures` folder. While it runs, the newest data can still be in the `crayonkat.db-wal` file next to it.
 - **Docker:** keep the whole `/data` folder in a volume, not only the `crayonkat.db` file, because of that second file.
 - **Where not to put it:** on a network drive, where SQLite can't work safely. And don't let two CrayonKats use the same file, or every check counts twice.
 - **If the file can't be opened,** CrayonKat stops with the reason. It never deletes or replaces the file. To start over, move it away yourself.
@@ -185,6 +185,21 @@ If the machine CrayonKat runs on loses its internet, every site would fail its c
 - **What's sent:** a TCP connection that's opened and closed, nothing else. Cloudflare and Google see your IP address.
 - **Other hosts:** `-internet-hosts 9.9.9.9:443,1.1.1.1:443`. They have to be IP addresses: a name would need DNS, and a broken DNS would then look like no internet. Any one of them answering means online.
 - **Turning it off:** the "Internet check" switch in Settings (saved in `crayonkat-internet.json`), or `-internet-hosts ""` on a server without the dashboard. Then every failure counts as `DOWN`.
+
+## Your connection
+
+The **Connection** page in the dashboard shows if a lag is your WiFi, your provider or the game server. It works on Windows only for now, and only on the computer CrayonKat runs on. Nothing is measured until you press **Start**. After that it keeps going, also after a restart, until you press **Stop**.
+
+- **What's sent:** one small ping a second to your router, to Cloudflare or Google, and to each game server in your list. While a test, a checkup or a detour check runs, it's more for a few seconds.
+- **Your games:** CrayonKat notices when you start a game from the list, picks its server and adds one if there's none yet. For that it reads the names of the running programs every 5 seconds, like the Task Manager. It never opens a game or reads its memory. "Notice games by itself" turns this off.
+- **Valorant and Call of Duty:** their own servers can't be pinged, so the ping goes to another server in the same city. Your ping in the game can be a bit different.
+- **What a spike looks like is a good guess.** CrayonKat compares your router, the internet and the server in the same second. It can see that your WiFi was slow, but not why.
+- **Detours:** it compares your server with others in the same city. A lot slower means your provider takes a longer way than it has to. "Copy for your provider" gives you a text to send them.
+- **The checkup** is in **Settings**. Its busy line test uses up to 1 GB of data, and there's a switch to leave it out.
+- **Your provider's name** only shows if you click "Show your provider". It's looked up through Cloudflare.
+- **Riot's messages:** with a Valorant server in the list, CrayonKat reads Riot's status page every 5 minutes while the Connection page is open.
+- **What's kept:** single pings for 7 days, sums for each minute for 90 days, games and outages for a year. All of it stays on your computer.
+- **Edit layout** moves the cards, by dragging or with the arrow keys. **Reset** brings back the usual order.
 
 ## Updates
 

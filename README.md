@@ -55,6 +55,21 @@ Uptime bars for the last 60 checks, response times and a clear headline that nam
   <img src="docs/assets/screens/status-details-down.png" width="900" alt="A down site opened, in light and dark: connection refused, the last outage and a response-time chart where the line stops">
 </p>
 
+#### Is it you, or the server?
+
+When a game lags, the **Connection** page shows whether it's your WiFi, your provider or the game server. It sends one tiny ping a second to your router, the internet and the servers you play on, for Valorant, CS2, Call of Duty, Fortnite, Deadlock and TF2. Windows only for now, and off until you press Start.
+
+<p align="center">
+  <img src="docs/assets/screens/connection.png" width="900" alt="The Connection page in light and dark: router, internet and CS2 Mumbai are all good, below them a 24-hour ping chart with a few evening spikes and a list of game servers">
+</p>
+
+- **Test a game** tells you how it would play right now on the servers nearest to you.
+- **After a match** you see your ping, the spikes and what probably caused them.
+- **Over time** you get a chart of the last 30 days, the best time to play and a log of internet outages.
+- **Check for a detour** when a server is slower than it should be, and copy the result for your provider.
+
+It never touches your games: it only reads the names of running programs, and the results stay on your computer ([how](docs/usage.md#your-connection)).
+
 #### Alerts on Discord and Telegram
 
 A message when a site goes down, with the reason, and one when it's back. A single failed check doesn't wake you up, and many sites going down at once is one message. If your own internet drops, CrayonKat notices and doesn't blame the sites ([how](docs/usage.md#no-internet)). You set alerts up in the dashboard, pick the words yourself and send a test message before saving ([how](docs/usage.md#alerts)).
