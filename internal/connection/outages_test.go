@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -114,15 +115,28 @@ func TestOutagesClockSetBack(t *testing.T) {
 	}
 }
 
+// listen returns a function that gives the outages since the last call.
+func listen(w *Watch) (take func() []Outage) {
+	var heard []Outage // Under w.mu, which the watch holds when it reports.
+	w.OnOutage(func(o Outage) { heard = append(heard, o) })
+	return func() []Outage {
+		synctest.Wait()
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		list := heard
+		heard = nil
+		return list
+	}
+}
+
 // An office or a VPN can block pings while everything else works.
 func TestWatchPingsBlocked(t *testing.T) {
 	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
-		var got []Outage
-		w.OnOutage(func(o Outage) { got = append(got, o) })
+		take := listen(w)
 		time.Sleep(time.Minute)
 		n.set(func() { n.dead[first], n.dead[second], n.noPings = true, true, true })
 		time.Sleep(10 * time.Minute)
-		if len(got) != 0 {
+		if got := take(); len(got) != 0 {
 			t.Fatalf("logged %+v", got)
 		}
 		// Now it's really gone, and then only the pings are.
@@ -130,7 +144,7 @@ func TestWatchPingsBlocked(t *testing.T) {
 		time.Sleep(30 * time.Second)
 		n.set(func() { n.noPings = true })
 		time.Sleep(10 * time.Minute)
-		if len(got) != 2 || got[1].State != Over || got[1].End.Sub(got[1].Start) > 2*time.Minute {
+		if got := take(); len(got) != 2 || got[1].State != Over || got[1].End.Sub(got[1].Start) > 2*time.Minute {
 			t.Errorf("got %+v", got)
 		}
 	})
@@ -156,18 +170,18 @@ func TestWatchOutages(t *testing.T) {
 		})
 	}
 	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
-		var got []Outage // Only touched by the watch, and read while it sleeps.
-		w.OnOutage(func(o Outage) { got = append(got, o) })
+		take := listen(w)
 		time.Sleep(time.Minute)
 		dead(n, true, first) // Only Cloudflare. Not an outage.
 		time.Sleep(time.Minute)
-		if len(got) != 0 {
+		if got := take(); len(got) != 0 {
 			t.Fatalf("one host down: %+v", got)
 		}
 		dead(n, true, second)
 		time.Sleep(20 * time.Second)
 		dead(n, false, first, second)
 		time.Sleep(20 * time.Second)
+		got := take()
 		if len(got) != 2 || got[0].State != Going || got[1].State != Over || got[1].Cause != Provider {
 			t.Fatalf("got %+v", got)
 		}
@@ -175,14 +189,13 @@ func TestWatchOutages(t *testing.T) {
 			t.Errorf("took %v, want about 20 s", took)
 		}
 		// Stop in the middle of one: nobody sees the end.
-		got = nil
 		dead(n, true, first, second, homeRouter)
 		time.Sleep(10 * time.Second)
 		if err := w.SetOn(false); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(time.Second)
-		if len(got) != 2 || got[1].State != Unseen || got[1].Cause != Home {
+		if got = take(); len(got) != 2 || got[1].State != Unseen || got[1].Cause != Home {
 			t.Errorf("stopped: %+v", got)
 		}
 	})
