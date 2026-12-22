@@ -257,22 +257,29 @@ func (c *Catalog) Refresh(ctx context.Context) error {
 			add(readValveList(game, data))
 		})
 	}
+	hosts := map[string][]string{} // The same one stands in for many games.
 	for _, s := range list {
-		if s.Host == "" {
-			continue
+		if s.Host != "" {
+			hosts[s.Host] = append(hosts[s.Host], s.ID)
 		}
+	}
+	for host, ids := range hosts {
 		wg.Go(func() {
-			addrs, err := c.lookup(asking, s.Host)
+			addrs, err := c.lookup(asking, host)
 			if err == nil && len(usable(addrs)) == 0 {
 				err = fmt.Errorf("no public address in %v", addrs) // Like 0.0.0.0 from a DNS blocker.
 			}
 			if err != nil {
-				add(nil, fmt.Errorf("look up %s: %w", s.Name(), err))
+				add(nil, fmt.Errorf("look up %s: %w", host, err))
 				return
 			}
 			// In a fixed order, or every refresh would look like a change.
 			slices.SortFunc(addrs, netip.Addr.Compare)
-			add(map[string][]netip.Addr{s.ID: addrs}, nil)
+			m := map[string][]netip.Addr{}
+			for _, id := range ids {
+				m[id] = addrs
+			}
+			add(m, nil)
 		})
 	}
 	wg.Wait()

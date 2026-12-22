@@ -57,7 +57,7 @@ Uptime bars for the last 60 checks, response times and a clear headline that nam
 
 #### Is it you, or the server?
 
-When a game lags, the **Connection** page shows whether it's your WiFi, your provider or the game server. It sends one tiny ping a second to your router, the internet and the servers you play on, for Valorant, CS2, Call of Duty, Fortnite, Deadlock and TF2. Windows only for now, and off until you press Start.
+When a game lags, the **Connection** page shows whether it's your WiFi, your provider or the game server. It sends one tiny ping a second to your router, the internet and the servers you play on, for Valorant, CS2, Call of Duty, Fortnite, PUBG, Rainbow Six Siege, Marvel Rivals, The Finals, Deadlock and TF2. Windows only for now, and off until you press Start.
 
 <p align="center">
   <img src="docs/assets/screens/connection.png" width="900" alt="The Connection page in light and dark: router, internet and CS2 Mumbai are all good, below them a 24-hour ping chart with a few evening spikes and a list of game servers">

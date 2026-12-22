@@ -12,7 +12,8 @@ import (
 // The logos belong to the makers of the games. They only say which game a
 // server is for. Built in, so nobody's browser has to ask another website.
 // CS2, Fortnite and Valorant are from simpleicons.org, TF2 and Deadlock (the
-// D of its name) from Wikimedia Commons. CoD's is only its letters.
+// D of its name) from Wikimedia Commons, PUBG and The Finals from simpleicons.org too, and Marvel Rivals is
+// the R of dashboardicons.com's. CoD's and R6 Siege's are only their letters.
 //
 //go:embed games/*.svg
 var gameFiles embed.FS

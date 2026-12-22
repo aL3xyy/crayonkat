@@ -20,6 +20,13 @@ var programs = map[string]string{
 	// The old hl2.exe isn't here: dozens of other games are called that.
 	"tf_win64.exe": "TF2",
 	"cod.exe":      "CoD",
+	"tslgame.exe":  "PUBG",
+	// Siege has had one program for each way to draw.
+	"rainbowsix.exe":            "R6 Siege",
+	"rainbowsix_vulkan.exe":     "R6 Siege",
+	"rainbowsix_dx11.exe":       "R6 Siege",
+	"marvel-win64-shipping.exe": "Marvel Rivals",
+	"discovery.exe":             "The Finals", // Really its name.
 }
 
 // newerCoD is a Call of Duty of one year, like cod25-cod.exe. The ones with sp

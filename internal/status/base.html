@@ -248,11 +248,11 @@ main.wrap{padding-top:36px;padding-bottom:64px;container-type:inline-size}
 .set-version{text-align:right;overflow-wrap:anywhere}
 .set-row:has(.set-version) b{flex:none}
 /* a softer green than the lime, which is only for main buttons there */
-.cx,.settings{--calm:light-dark(#2f7350,#86cfa0)}
+.cx,.settings,.form{--calm:light-dark(#2f7350,#86cfa0)}
 /* a ping or a jitter: good, so so, bad */
-.cx .ms-up,.settings .ms-up{color:var(--calm)}
-.cx .ms-degraded,.settings .ms-degraded{color:var(--slow-t)}
-.cx .ms-down,.settings .ms-down{color:var(--down-t)}
+:is(.cx,.settings,.form) .ms-up{color:var(--calm)}
+:is(.cx,.settings,.form) .ms-degraded{color:var(--slow-t)}
+:is(.cx,.settings,.form) .ms-down{color:var(--down-t)}
 /* the checkup: its steps while it runs, then a row for each part */
 .set-main .check-by{margin:0 0 14px}
 /* Good stays calm here, like on the Connection page. */
@@ -580,7 +580,7 @@ input:focus,select:focus{outline:2px solid transparent;border-radius:var(--r-pil
 .drop.open .drop-v{transform:rotate(180deg)}
 .drop-w{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows calc(.35s*var(--t)) var(--ease),visibility calc(.35s*var(--t))}
 .drop.open .drop-w{grid-template-rows:1fr;visibility:visible}
-.drop-l{position:relative;min-height:0;max-height:min(440px,70vh);overflow:hidden;scrollbar-width:thin}
+.drop-l{position:relative;min-height:0;overflow:hidden;scrollbar-width:thin}
 .drop.long .drop-l{overflow:hidden auto}
 .drop-l::before{content:"";display:block;height:1px;margin:0 14px 5px;background:var(--line)}
 .drop-l::after{content:"";display:block;height:5px}
@@ -602,9 +602,11 @@ input:focus,select:focus{outline:2px solid transparent;border-radius:var(--r-pil
 .field .drop-box{border-color:var(--edge);border-radius:23px;background:var(--tile)}
 .field .drop-b{height:44px;padding:0 17px}
 .field .drop-o{padding:0 17px}
+.field.bad .drop-box{border-color:var(--down-t)}
 .field .drop-m{background:light-dark(#fff,var(--chip-2))}
 .field .drop :is(i,.drop-c){color:var(--text-3)}
 .field .drop-o[aria-selected=true] i{color:var(--text)}
+.drop-o>span:last-child:has(.drop-c){display:flex;gap:12px;align-items:center}
 .drop-c{width:16px;height:16px;opacity:0}
 .drop-o[aria-selected=true] .drop-c{opacity:1}
 .hint{margin:0;font-size:13.5px;color:var(--text-3)}
@@ -1008,7 +1010,7 @@ settings-script then sends them without leaving the page. */}}
 one. The focus stays on the button, the list only marks a row. */}}
 {{define "drop-script"}}<script>
 function ckDrop(box,how){
-  var button=box.querySelector(".drop-b"),list=box.querySelector(".drop-l"),items=[],at=0,typed="",typedAt=0,ease="cubic-bezier(.2,.8,.2,1)";
+  var button=box.querySelector(".drop-b"),list=box.querySelector(".drop-l"),items=[],at=0,typed="",typedAt=0,moved=0,ease="cubic-bezier(.2,.8,.2,1)";
   function rows(){return Array.from(list.querySelectorAll(".drop-o"))}
   function isOpen(){return box.classList.contains("open")}
   function mark(i){
@@ -1018,15 +1020,19 @@ function ckDrop(box,how){
     button.setAttribute("aria-activedescendant",row.id);
     return row;
   }
-  // Only a list that's too long scrolls. Always allowing it shows a scrollbar
-  // while a short one is still opening. Gives the height it will have.
+  // It opens to where it fits, or else to where there's more room and scrolls.
+  // Always allowing to scroll would show a scrollbar while it's still opening.
+  // The top bar covers the first 80 pixels.
   function size(){
-    var all=list.scrollHeight,most=Math.min(440,innerHeight*.7);
+    var r=box.getBoundingClientRect(),all=list.scrollHeight,most=Math.min(440,innerHeight*.7),need=Math.min(all,most),
+      below=innerHeight-r.bottom-12,above=r.top-92,up=need>below&&above>below;
+    most=Math.min(most,Math.max(up?above:below,140));
+    if(!isOpen())box.classList.toggle("up",up);
     box.classList.toggle("long",all>most);
-    return Math.min(all,most);
+    list.style.maxHeight=most+"px";
   }
   function chosen(id){
-    var it=items.find(function(x){return x.id===id});
+    var it=items.find(function(x){return x.id===id})||how.none&&{id:"",name:how.none(items)};
     if(!it)return;
     rows().forEach(function(o){o.setAttribute("aria-selected",o.dataset.id===id)});
     if(button.dataset.id===id)return;
@@ -1035,7 +1041,7 @@ function ckDrop(box,how){
     if(!first&&ckMotion.on())[pic,name].forEach(function(el){el.animate({opacity:[0,1],transform:["translateY(8px)","none"]},{duration:ckMotion.ms(300),easing:ease})});
   }
   function fill(all){
-    items=all;
+    items=all;delete button.dataset.id;
     list.replaceChildren(Object.assign(document.createElement("i"),{className:"drop-m"}));
     all.forEach(function(it,i){
       var o=document.createElement("div"),pic=document.createElement("i"),name=document.createElement("span"),end=document.createElement("span");
@@ -1046,20 +1052,39 @@ function ckDrop(box,how){
     if(how.opens)how.opens();
     if(isOpen()){size();mark(at)}
   }
+  // Puts the rows into another order, also while it's open. They glide there.
+  function order(ids){
+    var all=rows(),was=all.map(function(o){return o.offsetTop}),on=items[at]&&items[at].id,follow=at>0||!!button.dataset.id;
+    items=ids.map(function(id){return items.find(function(it){return it.id===id})});
+    ids.forEach(function(id,i){
+      var o=all.find(function(o){return o.dataset.id===id});
+      o.id=box.id+"-o"+i;o.style.setProperty("--n",i);list.append(o);
+    });
+    if(!isOpen())return;
+    moved=Date.now();
+    // Without a choice yet the mark stays on top, that's the best one now.
+    mark(follow?ids.indexOf(on):0);
+    if(ckMotion.on())all.forEach(function(o,i){
+      var by=was[i]-o.offsetTop;
+      if(by)o.animate({transform:["translateY("+by+"px)","none"]},{duration:ckMotion.ms(420),easing:ease});
+    });
+  }
   function open(yes){
     if(yes===isOpen()||yes&&!items.length)return;
     if(yes){
-      if(how.opens)how.opens();
-      // Up when it only fits there. The top bar covers the first 80 pixels.
-      var r=box.getBoundingClientRect(),h=size();
-      box.classList.toggle("up",r.bottom+h>innerHeight&&r.top-80>h);
+      if(how.opens)how.opens(true);
+      size();
     }
     box.classList.toggle("open",yes);button.setAttribute("aria-expanded",yes);
     if(!yes){button.removeAttribute("aria-activedescendant");return}
     var row=mark(items.findIndex(function(it){return it.id===button.dataset.id}));
-    list.scrollTop=row.offsetTop-innerHeight*.35; // Does nothing to a list that fits.
+    list.scrollTop=row.offsetTop-parseFloat(list.style.maxHeight)/2; // Does nothing to a list that fits.
   }
-  function pick(i){var id=items[i].id;chosen(id);open(false);how.pick(id)}
+  function pick(i){
+    if(Date.now()-moved<500)return; // The rows just moved, so it was meant for another one.
+    var id=items[i].id;
+    chosen(id);open(false);how.pick(id);
+  }
   button.addEventListener("click",function(){open(!isOpen())});
   button.addEventListener("blur",function(){open(false)});
   list.addEventListener("pointermove",function(e){var o=e.target.closest(".drop-o"),i=rows().indexOf(o);if(o&&i!==at)mark(i)});
@@ -1080,7 +1105,7 @@ function ckDrop(box,how){
     e.preventDefault();
   });
   return {
-    rows:rows,isOpen:isOpen,fill:fill,chosen:chosen,
+    rows:rows,isOpen:isOpen,fill:fill,order:order,chosen:chosen,
     // The icons that weren't there yet.
     icons:function(){rows().concat(button).forEach(function(o){var pic=o.querySelector("i");if(!pic.firstChild)pic.innerHTML=how.icon(o.dataset.id)})}
   };

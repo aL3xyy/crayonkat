@@ -24,6 +24,7 @@ import (
 
 // connectionPage is what connection.html shows.
 type connectionPage struct {
+	pingLimits
 	Nav  nav
 	On   bool
 	Fail bool // It's on, but can't ping on this machine.
@@ -307,9 +308,11 @@ func colored(text string) template.HTML {
 	}))
 }
 
-// Smooth and Playable are the same limits in ms, for the picker's script.
-func (connectionPage) Smooth() int64   { return connection.SmoothUnder.Milliseconds() }
-func (connectionPage) Playable() int64 { return connection.PlayableUnder.Milliseconds() }
+// pingLimits are the same limits in ms, for the scripts that show pings.
+type pingLimits struct{}
+
+func (pingLimits) Smooth() int64   { return connection.SmoothUnder.Milliseconds() }
+func (pingLimits) Playable() int64 { return connection.PlayableUnder.Milliseconds() }
 
 // shortTime is a ping for a box. Under 10 ms a whole number is too coarse:
 // a router takes 1.
@@ -565,7 +568,8 @@ func testView(trials []connection.Trial, cause connection.Cause) testResult {
 
 var playState = map[connection.Play]string{connection.Smooth: "up", connection.Playable: "degraded", connection.Laggy: "down"}
 
-// serverPings asks every game server once, so people can add the nearest.
+// serverPings asks every game server once, or only those of one game, so people
+// can pick the nearest.
 func (a *admin) serverPings(w http.ResponseWriter, r *http.Request) {
 	// Before Start, nothing is sent to anyone.
 	if a.servers == nil || !a.connection.Status().On {
@@ -576,7 +580,15 @@ func (a *admin) serverPings(w http.ResponseWriter, r *http.Request) {
 	// in cmd/crayonkat).
 	ctx, cancel := context.WithTimeout(r.Context(), 7*time.Second)
 	defer cancel()
-	pings, err := a.connection.Once(ctx, a.freshServers(ctx))
+	list := a.freshServers(ctx)
+	if game := r.FormValue("game"); game != "" {
+		list = slices.DeleteFunc(list, func(s servers.Server) bool { return s.Game != game })
+		if len(list) == 0 {
+			http.NotFound(w, r)
+			return
+		}
+	}
+	pings, err := a.connection.Once(ctx, list)
 	if err != nil {
 		slog.Warn("ping the game servers", "err", err)
 		http.Error(w, "couldn't ping the servers", http.StatusServiceUnavailable)

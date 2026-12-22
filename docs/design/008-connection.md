@@ -106,21 +106,32 @@ The internet box names the VPN and the DNS service. The VPN is found by its adap
 
 ### The server list
 
-You add servers from a list that comes with CrayonKat: 153 of them, for Call of Duty, CS2, Deadlock, Fortnite, TF2 and Valorant. Nothing can be typed in, so a wrong address can't end up in there, and every entry is known to answer pings.
+You add servers from a list that comes with CrayonKat: 209 of them, for Call of Duty, CS2, Deadlock, Fortnite, Marvel Rivals, PUBG, Rainbow Six Siege, TF2, The Finals and Valorant. Nothing can be typed in, so a wrong address can't end up in there, and every entry is known to answer pings.
 
 | Game | What gets pinged | Where the address comes from |
 |---|---|---|
 | CS2, Deadlock, TF2 | Valve's entry point in that city | Valve's public list for each game, no key needed |
 | Fortnite | Epic's own test server for the region | A name lookup |
-| Valorant, Call of Duty | Another server in the same city, from Amazon or Valve | A name lookup, or Valve's list |
+| All others | Another server in or near the same city, from Amazon or Valve | A name lookup, or Valve's list |
 
-None of these is the match server itself. The page names Valve's and Epic's, and for Valorant and Call of Duty it says where the ping goes, like "Ping to Mumbai". Pings are green under 70 ms, yellow under 120 and red above, the limits of Test a game. Jitter has its own, 12 and 60 ms, the ones for Unstable and Bad. Every ms on the page and in the checkup gets its color from the number as it's written, so 69.6 is yellow because it says 70. The green is a soft one: lime is only for the main buttons on this page.
+None of these is the match server itself. The page names Valve's and Epic's, and for the others it says where the ping goes, like "Ping to Mumbai". Pings are green under 70 ms, yellow under 120 and red above, the limits of Test a game. Jitter has its own, 12 and 60 ms, the ones for Unstable and Bad. Every ms on the page and in the checkup gets its color from the number as it's written, so 69.6 is yellow because it says 70. The green is a soft one: lime is only for the main buttons on this page.
 
 **Valorant is a stand-in.** Riot's servers can't be pinged from outside. Its [wiki](https://wiki.playvalorant.com/en-us/VALORANT) names the cities they're in, 28 in all. For 23 of them there's another server in the same city, or in the same country for Mexico and Dubai, that answers. That shows how good the way to the city is. It must never be used to say that Valorant is down. Bahrain, Bogotá, Istanbul, Manila and Miami are missing, because nothing there answered or nobody publishes an address.
 
 **Call of Duty is a stand-in too, and a weaker one.** Activision doesn't publish where its servers are. The cities are from a [list](https://mp1st.com/news/call-of-duty-modern-warfare-3-dedicated-servers-lists-and-locations-revealed) by NetDuma, a router maker, for Modern Warfare 3 in October 2023. Nobody confirmed them for the newer games. 21 of its 26 cities are in; for Bahrain, Miami, Moscow, Riyadh and Salt Lake City there's no server to ping.
 
-- **Only what the publisher gives out,** with Call of Duty as the exception. For Apex and Battlefield there are only lists from forums, and a ping to a guessed address is worse than none. Checked in December 2026.
+**Four more stand-ins since 2026-12-22,** asked for by the user:
+
+| Game | Where the cities are from | Left out, nothing near them answers |
+|---|---|---|
+| Marvel Rivals | The [game's own guide](https://www.marvelrivals.com/m/guide/) | Dammam |
+| Rainbow Six Siege | The regions in the game's settings file, as a [guide](https://gameriv.com/how-to-change-datacentres-in-rainbow-six-siege-steel-wave/) lists them, plus Dubai and Tokyo from players' posts on Steam. They're names of Microsoft's data centers, and Microsoft says where those are | Iowa |
+| PUBG | A [map by NetDuma](https://netduma.com/blog/PUBG-server-locations), April 2026 | Tallinn |
+| The Finals | A [map by NetDuma](https://netduma.com/blog/the-finals-server-locations), December 2025 | Bahrain, Brussels, Omaha, Savannah |
+
+Rivals is as good as Valorant. Siege's list is from 2024 or older, so newer regions may be missing. PUBG and The Finals are as weak as Call of Duty: a router maker measured them, and the publishers say nothing. A few names are the nearest place that answers: Hong Kong for Shenzhen, Johannesburg for Pretoria, Oregon for Portland, Virginia for Washington and Baltimore, N. California for San Francisco, UAE for Abu Dhabi, and Dallas behind Siege's Texas.
+
+- **Only what the publisher gives out,** or else a list that says who measured it. For Apex and Battlefield there are only lists from forums, and a ping to a guessed address is worse than none. Checked in December 2026.
 - **Valve's games share their servers** at the moment, so the picker and the test ping each address once and use the answer for all of them.
 - **Addresses change,** so they're looked up again after 12 hours and kept on disk. If that fails, the old ones stay in use. Only public IPv4 addresses are accepted.
 - **Never two pings to one address at the same time.** One of them gets lost then, seen on Windows 11, and it looks like a bad connection. It happened when Test a game asked a server that was being watched. Now the second one waits and takes the first one's answer.
@@ -160,7 +171,7 @@ Most people will never add a server by hand. So when a game from the list starts
 - **Two games open:** the one that started last counts. When it's closed, it's the other one again.
 - **Taken off means off.** Remove the last server of a game and it isn't added again, until you add one by hand.
 - **A switch turns all of it off.** It's on at first, because the Start page says what it does before anything runs.
-- **`hl2.exe` isn't in it.** The old TF2 has that name, and so do dozens of other games.
+- **`hl2.exe` isn't in it.** The old TF2 has that name, and so do dozens of other games. `Discovery.exe` is, although it's a common word: that's The Finals. The names of the newer games are from forums and guides, nobody has tried them with the game running yet.
 
 **Games you played** lists each time a game was open: how long, the average and the worst ping, loss and spikes. It says session and not match, because from outside nobody can tell when a match starts.
 
@@ -169,7 +180,7 @@ Most people will never add a server by hand. So when a game from the list starts
 - **Under a minute isn't saved.** That's a crash at the start or a wrong click.
 - **Summed up as the pings come in,** because memory only has the last 10 minutes. Saved once a minute in `net_games`, kept for a year.
 - **What the spikes look like** stands under each one: your WiFi, your router or cable, your provider, or the way to the server. See below.
-- **For Valorant and Call of Duty** it's the ping to the stand-in, like everywhere else on the page. And nobody checks that the match really runs in the city that's picked.
+- **For a game with stand-ins** it's the ping to the stand-in, like everywhere else on the page. And nobody checks that the match really runs in the city that's picked.
 
 ### What a spike looks like
 
@@ -217,7 +228,7 @@ Each server has a switch that puts it on the status page. It's off at first: tha
 
 - **It becomes a normal monitor,** with the target `game://cs2-bom2`. So history, uptime and alerts work without anything new, and it runs while the Connection page is stopped.
 - **Up to 4 pings per check.** The first answer ends it. A server is only down after four silent ones, spread over two of its addresses if it has them.
-- **A stand-in is never down.** For Valorant and Call of Duty a silent server means UNKNOWN, because it belongs to someone else. Without this, trouble at Amazon would be announced as "Valorant is down".
+- **A stand-in is never down.** For Valorant, PUBG and the others a silent server means UNKNOWN, because it belongs to someone else. Without this, trouble at Amazon would be announced as "Valorant is down".
 - **No internet is still no internet.** The same check as for sites runs after a silent one, so a dead WiFi doesn't look like a dead game server.
 - **Blocked pings aren't an outage either.** The check for sites opens TCP connections, which work on a network that drops pings. So after four silent pings, Cloudflare and Google get one too. If they stay silent as well, the result is UNKNOWN.
 - **A server that leaves our list** turns UNKNOWN. The monitors file still loads.

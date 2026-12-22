@@ -12,6 +12,11 @@ func TestFind(t *testing.T) {
 		{[]string{"explorer.exe", "VALORANT-Win64-Shipping.exe", "chrome.exe"}, []string{"Valorant"}},
 		{[]string{"cod.exe", "cod25-cod.exe", "CS2.exe"}, []string{"CoD", "CS2"}},
 		{[]string{"mp23-cod.exe"}, []string{"CoD"}},
+		{[]string{"TslGame.exe", "TslGame_BE.exe"}, []string{"PUBG"}},
+		{[]string{"RainbowSix_Vulkan.exe"}, []string{"R6 Siege"}},
+		{[]string{"RainbowSix.exe", "RainbowSix_BE.exe"}, []string{"R6 Siege"}},
+		{[]string{"Marvel-Win64-Shipping.exe"}, []string{"Marvel Rivals"}},
+		{[]string{"Discovery.exe"}, []string{"The Finals"}},
 		// Launchers, anti-cheats, a campaign and other games.
 		{[]string{"RiotClientServices.exe", "vgc.exe", "VALORANT.exe", "FortniteLauncher.exe", "FortniteClient-Win64-Shipping_EAC_EOS.exe", "sp25-cod.exe", "hl2.exe", "steam.exe", "notcs2.exe"}, nil},
 	} {

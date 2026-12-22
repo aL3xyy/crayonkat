@@ -27,6 +27,7 @@ type fakeConnection struct {
 	slow   time.Duration // How long Try takes.
 
 	cantPing bool
+	pinged   []servers.Server // What Once was asked for.
 	recent   map[string][]connection.Ping
 	checkup  connection.Checkup
 }
@@ -60,7 +61,8 @@ func (f *fakeConnection) CheckWay(_ context.Context, id string) error {
 	return f.err
 }
 
-func (f *fakeConnection) Once(context.Context, []servers.Server) (map[string]time.Duration, error) {
+func (f *fakeConnection) Once(_ context.Context, list []servers.Server) (map[string]time.Duration, error) {
+	f.pinged = list
 	return map[string]time.Duration{"cs2-mumbai": 40600 * time.Microsecond}, f.err
 }
 
@@ -254,6 +256,17 @@ func TestConnectionServers(t *testing.T) {
 
 	if got := strings.TrimSpace(do(h, "POST", "/admin/connection/pings", nil).Body.String()); got != `{"cs2-mumbai":41}` {
 		t.Errorf("pings = %s", got)
+	}
+	if len(c.pinged) != 3 {
+		t.Errorf("pinged %v, want all", c.pinged)
+	}
+	// The form wants one game.
+	do(h, "POST", "/admin/connection/pings", url.Values{"game": {"Valorant"}})
+	if len(c.pinged) != 1 || c.pinged[0].ID != "valorant-mumbai" {
+		t.Errorf("pinged %v for Valorant", c.pinged)
+	}
+	if code := do(h, "POST", "/admin/connection/pings", url.Values{"game": {"Chess"}}).Code; code != 404 {
+		t.Errorf("a game nobody has: code %d", code)
 	}
 	if code := do(h, "GET", "/admin/connection/pings", nil).Code; code != 405 {
 		t.Errorf("a website could start the pings with a GET: code %d", code)

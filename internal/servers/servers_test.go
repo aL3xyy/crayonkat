@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -42,6 +43,54 @@ func TestBuiltInList(t *testing.T) {
 		}
 		if got := usable(s.Addresses); !slices.Equal(got, s.Addresses) {
 			t.Errorf("%s: only %v of %v can be used", s.ID, got, s.Addresses)
+		}
+	}
+}
+
+// None of these games has servers that answer pings, so they mustn't look like
+// the game's own.
+func TestStandInGames(t *testing.T) {
+	cities := map[string][]string{}
+	for _, s := range New(filepath.Join(t.TempDir(), "servers.json")).List() {
+		cities[s.Game] = append(cities[s.Game], s.City)
+		if own := s.Game == "Fortnite" || valveGames[strings.ToLower(s.Game)] != ""; own == s.StandIn {
+			t.Errorf("%s: stand-in is %v", s.Name(), s.StandIn)
+		}
+	}
+	// The official list, without Dammam: nothing there answers.
+	want := []string{"Dallas", "Frankfurt", "Oregon", "São Paulo", "Singapore", "Sydney", "Tokyo", "Virginia", "Warsaw"}
+	if got := cities["Marvel Rivals"]; !slices.Equal(got, want) {
+		t.Errorf("Marvel Rivals in %v, want %v", got, want)
+	}
+	for _, game := range []string{"PUBG", "The Finals"} {
+		if !slices.Contains(cities[game], "Mumbai") {
+			t.Errorf("%s isn't in Mumbai: %v", game, cities[game])
+		}
+	}
+	if len(cities["R6 Siege"]) != 12 {
+		t.Errorf("R6 Siege in %v", cities["R6 Siege"])
+	}
+}
+
+// The same host stands in for many games. It's looked up once.
+func TestOneLookupPerHost(t *testing.T) {
+	c := New(filepath.Join(t.TempDir(), "servers.json"))
+	c.get = func(context.Context, string) ([]byte, error) { return nil, errors.New("not now") }
+	var mu sync.Mutex
+	asked := map[string]int{}
+	c.lookup = func(_ context.Context, host string) ([]netip.Addr, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		asked[host]++
+		return addrs("35.0.0.1"), nil
+	}
+	_ = c.Refresh(t.Context())
+	if n := asked["dynamodb.ap-south-1.amazonaws.com"]; n != 1 {
+		t.Errorf("Mumbai was looked up %d times", n)
+	}
+	for _, id := range []string{"valorant-mumbai", "pubg-mumbai", "finals-mumbai"} {
+		if s, _ := c.Find(id); !slices.Equal(s.Addresses, addrs("35.0.0.1")) {
+			t.Errorf("%s has %v", id, s.Addresses)
 		}
 	}
 }

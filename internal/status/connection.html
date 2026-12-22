@@ -594,11 +594,11 @@ asks for "connection-live" every second and copies what changed. */}}
     // Searching opens the games it finds something in. After that they're
     // like before.
     if(words&&!opened)opened=groups.filter(function(g){return g.open});
-    // "sao" finds São Paulo, and people may write out Call of Duty.
+    // "sao" finds São Paulo, and people may write out Call of Duty or Rainbow Six.
     function plain(s){return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")}
     groups.forEach(function(g){
       var some=false;
-      g.querySelectorAll(".opt").forEach(function(o){o.hidden=plain(o.dataset.name+o.dataset.name.replace(/^CoD /," Call of Duty ")).indexOf(plain(words))<0;some=some||!o.hidden});
+      g.querySelectorAll(".opt").forEach(function(o){o.hidden=plain(o.dataset.name+o.dataset.name.replace(/^CoD /," Call of Duty ").replace(/^R6 /," Rainbow Six ")).indexOf(plain(words))<0;some=some||!o.hidden});
       g.hidden=!some;any=any||some;
       if(words)g.open=some;else if(opened)g.open=opened.indexOf(g)>=0;
     });

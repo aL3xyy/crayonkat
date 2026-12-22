@@ -46,11 +46,11 @@ A website counts as up when it answers with a status code below 400. Two optiona
 
 ### Game servers
 
-A game server can be a monitor too, with its own row, history and alerts. Turn on its "Status page" switch on the Connection page, or pick "Game server" in the dashboard's form. This works on Windows only for now. Nothing gets on the status page by itself, because everyone who can open that page sees it.
+A game server can be a monitor too, with its own row, history and alerts. Turn on its "Status page" switch on the Connection page, or pick "Game server" in the dashboard's form. While the connection is being measured, the form shows your ping to each server of the game you pick, the fastest first. This works on Windows only for now. Nothing gets on the status page by itself, because everyone who can open that page sees it.
 
 - **A check is a ping,** and up to three more if there's no answer. One lost ping is normal.
 - **CS2, Deadlock, TF2 and Fortnite:** if all four stay without an answer, but Cloudflare or Google do answer a ping, the server is `DOWN` with reason `TIMEOUT`, and you get an alert like for a site.
-- **Valorant and Call of Duty:** their own servers can't be pinged, so the ping goes to another server in the same city. If that one is silent, the game may still be fine. The check is `UNKNOWN` with reason `NO_PING`, shown as "No answer", and there's never an alert. The same goes for every game on a network that blocks pings, like some offices and VPNs.
+- **All other games:** their own servers can't be pinged, so the ping goes to another server in or near the same city. If that one is silent, the game may still be fine. The check is `UNKNOWN` with reason `NO_PING`, shown as "No answer", and there's never an alert. The same goes for every game on a network that blocks pings, like some offices and VPNs.
 - **Turning the switch off removes the monitor.** Turned on again, its saved history is back, only the bar with the last 60 checks starts empty. If you renamed or changed it in the dashboard, remove it there instead. The Connection page keeps measuring the server.
 
 In the file, the target is the server's ID in [the list](../internal/servers/servers.json), like `game://cs2-bom2`.
@@ -191,9 +191,9 @@ If the machine CrayonKat runs on loses its internet, every site would fail its c
 
 The **Connection** page in the dashboard shows if a lag is your WiFi, your provider or the game server. It works on Windows only for now, and only on the computer CrayonKat runs on. Nothing is measured until you press **Start**. After that it keeps going, also after a restart, until you press **Stop**.
 
-- **What's sent:** one small ping a second to your router, to Cloudflare or Google, and to each game server in your list. While a test, a checkup or a detour check runs, it's more for a few seconds.
+- **What's sent:** one small ping a second to your router, to Cloudflare or Google, and to each game server in your list. While a test, a checkup or a detour check runs, it's more for a few seconds. When you pick a game in a list of servers, its servers get one ping each.
 - **Your games:** CrayonKat notices when you start a game from the list, picks its server and adds one if there's none yet. For that it reads the names of the running programs every 5 seconds, like the Task Manager. It never opens a game or reads its memory. "Notice games by itself" turns this off.
-- **Valorant and Call of Duty:** their own servers can't be pinged, so the ping goes to another server in the same city. Your ping in the game can be a bit different.
+- **Only CS2, Deadlock, TF2 and Fortnite** have servers that can be pinged. For the other games the ping goes to another server in or near the same city, so your ping in the game can be a bit different. Where PUBG, The Finals and Call of Duty have their servers is from lists by NetDuma, a router maker, not from the makers of the games.
 - **What a spike looks like is a good guess.** CrayonKat compares your router, the internet and the server in the same second. It can see that your WiFi was slow, but not why.
 - **Detours:** it compares your server with others in the same city. A lot slower means your provider takes a longer way than it has to. "Copy for your provider" gives you a text to send them.
 - **The checkup** is in **Settings**. Its busy line test uses up to 1 GB of data, and there's a switch to leave it out.

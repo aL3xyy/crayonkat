@@ -336,6 +336,7 @@ func (a *admin) renderForm(w http.ResponseWriter, r *http.Request, f monitorForm
 	// Only where it can work, but a monitor that is one already can be edited.
 	if a.servers != nil && (f.Kind == "game" || a.connection != nil && a.connection.CanPing()) {
 		f.Games = a.games()
+		f.Pings = a.connection != nil && a.connection.Status().On
 		f.Kinds = append(f.Kinds, option{"game", "Game server", f.Kind == "game"})
 	}
 	f.Intervals = intervalOptions(f.Interval)
@@ -347,12 +348,14 @@ func (a *admin) renderForm(w http.ResponseWriter, r *http.Request, f monitorForm
 
 // monitorForm is the add and edit form, as typed.
 type monitorForm struct {
+	pingLimits
 	Nav     nav
 	Editing string // the name being edited, empty when adding
 
 	Name, Kind, Address, Interval string
 	Kinds, Intervals              []option
 	Games                         []gameServers // Address is the ID of one of them for a game server.
+	Pings                         bool          // They can be sorted by ping: the connection is being measured.
 	ExpectStatus, ExpectText      string
 
 	Picture       string // the file it has now, or empty
