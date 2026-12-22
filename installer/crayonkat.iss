@@ -1,5 +1,5 @@
 ; The Windows setup, CrayonKat-Setup.exe, made with Inno Setup 6. Why it's
-; built this way: docs/design/009-windows-installer.md.
+; built this way: docs/design/010-windows-installer.md.
 ;
 ; scripts/release.sh builds it from the CrayonKat.exe it's about to sign:
 ;

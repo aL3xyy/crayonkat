@@ -19,7 +19,7 @@ Trying CrayonKat needs Go, git and a terminal. Most people have none of them. An
 **Out, for now:**
 
 - **The Install button.** It came with v0.2.0, see "Installing".
-- A setup wizard for Windows. It came later, see [009](009-windows-installer.md).
+- A setup wizard for Windows. It came later, see [010](010-windows-installer.md).
 - Installing from the page on macOS and Linux. They get a link. Servers are updated in their own ways (systemd, Docker), and restarting under each of them is a project of its own.
 - Installing without a click. A monitor that restarts on its own at night isn't what people expect.
 - A paid certificate for signing the Windows program. Windows warns about the download until then, and the README says so.
