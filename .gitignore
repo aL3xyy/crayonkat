@@ -14,18 +14,11 @@ coverage.*
 .env.*
 !.env.example
 
-# Local Claude settings
-.claude/settings.local.json
-
 # Editors / OS
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
-
-# Private notes
-CLAUDE.md
-docs/ROADMAP.md
 
 # Your own monitors list (copy monitors.example.json to start)
 /monitors.json
@@ -37,12 +30,6 @@ docs/ROADMAP.md
 
 # Generated load-test monitor files (cmd/genmonitors)
 /load*.json
-
-# Impeccable working files (sketches, reference images, logs); the design brief in .impeccable/surfaces/ is kept
-/.impeccable/mocks/
-/.impeccable/reference/
-/.impeccable/questions/
-/.impeccable/review/
 
 # Pictures of your own monitors
 /crayonkat-pictures/

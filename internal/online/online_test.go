@@ -330,7 +330,7 @@ func TestLocalTargetsNotTested(t *testing.T) {
 	}
 }
 
-// The reviewer's case: a network that blocks the test hosts but not the
+// A network that blocks the test hosts but not the
 // internet. Sites answering mustn't make a real outage look like "No
 // internet", and the dashboard mustn't flap.
 func TestSitesAnswerWhileHostsBlocked(t *testing.T) {

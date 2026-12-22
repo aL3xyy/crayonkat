@@ -1,9 +1,6 @@
-# Private files and local data. They're in .gitignore too, so leaving them out
+# Secrets and local data. They're in .gitignore too, so leaving them out
 # doesn't make the version "+dirty". Files that are in git have to stay for the
 # same reason, and so does .git: the version comes from its tags.
-CLAUDE.md
-docs/ROADMAP.md
-.claude/
 .env
 **/*.env
 .env.*
@@ -18,6 +15,4 @@ monitors.json
 **/*.db-shm
 bin/
 dist/
-graphify-out/
-.playwright-mcp/
 **/*.exe

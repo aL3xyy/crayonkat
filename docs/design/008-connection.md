@@ -120,7 +120,7 @@ None of these is the match server itself. The page names Valve's and Epic's, and
 
 **Call of Duty is a stand-in too, and a weaker one.** Activision doesn't publish where its servers are. The cities are from a [list](https://mp1st.com/news/call-of-duty-modern-warfare-3-dedicated-servers-lists-and-locations-revealed) by NetDuma, a router maker, for Modern Warfare 3 in October 2023. Nobody confirmed them for the newer games. 21 of its 26 cities are in; for Bahrain, Miami, Moscow, Riyadh and Salt Lake City there's no server to ping.
 
-**Four more stand-ins since 2026-12-22,** asked for by the user:
+**Four more stand-ins since 2026-12-22:**
 
 | Game | Where the cities are from | Left out, nothing near them answers |
 |---|---|---|
