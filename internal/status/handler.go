@@ -72,6 +72,8 @@ type Options struct {
 	Servers Servers
 	// Riot says what's wrong with Valorant. Nil means nobody asks.
 	Riot Riot
+	// Provider knows the name of the internet provider. Nil means nobody asks.
+	Provider Provider
 	// Menu has the pages pinned to the top. Nil means the usual ones, and
 	// changes last until CrayonKat stops.
 	Menu *Menu
@@ -94,6 +96,13 @@ type Connection interface {
 	CanPing() bool
 	Once(ctx context.Context, list []servers.Server) (map[string]time.Duration, error)
 	Try(ctx context.Context, list []servers.Server) ([]connection.Trial, error)
+	Checkup(ctx context.Context, busy bool, step func(connection.Step)) (connection.Checkup, error)
+}
+
+// Provider is what the dashboard needs from provider.Provider.
+type Provider interface {
+	Name(network string) (name string, on bool)
+	SetOn(on bool) error
 }
 
 // Servers is what the dashboard needs from servers.Catalog.

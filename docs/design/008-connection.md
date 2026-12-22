@@ -177,6 +177,39 @@ The worst of the three decides. Loss and jitter use the same limits as the boxes
 
 It takes 10 to 15 seconds. The second round is at most 16 pings a second, about 7.7 kbit/s in each direction. The test says nothing about the frame rate, and the window says so. If the router or the provider has trouble at that moment, the result says that too, because then every server looks worse than it is.
 
+### The checkup
+
+A button that looks at the whole connection once, from near to far, and says what to do about each problem. The boxes show that something is wrong, this is for finding out what.
+
+| Part | How | A problem is |
+|---|---|---|
+| Cable or WiFi | the speed Windows reports for it | a cable at 100 Mbps or less, WiFi under 50 |
+| Router and internet | 20 pings each | the same limits as the boxes |
+| DNS | 5 well-known names, the time in the middle | over 100 ms, and 30 ms slower than Cloudflare's |
+| Busy line | the ping while downloading and uploading | grade C or worse |
+
+**The busy line** is the test for bufferbloat. A router lets packets queue up when the line is full, and a game's packets wait behind a download. The grade is how much the ping goes up in the worse direction:
+
+| A | B | C | D | F |
+|---|---|---|---|---|
+| under 30 ms | under 60 | under 200 | under 400 | 400 or more |
+
+- **It uses the ping in the middle,** not the average. A lost ping counts as 2 seconds: left out, a line so full that it drops packets would look better than a slow one.
+- **The first 1.5 seconds don't count.** TCP starts slowly and needs a moment to fill the line.
+- **It takes data,** 16 seconds at full speed and at most 1 GB. So there's a switch for it, and the window says how much. On a very fast line it ends early.
+- **The data comes from Cloudflare,** from the servers behind its own speed test. They need no key today, but nobody promised that to other programs. If they refuse, the row says "Not tested".
+- **Not on a line that loses pings without traffic already,** 4 of 20 or more. A grade would say nothing then.
+- **The normal pings pause meanwhile,** about 22 seconds. The chart shows a gap and not a spike we made ourselves. Monitors keep running and can look slower for a moment.
+- **Never by itself.** Nothing starts it but the button.
+
+After the first time, each row also shows the last value if it changed. So you can move the router and see if it helped.
+
+Not in it yet: the WiFi signal and channel (Windows wants the location permission for some of that), and the route.
+
+### The provider's name
+
+The internet box can show who your provider is. Off until you click it. It asks Cloudflare for your public address, and then Team Cymru's list of networks who that belongs to. The second question goes through Cloudflare's DNS and leaves out the last part of the address. It's asked again every 10 minutes while the page is open, and when the router changes. With a VPN it's the VPN's provider.
+
 ### Off until you press Start
 
 The loop sends a packet to Cloudflare or Google every second, for as long as CrayonKat runs. Nobody should find that out by accident, least of all on a server that only watches websites. The Connection page explains it and has a Start button. After that it's remembered, and starts together with CrayonKat until you turn it off.

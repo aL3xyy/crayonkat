@@ -27,6 +27,7 @@ type fakeConnection struct {
 
 	cantPing bool
 	recent   map[string][]connection.Ping
+	checkup  connection.Checkup
 }
 
 func (f *fakeConnection) Recent(id string) ([]connection.Ping, int64) {
@@ -62,6 +63,17 @@ func (f *fakeConnection) Try(_ context.Context, list []servers.Server) ([]connec
 		trials = append(trials, connection.Trial{Server: s, Play: connection.Play(i), Numbers: connection.Numbers{Measured: 20, Lost: i, Average: 40 * time.Millisecond}})
 	}
 	return trials, nil
+}
+
+func (f *fakeConnection) Checkup(_ context.Context, busy bool, step func(connection.Step)) (connection.Checkup, error) {
+	if errors.Is(f.err, connection.ErrBusy) {
+		return connection.Checkup{}, f.err
+	}
+	step(connection.StepPing)
+	if !busy {
+		f.checkup.BusyErr = connection.ErrNotAsked
+	}
+	return f.checkup, f.err
 }
 
 type fakeServers struct{ refreshed int }

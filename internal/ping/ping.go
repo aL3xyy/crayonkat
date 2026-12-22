@@ -22,6 +22,7 @@ type Route struct {
 	// with some VPNs.
 	Router netip.Addr
 	Link   Link
+	Speed  uint64 // Of the cable or WiFi, in bits per second. 0 if it isn't known.
 }
 
 // Link is what connects this machine to its network, "" if it's neither of

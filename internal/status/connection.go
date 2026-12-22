@@ -86,6 +86,7 @@ type hop struct {
 	Broken             bool
 	Ping, Jitter, Loss string
 	Level              string // Of the ping: up, degraded or down, for its color.
+	Naming             string // On the internet: if the provider's name is "on" or "off". Empty without that choice.
 }
 
 func (a *admin) connectionView(ctx context.Context) connectionPage {
@@ -106,6 +107,16 @@ func (a *admin) connectionView(ctx context.Context) connectionPage {
 	}
 	internet := toHop("internet", "Internet", s.Internet)
 	internet.About = "Through your provider"
+	if a.provider != nil {
+		name, on := a.provider.Name(s.Router.Address.String())
+		internet.Naming = "off"
+		if on {
+			internet.Naming = "on"
+		}
+		if name != "" {
+			internet.About = name
+		}
+	}
 	p.Hops = []hop{router, internet}
 	// Only a server the player added. Nobody should find one here that they
 	// don't play on.

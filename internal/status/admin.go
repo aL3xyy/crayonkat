@@ -37,9 +37,12 @@ type admin struct {
 	connection Connection
 	servers    Servers
 	riot       Riot
+	provider   Provider
 	// history is nil without a database.
 	history *history.DB
 	outages outageLog
+
+	lastCheckup lastCheckup
 
 	version, folder string
 }
@@ -49,7 +52,7 @@ func newAdmin(store *Store, opts Options) *admin {
 	if menu == nil {
 		menu = NewMenu("")
 	}
-	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, connection: opts.Connection, servers: opts.Servers, menu: menu, history: opts.History, riot: opts.Riot, version: opts.Version, folder: opts.Folder}
+	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, connection: opts.Connection, servers: opts.Servers, menu: menu, history: opts.History, riot: opts.Riot, provider: opts.Provider, version: opts.Version, folder: opts.Folder}
 }
 
 func (a *admin) handler() http.Handler {
@@ -82,6 +85,8 @@ func (a *admin) handler() http.Handler {
 		// A POST, because it sends pings. A GET could be started by any website.
 		mux.HandleFunc("POST /admin/connection/pings", a.serverPings)
 		mux.HandleFunc("POST /admin/connection/test", a.testGame)
+		mux.HandleFunc("POST /admin/connection/checkup", a.checkup)
+		mux.HandleFunc("POST /admin/connection/provider", a.showProvider)
 	}
 	// Even on localhost, any website open in the browser could post a form
 	// to 127.0.0.1 (cross-site request forgery). CrossOriginProtection

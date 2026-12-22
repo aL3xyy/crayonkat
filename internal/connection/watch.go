@@ -18,6 +18,7 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/files"
 	"github.com/aL3xyy/crayonkat/internal/ping"
 	"github.com/aL3xyy/crayonkat/internal/servers"
+	"github.com/aL3xyy/crayonkat/internal/traffic"
 )
 
 const (
@@ -85,13 +86,16 @@ type Watch struct {
 	now    func() time.Time
 	wake   chan struct{} // Turned on.
 	once   chan struct{} // Held while the whole list is pinged.
-	trying chan struct{} // Held by Try.
+	trying chan struct{} // Held by Try and Checkup.
 	asking flights
+	fill   func(ctx context.Context, up bool, most int64, moved *atomic.Int64) error
+	lookUp func(ctx context.Context, server string) (time.Duration, error)
 
 	refreshed atomic.Int64 // When a check last looked up addresses, Unix seconds.
 
 	mu     sync.Mutex
 	saved  settings
+	paused bool               // Checkup fills the line, so the pings would only measure that.
 	cancel context.CancelFunc // Ends the pings that run now.
 	places []place            // Whoever changes the length calls cancel too, see ping.
 	looked time.Time          // When the router was last looked up.
@@ -144,6 +148,8 @@ func New(path string, known Catalog) *Watch {
 		report: func(Outage) {},
 		minute: func(Minute) {},
 		online: canConnect,
+		fill:   traffic.Fill,
+		lookUp: lookUpTime,
 	}
 	data, err := os.ReadFile(path)
 	if err == nil {
@@ -386,8 +392,11 @@ func (w *Watch) ping(ctx context.Context, i int, p pinger, second int64) {
 		w.mu.Unlock()
 		return
 	}
-	addr := w.places[i].hosts.addr()
+	addr, paused := w.places[i].hosts.addr(), w.paused
 	w.mu.Unlock()
+	if paused {
+		return
+	}
 	if err == nil && !addr.IsValid() {
 		return // There's no such place right now.
 	}
@@ -400,7 +409,7 @@ func (w *Watch) ping(ctx context.Context, i int, p pinger, second int64) {
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || w.paused {
 		return // The same, while this one was on its way.
 	}
 	pl := &w.places[i]

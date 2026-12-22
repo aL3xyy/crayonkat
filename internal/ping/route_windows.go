@@ -47,7 +47,11 @@ func RouteTo(addr netip.Addr) (Route, error) {
 	if err := windows.GetIfEntry2Ex(windows.MibIfEntryNormalWithoutStatistics, &adapter); err != nil {
 		return Route{Router: router}, nil
 	}
-	return Route{Router: router, Link: linkOf(adapter)}, nil
+	r := Route{Router: router, Link: linkOf(adapter)}
+	if s := adapter.ReceiveLinkSpeed; r.Link != "" && s != ^uint64(0) { // All ones: unknown.
+		r.Speed = s
+	}
+	return r, nil
 }
 
 // linkOf only names real network cards. A VPN can call itself Ethernet too,
