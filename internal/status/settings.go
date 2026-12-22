@@ -37,6 +37,8 @@ type settingsMenu struct {
 	// Internet is false when there are no hosts to test, which leaves
 	// nothing to switch.
 	Internet, InternetOn bool
+	// Cat is true while the cat is shown.
+	Cat bool
 	// Checkup is false where nothing can be pinged.
 	Checkup bool
 	// Background is false without a window of its own, like on a server.
@@ -44,7 +46,7 @@ type settingsMenu struct {
 }
 
 func (a *admin) settings(r *http.Request) *settingsMenu {
-	m := &settingsMenu{Back: "/admin", Version: a.version}
+	m := &settingsMenu{Back: "/admin", Version: a.version, Cat: a.menu.HasCat()}
 	// A page shown after a POST, like a form with a mistake in it, has no
 	// address of its own to come back to.
 	if r.Method == http.MethodGet {

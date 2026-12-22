@@ -93,7 +93,7 @@ var stateOf = map[probe.Status]string{
 // depend on the clock.
 func buildPage(snap []MonitorStatus, now time.Time, showLinks bool) page {
 	h := summary(snap, now)
-	p := page{Headline: h, Cat: cats[moodOf[h.State]], Updated: now.Format("15:04:05"), Rows: make([]row, 0, len(snap))}
+	p := page{Headline: h, Updated: now.Format("15:04:05"), Rows: make([]row, 0, len(snap))}
 	for _, m := range snap {
 		p.Rows = append(p.Rows, buildRow(m, now, showLinks))
 	}

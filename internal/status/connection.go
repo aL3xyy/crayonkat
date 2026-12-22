@@ -105,13 +105,13 @@ func (a *admin) connectionView(ctx context.Context) connectionPage {
 	}
 	p.Outages, p.Played = a.outageMonths(ctx, measuring), a.playedMonths(ctx, measuring)
 	if !s.On || p.Fail {
-		p.Cat = cats[moodOf[p.State]]
+		p.Cat = a.menu.cat(moodOf[p.State])
 		return p
 	}
 	p.Riot = a.riotNotices(s.Servers)
 	p.Cards = placeCards(a.menu.layout())
 	p.State = placeState(s.Verdict.State)
-	p.Cat = cats[gaming]
+	p.Cat = a.menu.cat(gaming)
 	p.Lead, p.Word, p.Tail, p.Note = verdictText(s)
 	router := toHop("router", "Your router", s.Router)
 	router.Link = s.Link

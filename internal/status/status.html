@@ -8,7 +8,7 @@
 <body>
 {{template "top" .Nav}}
 <main class="wrap">
-  <section class="sum s-{{.Headline.State}}">
+  <section class="sum s-{{.Headline.State}}" data-cat>
     {{.Cat}}
     <div>
       <h1>{{.Headline.Lead}}{{with .Headline.Word}}<span class="kw-{{$.Headline.State}}">{{.}}</span>{{end}}{{.Headline.Tail}}</h1>

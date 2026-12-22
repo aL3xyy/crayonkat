@@ -81,7 +81,7 @@ type Options struct {
 	Provider Provider
 	// Net Fusion uses several connections at once. Nil means there's no such page.
 	Fusion Fusion
-	// Menu has the pages pinned to the top. Nil means the usual ones, and
+	// Menu has the pages pinned to the top, and if the cat is shown. Nil means the usual ones, and
 	// changes last until CrayonKat stops.
 	Menu *Menu
 }
@@ -160,6 +160,9 @@ type nav struct {
 // GET /m/{name}, and the dashboard under /admin when it's on. Anything else is
 // a 404 (or 405 for other methods), so the pages don't show up on random paths.
 func Handler(store *Store, opts Options) http.Handler {
+	if opts.Menu == nil {
+		opts.Menu = NewMenu("")
+	}
 	var a *admin // Nil when the dashboard is off.
 	if opts.Monitors != nil {
 		a = newAdmin(store, opts)
@@ -167,7 +170,7 @@ func Handler(store *Store, opts Options) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		p := buildPage(store.Snapshot(), time.Now(), opts.ShowLinks)
-		p.Nav = a.publicNav(w, r)
+		p.Nav, p.Cat = a.publicNav(w, r), opts.Menu.cat(moodOf[p.Headline.State])
 		render(w, "status", p, http.StatusOK)
 	})
 	mux.HandleFunc("GET /m/{name}", detailHandler(store, opts, a))

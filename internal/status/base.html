@@ -349,6 +349,7 @@ html:not(.js) .theme{display:none}
 
 /* summary */
 .sum{display:flex;align-items:center;gap:24px;margin-bottom:32px}
+.sum>[data-cat]:empty{display:none}
 /* the cat: white in light mode, black with green eyes in dark mode, and its
    crayon takes the status colour. The pixel shapes live in cat/*.svg. */
 :root{
@@ -902,6 +903,11 @@ settings-script then sends them without leaving the page. */}}
     <button type="button" class="color" role="radio" aria-checked="false" data-color-pick="{{.Hex}}" style="--c:{{.Hex}}" aria-label="{{.Name}}" title="{{.Name}}"></button>{{end}}
     <label class="color color-own" title="Your own color"><input type="color" value="#b5f23d" aria-label="Your own color"></label>
   </div></div>
+  <form method="post" action="/admin/mascot" class="set-row">
+    <input type="hidden" name="back" value="{{.Back}}">
+    <span><b>Show the cat</b><span class="dim">On every page, and for visitors of your status page</span></span>
+    <button type="submit" class="switch" role="switch" aria-checked="{{.Cat}}" aria-label="Show the cat" name="on" value="{{if .Cat}}0{{else}}1{{end}}"><i></i></button>
+  </form>
   </section>
   {{if .Checkup}}<section data-pane="checkup">
   <h3>Checkup</h3>
@@ -1231,6 +1237,10 @@ Also opens the popup once for each new version. */}}
       var page=new DOMParser().parseFromString(html,"text/html"),fresh=page.getElementById("settings");
       if(!fresh)throw new Error("no menu");
       all(".set-main [data-pane]",function(pane){swap(pane,fresh.querySelector('[data-pane="'+pane.dataset.pane+'"]'))});
+      // The cat leaves or comes back on the page behind the settings.
+      var cat=document.querySelector("[data-cat]>.cat"),next=page.querySelector("[data-cat]>.cat"),place=document.querySelector("[data-cat]");
+      if(cat&&!next)cat.remove();
+      if(next&&!cat&&place)place.prepend(next);
       // Check now found one: the popup comes with the same answer.
       var found=page.querySelector(".popup[data-version]");
       if(found&&!pop){pop=found;menu.after(pop);menu.hidePopover();offer()}

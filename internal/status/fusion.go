@@ -153,7 +153,7 @@ func fusionSays(err error) string {
 
 func (a *admin) fusionPage(w http.ResponseWriter, r *http.Request) {
 	p := a.fusionView(time.Now())
-	p.Nav, p.Cat = a.nav(r, "fusion"), cats[fusing]
+	p.Nav, p.Cat = a.nav(r, "fusion"), a.menu.cat(fusing)
 	render(w, "fusion", p, http.StatusOK)
 }
 

@@ -344,7 +344,7 @@ asks for "connection-live" every second and copies what changed. */}}
 {{template "top" .Nav}}
 <main class="wrap cx">
 {{if not .On}}
-  <section class="sum s-waiting">{{.Cat}}<div class="sum-t"><h1>Is it you, or the server?</h1><p class="sub">When a game lags, this shows if it's your WiFi or your provider. If both are fine, it's probably the server.</p></div></section>
+  <section class="sum s-waiting" data-cat>{{.Cat}}<div class="sum-t"><h1>Is it you, or the server?</h1><p class="sub">When a game lags, this shows if it's your WiFi or your provider. If both are fine, it's probably the server.</p></div></section>
   <form class="card start" method="post" action="/admin/connection">
     <h2>What Start does</h2>
     <ul>
@@ -389,10 +389,10 @@ asks for "connection-live" every second and copies what changed. */}}
 </html>{{end}}
 
 {{define "connection-live"}}{{if not .On}}<p id="stopped">Stopped</p>{{else if .Fail}}
-  <section class="sum s-waiting">{{.Cat}}<div class="sum-t"><h1>Can't measure on this computer</h1><p class="sub">This only works on Windows so far. The reason is in the log.</p></div>{{template "connection-stop"}}</section>
+  <section class="sum s-waiting" data-cat>{{.Cat}}<div class="sum-t"><h1>Can't measure on this computer</h1><p class="sub">This only works on Windows so far. The reason is in the log.</p></div>{{template "connection-stop"}}</section>
 {{else}}
   <section class="sum s-{{.State}}" id="sum" data-live>
-    <div id="mood-{{.State}}" data-live>{{.Cat}}</div>
+    <div id="mood-{{.State}}" data-cat data-live>{{.Cat}}</div>
     <div class="sum-t" role="status"><h1 id="verdict" data-live>{{.Lead}}{{with .Word}}<span class="kw-{{$.State}}">{{.}}</span>{{end}}{{.Tail}}</h1><p class="sub" id="note" data-live>{{.Note}}</p></div>
     <div class="sum-b"><button type="button" class="btn btn-primary js-only" id="test">Test a game</button><button type="button" class="btn btn-ghost js-only" id="lay-reset" title="Drag a card by the grip on its top edge to move it."{{if not .Moved}} disabled{{end}}>Reset layout</button>{{template "connection-stop"}}</div>
   </section>
@@ -526,8 +526,9 @@ asks for "connection-live" every second and copies what changed. */}}
       changed=true;
     });
     var mood=fresh.querySelector("[id^=mood-]"),old=live.querySelector("[id^=mood-]");
-    // Only a new mood swaps the cat, or it would start over every second.
-    if(mood&&old&&mood.id!==old.id)old.replaceWith(mood);
+    // Only a new mood swaps the cat, or it would start over every second. Or
+    // it was hidden or brought back in another window.
+    if(mood&&old&&(mood.id!==old.id||!mood.firstChild!==!old.firstChild))old.replaceWith(mood);
     parts.forEach(function(f){
       var el=document.getElementById(f.id);
       if(!el||el===f)return;

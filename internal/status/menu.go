@@ -32,7 +32,7 @@ type navPage struct {
 }
 
 // Menu remembers which pages are pinned to the top, and where the cards of the
-// Connection page are. It's saved here and not in the browser, so the app
+// Connection page are, and if the cat is shown. It's saved here and not in the browser, so the app
 // window and a browser show the same.
 type Menu struct {
 	path string
@@ -49,6 +49,8 @@ type menuFile struct {
 	Off []string `json:"off,omitempty"`
 	// Layout is the rows of the Connection page, nothing for the usual ones.
 	Layout [][]string `json:"layout,omitempty"`
+	// NoCat hides the cat on every page.
+	NoCat bool `json:"no_cat,omitempty"`
 }
 
 // NewMenu reads the pins saved at path. An empty path keeps them in memory
@@ -123,7 +125,8 @@ func (m *Menu) Pin(id string, on bool) error {
 	defer m.mu.Unlock()
 	is := func(other string) bool { return other == id }
 	// New lists, so a save that fails leaves the old ones.
-	next := menuFile{Layout: m.saved.Layout, Top: m.top(), Off: slices.DeleteFunc(slices.Clone(m.saved.Off), is)}
+	next := m.saved
+	next.Top, next.Off = m.top(), slices.DeleteFunc(slices.Clone(m.saved.Off), is)
 	if !on {
 		next.Top = slices.DeleteFunc(next.Top, is)
 		next.Off = append(next.Off, id)

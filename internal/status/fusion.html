@@ -56,7 +56,7 @@ second, and how much light there is comes from the real speed. */}}
 <body>
 {{template "top" .Nav}}
 <main class="wrap nf">
-  <section class="sum s-up" id="nf-sum" data-f="{{.State}}" data-p="1" data-g="1">{{.Cat}}<div class="sum-t"><h1 id="nf-head">{{.Head}}</h1><p class="sub" id="nf-sub">{{.Sub}}</p></div>
+  <section class="sum s-up" id="nf-sum" data-cat data-f="{{.State}}" data-p="1" data-g="1">{{.Cat}}<div class="sum-t"><h1 id="nf-head">{{.Head}}</h1><p class="sub" id="nf-sub">{{.Sub}}</p></div>
   {{if .Supported}}<button type="button" class="btn btn-primary btn-lg" id="nf-switch" hidden>Start</button>{{end}}</section>
   <p class="nf-said" id="nf-said" role="alert">{{.Err}}</p>
 {{if .Supported}}

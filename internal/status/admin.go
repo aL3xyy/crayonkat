@@ -52,11 +52,7 @@ type admin struct {
 }
 
 func newAdmin(store *Store, opts Options) *admin {
-	menu := opts.Menu
-	if menu == nil {
-		menu = NewMenu("")
-	}
-	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, background: opts.Background, connection: opts.Connection, servers: opts.Servers, menu: menu, history: opts.History, riot: opts.Riot, provider: opts.Provider, fusion: opts.Fusion, version: opts.Version, folder: opts.Folder}
+	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, background: opts.Background, connection: opts.Connection, servers: opts.Servers, menu: opts.Menu, history: opts.History, riot: opts.Riot, provider: opts.Provider, fusion: opts.Fusion, version: opts.Version, folder: opts.Folder}
 }
 
 func (a *admin) handler() http.Handler {
@@ -81,6 +77,7 @@ func (a *admin) handler() http.Handler {
 	mux.HandleFunc("POST /admin/internet", a.switchInternet)
 	mux.HandleFunc("POST /admin/background", a.switchBackground)
 	mux.HandleFunc("POST /admin/menu", a.pinPage)
+	mux.HandleFunc("POST /admin/mascot", a.switchCat)
 	if a.connection != nil {
 		mux.HandleFunc("GET /admin/connection", a.connectionPage)
 		mux.HandleFunc("GET /admin/connection/live", a.connectionLive)
@@ -192,7 +189,7 @@ func (a *admin) list(w http.ResponseWriter, r *http.Request) {
 			latest[m.Name] = c
 		}
 	}
-	p := adminPage{Nav: a.nav(r, "admin"), Cat: cats["invite"], Folder: a.folder}
+	p := adminPage{Nav: a.nav(r, "admin"), Cat: a.menu.cat("invite"), Folder: a.folder}
 	if a.internet != nil {
 		if s := a.internet.Status(); s.Offline {
 			p.Offline = words.Clock(s.Since, now, "15:04")
