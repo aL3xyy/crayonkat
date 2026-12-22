@@ -2,6 +2,18 @@
 
 The points of a version show up in the update popup, so keep them short, in plain words and without formatting.
 
+## v0.4.0
+
+- Net Fusion uses your WiFi, cable and phone at once for faster downloads, with a speed test for before and after
+- Keeps running next to the clock when you close the window, with a switch in Settings
+- Change your DNS in Settings, compare how fast each one answers, and go back to what you had
+- Servers for PUBG, The Finals, Rainbow Six Siege and Marvel Rivals
+- Adding a game server shows your ping to each city, the fastest first
+- Connection says if a VPN is on and which DNS you use, and finds your router with Cloudflare WARP on
+- Drag the cards on Connection by their top edge, and Reset layout puts them back
+- A setup for Windows, with an uninstall
+- The cat draws you a picture now, and a switch in Settings hides it
+
 ## v0.3.0
 
 - New Connection page on Windows: shows if the lag is your WiFi, your provider or the game server

@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/aL3xyy/crayonkat/releases/download/v0.2.1/crayonkat-windows-amd64.exe"><img src="docs/assets/download-windows.svg" height="44" alt="Download for Windows"></a>
+  <a href="https://github.com/aL3xyy/crayonkat/releases/latest/download/CrayonKat.exe"><img src="docs/assets/download-windows.svg" height="44" alt="Download for Windows"></a>
 </p>
 
 <p align="center">
@@ -30,7 +30,11 @@ Checks that a site answers, how fast, and with which status code. It can also lo
 
 #### Ports
 
-Checks that a server accepts connections on a port, like a database or a game server.
+Checks that a server accepts connections on a port, like a database or a mail server.
+
+#### Game servers
+
+Checks your ping to the city you play in. Pick the game, and the list shows every city, the fastest first. There are 209 servers for ten games. Most games' own servers don't answer pings, so for those it's another server in or near that city. Windows only for now ([how](docs/usage.md#game-servers)).
 
 #### Domain names
 
@@ -67,8 +71,14 @@ When a game lags, the **Connection** page shows whether it's your WiFi, your pro
 - **After a match** you see your ping, the spikes and what probably caused them.
 - **Over time** you get a chart of the last 30 days, the best time to play and a log of internet outages.
 - **Check for a detour** when a server is slower than it should be, and copy the result for your provider.
+- **VPN and DNS:** it says if your traffic goes through a VPN, like Cloudflare WARP, and which DNS you use.
+- **Your layout:** drag the cards where you want them.
 
 It never touches your games: it only reads the names of running programs, and the results stay on your computer ([how](docs/usage.md#your-connection)).
+
+#### Net Fusion: all your internet connections at once
+
+Use your home line and your phone together, for everything on the PC. Downloads that open many connections, like Steam, game updates and browsers, get faster. A speed test shows before and after, and two cats become one while your connections join. It pauses by itself when a game it knows starts. Windows only, from v0.4.0 on ([how](docs/usage.md#net-fusion)). It's built on [net-merge](https://github.com/net-merge/net-merge) by Rohit Mahto.
 
 #### Alerts on Discord and Telegram
 
@@ -88,7 +98,7 @@ Uptime over 24 hours, 7 days and 30 days, every outage with its length and reaso
 
 #### A dashboard to manage your sites
 
-Add, edit and remove sites from the browser. Changes apply right away, no restart. The sidebar has every page, and the pin next to a page puts it at the top too. **Settings** turns the internet check and the update check on or off, and **Check now** looks for a new version right away.
+Add, edit and remove sites from the browser. Changes apply right away, no restart. The sidebar has every page, and the pin next to a page puts it at the top too. **Settings** has themes and your own color, a checkup of your line, and switches for the internet check, the update check, the animations and the cat. On Windows it also changes your DNS to Cloudflare, Google or Quad9, compares how fast they answer, and puts back what you had ([how](docs/usage.md#dns)).
 
 <p align="center">
   <img src="docs/assets/screens/admin.png" width="900" alt="The dashboard in light and dark, listing nine monitors with their target, interval, status and an Edit button">
@@ -105,11 +115,11 @@ Add, edit and remove sites from the browser. Changes apply right away, no restar
 
 Download the file for your system from the [newest release](https://github.com/aL3xyy/crayonkat/releases/latest): Windows, macOS or Linux, on x86-64 or ARM64.
 
-- **Windows:** [download CrayonKat](https://github.com/aL3xyy/crayonkat/releases/download/v0.2.1/crayonkat-windows-amd64.exe) and double-click it. Windows may warn that it doesn't know the program, because it isn't signed with a paid certificate. Click **More info**, then **Run anyway**. From v0.2.0 on it has its own window, and closing that stops it. Before that, the dashboard opens in your browser.
+- **Windows:** [download CrayonKat](https://github.com/aL3xyy/crayonkat/releases/latest/download/CrayonKat.exe) and double-click it. Windows may warn that it doesn't know the program, because it isn't signed with a paid certificate. Click **More info**, then **Run anyway**. It opens in its own window. From v0.4.0 on it keeps running next to the clock when you close that, so your sites are still checked. Right-click the cat there to quit, or turn this off in Settings. There's also a setup from then on, `CrayonKat-Setup.exe`, with an uninstall.
 - **macOS:** in a terminal, `chmod +x crayonkat-darwin-arm64`, then `./crayonkat-darwin-arm64`. If macOS blocks it, allow it under **System Settings → Privacy & Security**. Use `darwin-amd64` on an Intel Mac.
 - **Linux:** `chmod +x crayonkat-linux-amd64`, then `./crayonkat-linux-amd64`. Use `linux-arm64` on a Raspberry Pi with a 64-bit system.
 
-Open <http://127.0.0.1:8080/admin> and add your first site. The status page is at <http://127.0.0.1:8080>. When a newer version is out, the dashboard shows a popup. In the Windows app one click installs it (from v0.2.0 on), elsewhere it links to the download ([what that sends](docs/usage.md#updates)).
+Open <http://127.0.0.1:8080/admin> and add your first site. The status page is at <http://127.0.0.1:8080>. When a newer version is out, the dashboard shows a popup. In the Windows app one click installs it, elsewhere it links to the download ([what that sends](docs/usage.md#updates)).
 
 Or build it yourself (needs [Go](https://go.dev/dl/) 1.26+):
 
