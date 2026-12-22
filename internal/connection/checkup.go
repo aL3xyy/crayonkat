@@ -236,7 +236,9 @@ func LookUpTime(ctx context.Context, server string) (time.Duration, error) {
 	if len(times) == 0 {
 		return 0, errors.Join(failed...)
 	}
-	return median(times), nil
+	// The clock of Windows moves in steps, and a server on this computer can
+	// answer within one. 0 would mean that there was no answer.
+	return max(median(times), time.Microsecond), nil
 }
 
 // median is the one in the middle. A single slow one doesn't change it.

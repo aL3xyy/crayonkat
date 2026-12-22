@@ -260,6 +260,17 @@ func TestLookUpTime(t *testing.T) {
 	}
 }
 
+// A DNS server on the same computer can answer within one step of the clock.
+// The checkup takes 0 for no answer, so that has to be more than 0.
+func TestLookUpTimeFast(t *testing.T) {
+	server := dnsServer(t, 0)
+	for range 300 {
+		if took, err := LookUpTime(t.Context(), server); err != nil || took <= 0 {
+			t.Fatalf("took %v, %v", took, err)
+		}
+	}
+}
+
 // A VPN that blocks the home network: the router can't be measured, and
 // that's no network problem.
 func TestCheckupTunnelBlocksHome(t *testing.T) {
