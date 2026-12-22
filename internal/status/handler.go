@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/alert"
+	"github.com/aL3xyy/crayonkat/internal/connection"
 	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/online"
 	"github.com/aL3xyy/crayonkat/internal/update"
@@ -61,6 +62,8 @@ type Options struct {
 	// to the dashboard while this machine is offline. Nil when there are no
 	// hosts to test.
 	Internet Internet
+	// Connection fills the Connection page. Nil means there's none.
+	Connection Connection
 	// Menu has the pages pinned to the top. Nil means the usual ones, and
 	// changes last until CrayonKat stops.
 	Menu *Menu
@@ -69,6 +72,12 @@ type Options struct {
 // Internet is what the dashboard needs from online.Checker.
 type Internet interface {
 	Status() online.Status
+	SetOn(on bool) error
+}
+
+// Connection is what the dashboard needs from connection.Watch.
+type Connection interface {
+	Status() connection.Status
 	SetOn(on bool) error
 }
 

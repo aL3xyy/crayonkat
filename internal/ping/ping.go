@@ -4,6 +4,7 @@ package ping
 
 import (
 	"errors"
+	"net/netip"
 	"time"
 )
 
@@ -14,6 +15,23 @@ type Reply struct {
 	// way back takes one off. When it changes, the way back did too.
 	TTL uint8
 }
+
+// Route is how packets leave this machine.
+type Route struct {
+	// Router is where they go first. It isn't valid if there's none, like
+	// with some VPNs.
+	Router netip.Addr
+	Link   Link
+}
+
+// Link is what connects this machine to its network, "" if it's neither of
+// these, like a VPN.
+type Link string
+
+const (
+	WiFi  Link = "wifi"
+	Cable Link = "cable"
+)
 
 var (
 	// ErrNoAnswer is a lost ping: it went out, and nothing came back in time.

@@ -1,0 +1,601 @@
+package connection
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/aL3xyy/crayonkat/internal/ping"
+)
+
+var (
+	homeRouter = netip.MustParseAddr("192.168.1.1")
+	cafeRouter = netip.MustParseAddr("10.0.0.1")
+	first      = netip.MustParseAddr("1.1.1.1")
+	second     = netip.MustParseAddr("8.8.8.8")
+	mumbai     = netip.MustParseAddr("203.0.113.7")
+)
+
+type sent struct {
+	addr netip.Addr
+	at   time.Time
+}
+
+// fakeNet is a network where every place answers after 20 ms, until a test
+// says otherwise.
+type fakeNet struct {
+	mu        sync.Mutex
+	router    netip.Addr
+	routerErr error
+	dead      map[netip.Addr]bool
+	err       error         // What every ping ends with, if set.
+	stuck     time.Duration // How long the next ping hangs.
+	sent      []sent
+	open      int // Handles not closed yet.
+}
+
+func (n *fakeNet) set(change func()) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	change()
+}
+
+func (n *fakeNet) Ping(addr netip.Addr, timeout time.Duration) (ping.Reply, error) {
+	n.mu.Lock()
+	n.sent = append(n.sent, sent{addr, time.Now()})
+	dead, err, stuck := n.dead[addr], n.err, n.stuck
+	n.stuck = 0
+	n.mu.Unlock()
+	time.Sleep(stuck)
+	switch {
+	case err != nil:
+		return ping.Reply{}, err
+	case dead:
+		time.Sleep(timeout)
+		return ping.Reply{}, ping.ErrNoAnswer
+	}
+	time.Sleep(20 * time.Millisecond)
+	return ping.Reply{RTT: 20 * time.Millisecond}, nil
+}
+
+// fakeHandle notices what would crash or misbehave with a real one.
+type fakeHandle struct {
+	*fakeNet
+	busy, closed bool
+}
+
+func (h *fakeHandle) Ping(addr netip.Addr, timeout time.Duration) (ping.Reply, error) {
+	h.set(func() {
+		if h.busy || h.closed {
+			panic("ping on a handle that's busy or closed")
+		}
+		h.busy = true
+	})
+	defer h.set(func() { h.busy = false })
+	return h.fakeNet.Ping(addr, timeout)
+}
+
+func (h *fakeHandle) Close() {
+	h.set(func() {
+		if h.busy || h.closed {
+			panic("closed a handle that's busy or closed already")
+		}
+		h.closed = true
+		h.open--
+	})
+}
+
+// count is how many pings went to addr so far.
+func (n *fakeNet) count(addr netip.Addr) (c int) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, s := range n.sent {
+		if s.addr == addr {
+			c++
+		}
+	}
+	return c
+}
+
+func newTestWatch(t *testing.T, n *fakeNet) *Watch {
+	t.Helper()
+	w := New(filepath.Join(t.TempDir(), "connection.json"))
+	w.open = func() (pinger, error) {
+		n.set(func() { n.open++ })
+		return &fakeHandle{fakeNet: n}, nil
+	}
+	w.route = func() (ping.Route, error) {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		return ping.Route{Router: n.router, Link: ping.Cable}, n.routerErr
+	}
+	return w
+}
+
+// onFakeTime runs test with a watch that's running and turned on, with a game
+// picked. Time is fake, so an hour of it takes no time.
+func onFakeTime(t *testing.T, test func(t *testing.T, w *Watch, n *fakeNet)) {
+	synctest.Test(t, func(t *testing.T) {
+		n := &fakeNet{router: homeRouter, dead: map[netip.Addr]bool{}}
+		w := newTestWatch(t, n)
+		if err := w.SetGame("CS2 Mumbai", mumbai); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.SetOn(true); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); w.Run(ctx) }()
+		test(t, w, n)
+		cancel()
+		<-done
+		if n.open != 0 {
+			t.Errorf("%d handles left open", n.open)
+		}
+	})
+}
+
+func TestWatchOneEachSecond(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		time.Sleep(time.Minute)
+		s := w.Status()
+		if !s.On || s.Err != nil || s.Link != ping.Cable || s.Verdict != (Verdict{Fine, Good}) {
+			t.Errorf("status = %+v", s)
+		}
+		for name, b := range map[string]Box{"router": s.Router, "internet": s.Internet, "game": s.Game} {
+			if b.State != Good || b.Numbers.Lost != 0 || b.Numbers.Average != 20*time.Millisecond {
+				t.Errorf("%s = %+v", name, b)
+			}
+			if c := n.count(b.Address); c < 59 || c > 60 {
+				t.Errorf("%s got %d pings in a minute", name, c)
+			}
+		}
+		if s.Game.Name != "CS2 Mumbai" {
+			t.Errorf("game = %q", s.Game.Name)
+		}
+		// Spread out, never two at once.
+		n.set(func() {
+			for i := 1; i < len(n.sent); i++ {
+				if gap := n.sent[i].at.Sub(n.sent[i-1].at); gap < 300*time.Millisecond {
+					t.Fatalf("%v and %v only %v apart", n.sent[i-1].addr, n.sent[i].addr, gap)
+				}
+			}
+		})
+	})
+}
+
+func TestWatchFindsTheProblem(t *testing.T) {
+	tests := []struct {
+		name string
+		dead []netip.Addr
+		want Cause
+	}{
+		{"home", []netip.Addr{homeRouter, first, second, mumbai}, Home},
+		{"provider", []netip.Addr{first, second, mumbai}, Provider},
+		{"game server", []netip.Addr{mumbai}, GameServer},
+		{"slow router", []netip.Addr{homeRouter}, Fine},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+				time.Sleep(time.Minute)
+				n.set(func() {
+					for _, a := range tt.dead {
+						n.dead[a] = true
+					}
+				})
+				time.Sleep(15 * time.Second)
+				if got := w.Status().Verdict.Cause; got != tt.want {
+					t.Errorf("blames %v, want %v", got, tt.want)
+				}
+				n.set(func() { clear(n.dead) })
+				time.Sleep(time.Minute)
+				if got := w.Status().Verdict; got != (Verdict{Fine, Good}) {
+					t.Errorf("a minute after it's over: %+v", got)
+				}
+			})
+		})
+	}
+}
+
+// A lost ping takes the whole second. The one after it is a little late, but
+// must not be skipped, or a dead place would only be measured half the time.
+func TestWatchLostPingsAreAllCounted(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		n.set(func() { n.dead[mumbai] = true })
+		time.Sleep(time.Minute)
+		if c := n.count(mumbai); c < 58 {
+			t.Errorf("%d pings in a minute", c)
+		}
+		if s := w.Status().Game; s.State != Silent {
+			t.Errorf("never answered, but is %v", s.State)
+		}
+	})
+}
+
+func TestWatchSecondInternetHost(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		// The connection is fine all along, and the headline has to say so.
+		stillFine := func(when string) {
+			for range 60 {
+				time.Sleep(time.Second)
+				if v := w.Status().Verdict; v != (Verdict{Fine, Good}) {
+					t.Fatalf("%s: %+v", when, v)
+				}
+			}
+		}
+		time.Sleep(10 * time.Second)
+		if n.count(second) != 0 {
+			t.Error("asked the second host while the first one answers")
+		}
+		if err := w.SetGame("", netip.Addr{}); err != nil { // So only the internet box counts.
+			t.Fatal(err)
+		}
+		n.set(func() { n.dead[first] = true })
+		stillFine("the first stopped")
+		if b := w.Status().Internet; b.Address != second || b.State != Good || b.Numbers.Lost != 0 {
+			t.Errorf("the first stopped: %+v", b)
+		}
+		n.set(func() { n.dead[second] = true })
+		time.Sleep(time.Minute)
+		if s := w.Status(); s.Internet.State != Bad || s.Verdict.Cause != Provider {
+			t.Errorf("both stopped: %+v, verdict %+v", s.Internet, s.Verdict)
+		}
+		n.set(func() { n.dead[first] = false })
+		time.Sleep(time.Minute)
+		if b := w.Status().Internet; b.Address != first || b.State != Good {
+			t.Errorf("the first is back: %+v", b)
+		}
+	})
+}
+
+// A network that blocks 1.1.1.1 isn't a problem of the provider, not even in
+// the first seconds.
+func TestWatchFirstHostBlocked(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		n.set(func() { n.dead[first] = true })
+		for range 60 {
+			time.Sleep(time.Second)
+			if c := w.Status().Verdict.Cause; c != Unsure && c != Fine {
+				t.Fatalf("blames %v", c)
+			}
+		}
+		if s := w.Status(); s.Verdict.Cause != Fine {
+			t.Errorf("after a minute: %+v", s)
+		}
+	})
+}
+
+// With no internet at the start, 1.1.1.1 never answered. That must not read
+// as "doesn't answer pings".
+func TestWatchStartsWithoutInternet(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		n.set(func() { n.dead[first], n.dead[second], n.dead[mumbai] = true, true, true })
+		time.Sleep(time.Minute)
+		s := w.Status()
+		if s.Internet.State != Bad || s.Verdict != (Verdict{Provider, Bad}) {
+			t.Errorf("internet %v, verdict %+v", s.Internet.State, s.Verdict)
+		}
+	})
+}
+
+func TestWatchRouterChanges(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		n.set(func() { n.dead[homeRouter] = true })
+		time.Sleep(time.Minute)
+		n.set(func() { n.router = cafeRouter })
+		time.Sleep(20 * time.Second)
+		// The pings the old router lost aren't the new one's.
+		if b := w.Status().Router; b.Address != cafeRouter || b.State != Good || b.Numbers.Lost != 0 {
+			t.Errorf("new network: %+v", b)
+		}
+		n.set(func() { n.router = netip.Addr{} })
+		time.Sleep(20 * time.Second)
+		if s := w.Status(); s.Router.State != None || s.Verdict != (Verdict{Fine, Good}) {
+			t.Errorf("no router: %+v, verdict %+v", s.Router, s.Verdict)
+		}
+	})
+}
+
+func TestWatchNoNetwork(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		time.Sleep(time.Minute)
+		n.set(func() { n.err, n.routerErr = ping.ErrNoNetwork, ping.ErrNoNetwork })
+		time.Sleep(20 * time.Second)
+		s := w.Status()
+		if s.Verdict.Cause != NoConnection || s.Router.State != Offline {
+			t.Errorf("verdict %+v, router %v", s.Verdict, s.Router.State)
+		}
+	})
+}
+
+// Seconds without a network belong to no router, so they mustn't stay behind
+// in a box that has none.
+func TestWatchNoNetworkThenNoRouter(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		n.set(func() { n.err, n.routerErr = ping.ErrNoNetwork, ping.ErrNoNetwork })
+		time.Sleep(20 * time.Second)
+		if s := w.Status(); s.Router.State != Offline || s.Verdict.Cause != NoConnection {
+			t.Errorf("no network: %+v, verdict %+v", s.Router, s.Verdict)
+		}
+		n.set(func() { n.err, n.routerErr, n.router = nil, nil, netip.Addr{} })
+		time.Sleep(time.Minute)
+		if s := w.Status(); s.Router.State != None || s.Verdict != (Verdict{Fine, Good}) {
+			t.Errorf("no router: %+v, verdict %+v", s.Router, s.Verdict)
+		}
+	})
+}
+
+// From no network to another one, like a phone's hotspot. Every ping since
+// then was answered, so nobody is to blame.
+func TestWatchJoinsAnotherNetwork(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		// A game server that answers would clear the internet of any blame.
+		if err := w.SetGame("", netip.Addr{}); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Minute)
+		n.set(func() { n.err, n.routerErr = ping.ErrNoNetwork, ping.ErrNoNetwork })
+		time.Sleep(20 * time.Second)
+		n.set(func() { n.err, n.routerErr, n.router = nil, nil, cafeRouter })
+		for range 40 {
+			time.Sleep(time.Second)
+			if c := w.Status().Verdict.Cause; c != NoConnection && c != Unsure && c != Fine {
+				t.Fatalf("blames %v", c)
+			}
+		}
+		if s := w.Status(); s.Verdict != (Verdict{Fine, Good}) {
+			t.Errorf("after 40 seconds: %+v", s)
+		}
+	})
+}
+
+// A mistake of ours is no answer either, but it's not the connection's fault.
+func TestWatchOurOwnMistake(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		time.Sleep(time.Minute)
+		broken := errors.New("wrong argument")
+		n.set(func() { n.err = broken })
+		time.Sleep(time.Minute)
+		s := w.Status()
+		if s.Internet.Numbers.Measured != 0 || !errors.Is(s.Internet.Err, broken) || s.Verdict.Cause != Unsure {
+			t.Errorf("internet %+v, verdict %+v", s.Internet, s.Verdict)
+		}
+		n.set(func() { n.err = nil })
+		time.Sleep(time.Minute)
+		if b := w.Status().Internet; b.State != Good || b.Err != nil {
+			t.Errorf("works again: %+v", b)
+		}
+	})
+}
+
+// When the computer sleeps, the time in between isn't a bad connection.
+func TestWatchSleep(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		time.Sleep(time.Minute)
+		n.set(func() { n.stuck = time.Hour })
+		time.Sleep(time.Hour + 20*time.Second)
+		before := n.count(homeRouter) + n.count(first) + n.count(mumbai)
+		s := w.Status()
+		if s.Router.Numbers.Lost+s.Internet.Numbers.Lost+s.Game.Numbers.Lost != 0 || s.Verdict != (Verdict{Fine, Good}) {
+			t.Errorf("after sleep: %+v", s)
+		}
+		// The missed ones aren't made up: 3 a second, no burst.
+		time.Sleep(10 * time.Second)
+		if c := n.count(homeRouter) + n.count(first) + n.count(mumbai) - before; c > 31 {
+			t.Errorf("%d pings in 10 seconds", c)
+		}
+	})
+}
+
+func TestWatchOnOff(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		n.set(func() { n.dead[mumbai] = true })
+		// Off while a ping is on its way, on again before it's back.
+		time.Sleep(10*time.Second + 800*time.Millisecond)
+		for _, on := range []bool{false, true, false} {
+			if err := w.SetOn(on); err != nil {
+				t.Fatal(err)
+			}
+		}
+		time.Sleep(2 * time.Second)
+		n.set(func() {
+			if n.open != 0 {
+				t.Errorf("%d handles open while off", n.open)
+			}
+			n.sent = nil
+		})
+		time.Sleep(time.Hour)
+		if s := w.Status(); len(n.sent) != 0 || s.On || s.Internet.Numbers.Measured != 0 || s.Verdict.Cause != Unsure {
+			t.Errorf("off: %d pings, %+v", len(n.sent), s)
+		}
+		n.set(func() { clear(n.dead) })
+		if err := w.SetOn(true); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Second)
+		if s := w.Status(); s.Verdict != (Verdict{Fine, Good}) {
+			t.Errorf("on again: %+v", s)
+		}
+	})
+}
+
+// A ping can't be called back. If it was sent before Stop, its answer must
+// not end up in what's measured after the next Start.
+func TestWatchLateAnswerAfterStop(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		time.Sleep(10*time.Second + 500*time.Millisecond)
+		n.set(func() { n.dead[mumbai] = true })
+		time.Sleep(300 * time.Millisecond) // The one at .67 is on its way now.
+		n.set(func() { clear(n.dead) })
+		if err := errors.Join(w.SetOn(false), w.SetOn(true)); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Second)
+		if b := w.Status().Game; b.State != Good || b.Numbers.Lost != 0 {
+			t.Errorf("game = %+v", b)
+		}
+	})
+}
+
+// Stop can come between the tick and the ping.
+func TestWatchStoppedJustBefore(t *testing.T) {
+	n := &fakeNet{router: homeRouter}
+	w := newTestWatch(t, n)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	for i := range places {
+		w.ping(ctx, i, &fakeHandle{fakeNet: n}, 100)
+	}
+	if len(n.sent) != 0 || w.places[router].addr.IsValid() {
+		t.Errorf("sent %d pings, router %v", len(n.sent), w.places[router].addr)
+	}
+}
+
+func TestEachSecondClockSetBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+		start, calls := time.Now(), 0
+		clock := func() time.Time {
+			if now := time.Now(); now.Sub(start) < 10*time.Second {
+				return now
+			}
+			return time.Now().Add(-time.Hour)
+		}
+		eachSecond(ctx, clock, 0, func(int64) { calls++ })
+		if calls < 18 {
+			t.Errorf("%d calls in 20 seconds", calls)
+		}
+	})
+}
+
+func TestWatchGameChanges(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		n.set(func() { n.dead[mumbai] = true })
+		time.Sleep(time.Minute)
+		if err := w.SetGame("CS2 Singapore", cafeRouter); err != nil {
+			t.Fatal(err)
+		}
+		// Right away, not when the next ping is back: the old server's
+		// numbers must never show under the new name.
+		if b := w.Status().Game; b.Name != "CS2 Singapore" || b.Numbers.Measured != 0 {
+			t.Errorf("just picked: %+v", b)
+		}
+		time.Sleep(10 * time.Second)
+		if b := w.Status().Game; b.Address != cafeRouter || b.State != Good || b.Numbers.Lost != 0 {
+			t.Errorf("after 10 seconds: %+v", b)
+		}
+		if err := w.SetGame("", netip.Addr{}); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Second)
+		if s := w.Status(); s.Game.State != None || s.Verdict != (Verdict{Fine, Good}) {
+			t.Errorf("no game: %+v", s)
+		}
+		if err := w.SetGame("over IPv6", netip.MustParseAddr("::1")); err == nil {
+			t.Error("took an IPv6 address")
+		}
+	})
+}
+
+// Without a way to ping, like on Linux for now, the page has to say so.
+func TestWatchCantPing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		n := &fakeNet{router: homeRouter}
+		w := newTestWatch(t, n)
+		works := w.open
+		opened := 0
+		w.open = func() (pinger, error) {
+			if opened++; opened == 3 { // The two before it have to be closed.
+				return nil, errors.ErrUnsupported
+			}
+			return works()
+		}
+		if err := w.SetOn(true); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); w.Run(ctx) }()
+		time.Sleep(time.Minute)
+		if s := w.Status(); !s.On || !errors.Is(s.Err, errors.ErrUnsupported) || n.open != 0 {
+			t.Errorf("status = %+v, %d handles open", s, n.open)
+		}
+		if err := w.SetOn(true); err != nil { // Pressing Start again tries again.
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Second)
+		if s := w.Status(); s.Err != nil || s.Verdict.Cause != Fine {
+			t.Errorf("second try: %+v", s)
+		}
+		cancel()
+		<-done
+	})
+}
+
+// Start pressed again while the first try is still failing. The second one
+// works, so the first one's error must not stay.
+func TestWatchStartWhileFailing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		n := &fakeNet{router: homeRouter}
+		w := newTestWatch(t, n)
+		works, tries := w.open, 0
+		w.open = func() (pinger, error) {
+			if tries++; tries == 1 {
+				time.Sleep(time.Second)
+				return nil, errors.New("not now")
+			}
+			return works()
+		}
+		if err := w.SetOn(true); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); w.Run(ctx) }()
+		time.Sleep(500 * time.Millisecond)
+		if err := w.SetOn(true); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Second)
+		if s := w.Status(); s.Err != nil || s.Verdict.Cause != Fine {
+			t.Errorf("status = %+v", s)
+		}
+		cancel()
+		<-done
+	})
+}
+
+func TestSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "connection.json")
+	if s := New(path).Status(); s.On {
+		t.Error("on before anyone pressed Start")
+	}
+	w := New(path)
+	if err := errors.Join(w.SetGame("CS2 Mumbai", mumbai), w.SetOn(true)); err != nil {
+		t.Fatal(err)
+	}
+	if s := New(path).Status(); !s.On || s.Game.Name != "CS2 Mumbai" || s.Game.Address != mumbai {
+		t.Errorf("after a restart: %+v", s)
+	}
+	// Nobody agreed to anything in a file that can't be read.
+	if err := os.WriteFile(path, []byte(`{"on":true,"game":`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s := New(path).Status(); s.On {
+		t.Error("a broken file turned it on")
+	}
+	// A save that fails changes nothing.
+	w = New(filepath.Join(t.TempDir(), "gone", "connection.json"))
+	if err := w.SetOn(true); err == nil || w.Status().On {
+		t.Errorf("err = %v, on = %v", err, w.Status().On)
+	}
+}

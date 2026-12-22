@@ -33,6 +33,7 @@ Packets pass the places in order: router, then provider, then game server. A pro
 | **bad** | **bad** | **bad** | Your home network: WiFi, cable or router |
 | good | **bad** | **bad** | Your provider, or another device using up the line |
 | good | good | **bad** | The way to this game server, or the server |
+| no answer | **bad** | **bad** | Your home network or your provider |
 | **bad** | good | good | Nothing's wrong. The router is only slow to answer pings |
 
 The last row matters. Routers answer pings when they have time, so a slow answer from the router alone doesn't mean slow traffic. **A box only gets the blame if everything behind it is bad too.**
@@ -101,8 +102,8 @@ The [scheduler](002-scheduler.md) spreads thousands of sites over a pool of work
 ### Which three places
 
 - **Router:** the gateway of the network the internet traffic uses. Looked up again every 10 seconds, because laptops change networks. With a VPN on, there may be none, and the box says so.
-- **Internet:** 1.1.1.1, and 8.8.8.8 if that one stops answering. If the second answers, the first has the problem and not your connection.
-- **Game server:** one you pick. This step offers CS2, because Valve publishes its places and no key is needed: 54 of them, 46 with servers that can be pinged. The list is 29 KB, loaded when you open the picker and kept on disk. What answers is Valve's entry point in that city, not the match server, and the page says so.
+- **Internet:** 1.1.1.1, and 8.8.8.8 if that one stops answering. After 3 lost pings in a row the second is asked. If it answers, the first gets one more try. If that's lost too, the first has the problem and not your connection, so its lost pings don't count. It stays with the second until that one stops too: the two are a few milliseconds apart, so every switch adds jitter.
+- **Game server:** one the player adds, or the one for the game that starts (a later step). Until then there's no third box, and nothing is sent to one. This step offers CS2, because Valve publishes its places and no key is needed: 54 of them, 46 with servers that can be pinged. The list is 29 KB, loaded when you open the picker and kept on disk. What answers is Valve's entry point in that city, not the match server, and the page says so.
 
 ### Off until you press Start
 
@@ -186,9 +187,9 @@ A tool that looks for lag must not cause any.
 ## Tasks
 
 1. ✅ The ping on Windows, with the precise clock.
-2. Numbers and blame as pure functions.
-3. The loop, the three places, Start and Stop.
-4. The page with the three boxes and the headline.
+2. ✅ Numbers and blame as pure functions.
+3. ✅ The loop, the three places, Start and Stop.
+4. ✅ The page with the three boxes and the headline.
 5. Saving and cleanup. Measure the file size over a day.
 6. The CS2 picker.
 7. Linux, macOS and Docker.

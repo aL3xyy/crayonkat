@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/alert"
+	"github.com/aL3xyy/crayonkat/internal/connection"
 	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/online"
 	"github.com/aL3xyy/crayonkat/internal/probe"
@@ -225,6 +226,10 @@ func run(how start, updated update.Started) (next func() error, err error) {
 	local := ln.Addr().(*net.TCPAddr).IP.IsLoopback()
 	if local {
 		opts.Alerts = control
+		// Sends nothing until someone presses Start on its page.
+		watch := connection.New(filepath.Join(filepath.Dir(file), "crayonkat-connection.json"))
+		go watch.Run(ctx)
+		opts.Connection = watch
 		opts.Monitors = status.NewMonitors(file, monitors, func(list []scheduler.Monitor, renamed scheduler.Rename) error {
 			// The history first, so it knows a new monitor before its first
 			// result. It takes a rename even while stopping, because the

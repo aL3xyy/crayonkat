@@ -17,6 +17,7 @@ import (
 // pages is everything in the sidebar, in order. Pinned ones are also tabs at
 // the top until someone takes them off.
 var pages = []navPage{
+	{ID: "connection", Name: "Connection", Path: "/admin/connection", Pinned: true},
 	{ID: "status", Name: "Status", Path: "/", Pinned: true},
 	{ID: "admin", Name: "Dashboard", Path: "/admin", Pinned: true},
 	{ID: "alerts", Name: "Alerts", Path: "/admin/alerts", Pinned: true},

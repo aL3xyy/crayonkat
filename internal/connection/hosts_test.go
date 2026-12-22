@@ -1,0 +1,37 @@
+package connection
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestHosts(t *testing.T) {
+	tests := []struct {
+		name  string
+		pings []Ping
+		asked string // Which host got each ping, and the one after them.
+		fault []int  // Seconds that were the host's fault.
+	}{
+		{"all fine", []Ping{200, 200}, "111", nil},
+		{"two lost", []Ping{Lost, Lost, 200}, "1111", nil},
+		{"the host stopped", []Ping{Lost, Lost, Lost, 200, Lost, 200}, "1112122", []int{0, 1, 2, 4}},
+		{"gone for 3 seconds", []Ping{Lost, Lost, Lost, 200, 200, 200}, "1112111", nil},
+		{"gone for longer", []Ping{Lost, Lost, Lost, Lost, 200}, "111222", nil},
+		{"no network isn't the host's fault", []Ping{Lost, Lost, NoNetwork, Lost, Lost, 200}, "1111111", nil},
+		{"no network while checking again", []Ping{Lost, Lost, Lost, 200, NoNetwork}, "111211", nil},
+	}
+	for _, tt := range tests {
+		var h hosts
+		var fault []int
+		asked := ""
+		for i, p := range append(tt.pings, NotMeasured) {
+			asked += map[bool]string{true: "1", false: "2"}[h.addr() == internetHosts[0]]
+			for _, s := range h.heard(int64(i), p) {
+				fault = append(fault, int(s))
+			}
+		}
+		if asked != tt.asked || !slices.Equal(fault, tt.fault) {
+			t.Errorf("%s: asked %s, host's fault %v, want %s and %v", tt.name, asked, fault, tt.asked, tt.fault)
+		}
+	}
+}

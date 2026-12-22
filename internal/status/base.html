@@ -670,7 +670,8 @@ pages have no version, so nothing shows there. */}}
 {{define "gear-icon"}}<svg viewBox="0 0 16 16" aria-hidden="true"><circle class="gear-teeth" cx="8" cy="8" r="5.9"/><circle cx="8" cy="8" r="4.3"/><circle cx="8" cy="8" r="1.7"/></svg>{{end}}
 
 {{/* A page's icon in the sidebar. Takes its ID. */}}
-{{define "page-icon"}}{{if eq . "status"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 14v5M12 5v14M19 10v9"/></svg>
+{{define "page-icon"}}{{if eq . "connection"}}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/><path d="M7.2 12h9.6"/></svg>
+{{- else if eq . "status"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 14v5M12 5v14M19 10v9"/></svg>
 {{- else if eq . "admin"}}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></svg>
 {{- else if eq . "alerts"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 3.5.8 5.3 2 6.5H4c1.2-1.2 2-3 2-6.5zM10 20h4"/></svg>{{end}}{{end}}
 

@@ -21,3 +21,6 @@ func (*Pinger) Close() {}
 func (*Pinger) Ping(netip.Addr, time.Duration) (Reply, error) {
 	return Reply{}, errors.ErrUnsupported
 }
+
+// RouteTo always fails with errors.ErrUnsupported here.
+func RouteTo(netip.Addr) (Route, error) { return Route{}, errors.ErrUnsupported }

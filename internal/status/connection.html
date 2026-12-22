@@ -1,0 +1,147 @@
+{{/* This machine's own connection: router, internet, game server. The script
+asks for "connection-live" every second and copies what changed. */}}
+{{define "connection"}}<!DOCTYPE html>
+<html lang="en">
+<head>{{template "head" "Connection"}}
+<style>
+.cx .sum-t{flex:1;min-width:0}
+.cx .sum-t .sub{min-height:3em;max-width:62ch}
+.start{display:grid;justify-items:start;gap:14px;padding:28px}
+.start ul{margin:0;padding-left:20px;color:var(--text-2)}
+.start li{margin:6px 0}
+/* router, internet, game: one line from you to the server */
+.path{--g:40px;--T:3s;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--g);padding:14px}
+.path:has(.h-degraded){--T:6s}
+.hop{--c:var(--up-edge);position:relative;display:grid;align-content:start;gap:10px;min-width:0;padding:16px 18px;border-radius:var(--r-tile);background:var(--tile)}
+.h-degraded{--c:var(--slow-b)}
+.h-down{--c:var(--down-b)}
+.h-waiting,.h-none{--c:var(--unknown)}
+/* One pulse makes the round trip: out along the upper lines, back along the
+   lower ones. Each line has a quarter of the time --T. Without a game server
+   there's one pair of lines, and it goes back when it gets to the internet. */
+.hop+.hop::before,.hop+.hop::after{--a:-20px 0;--b:var(--g) 0;content:"";position:absolute;right:100%;top:calc(50% - 5px);width:var(--g);height:3px;background:linear-gradient(var(--to,90deg),transparent,var(--c)) var(--a)/20px 20px no-repeat color-mix(in srgb,var(--c) 28%,transparent);animation:out calc(var(--T)*var(--t)) linear calc(var(--T)*var(--t)*var(--wait,0)*-1) infinite}
+.hop+.hop::after{--to:-90deg;--wait:.25;top:calc(50% + 2px);animation-name:home}
+.hop+.hop+.hop::before{--wait:.75}
+.hop+.hop+.hop::after{--wait:.5}
+.path .hop+.h-broken::before,.path .hop+.h-broken::after,.path .hop+.h-none::before,.path .hop+.h-none::after,.still .hop+.hop::before,.still .hop+.hop::after{background:var(--c);animation:none}
+.path .hop+.h-none::before,.path .hop+.h-none::after{opacity:.35}
+@keyframes out{0%{background-position:var(--a)}25%,100%{background-position:var(--b)}}
+@keyframes home{0%{background-position:var(--b)}25%,100%{background-position:var(--a)}}
+.hop-h{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;min-height:48px}
+.hop-h>span:first-child{min-width:0}
+.hop-h b{display:block;font-size:15px;font-weight:500}
+.hop-h .dim,.via{font-size:13.5px}
+.via{display:flex;align-items:center;gap:7px}
+.via svg{flex:none;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.hop .st{flex:none}
+.hop-n{min-height:44px;font:300 40px/1.1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:-.05em}
+.hop-n .unit{font-size:.45em;letter-spacing:0}
+.hop-k{display:flex;flex-wrap:wrap;gap:2px 20px;min-height:24px;color:var(--text-3);font-size:13.5px}
+.hop-k b{color:var(--text);font-size:15px;font-weight:400}
+@container (max-width:860px){
+  .path{--g:36px}
+  .hop{padding:14px 12px}
+  .hop-h{flex-direction:column}
+  .hop-n{min-height:33px;font-size:30px}
+}
+@container (max-width:640px){
+  .cx .sum{flex-wrap:wrap}
+  .cx .sum-t{flex-basis:200px}
+  .path{--g:34px;grid-auto-flow:row}
+  .hop-h{flex-direction:row}
+  .hop+.hop::before,.hop+.hop::after{--to:180deg;--a:0 -20px;--b:0 var(--g);right:auto;left:28px;top:calc(-1*var(--g));width:3px;height:var(--g)}
+  .hop+.hop::after{--to:0deg;left:35px}
+}
+</style></head>
+<body>
+{{template "top" .Nav}}
+<main class="wrap cx">
+{{if not .On}}
+  <section class="sum s-waiting">{{.Cat}}<div class="sum-t"><h1>Is it you, or the server?</h1><p class="sub">When a game lags, this shows if it's your WiFi or your provider. If both are fine, it's probably the server.</p></div></section>
+  <form class="card start" method="post" action="/admin/connection">
+    <h2>What Start does</h2>
+    <ul>
+      <li>Sends a tiny ping every second to your router and to Cloudflare or Google.</li>
+      <li>Keeps going while CrayonKat runs, until you press Stop. It remembers that after a restart.</li>
+      <li>Never touches your games. The results stay on this computer.</li>
+    </ul>
+    <button class="btn btn-primary btn-lg" name="on" value="1">Start</button>
+  </form>
+{{else}}
+  <div id="live">{{template "connection-live" .}}</div>
+{{end}}
+  {{template "version" .Nav}}
+</main>
+{{template "enter-script"}}
+{{template "theme-script"}}
+{{if .On}}{{template "connection-script"}}{{end}}
+</body>
+</html>{{end}}
+
+{{define "connection-live"}}{{if not .On}}<p id="stopped">Stopped</p>{{else if .Fail}}
+  <section class="sum s-waiting">{{.Cat}}<div class="sum-t"><h1>Can't measure on this computer</h1><p class="sub">This only works on Windows so far. The reason is in the log.</p></div>{{template "connection-stop"}}</section>
+{{else}}
+  <section class="sum s-{{.State}}" id="sum" data-live>
+    <div id="mood-{{.State}}" data-live>{{.Cat}}</div>
+    <div class="sum-t" role="status"><h1 id="verdict" data-live>{{.Lead}}{{with .Word}}<span class="kw-{{$.State}}">{{.}}</span>{{end}}{{.Tail}}</h1><p class="sub" id="note" data-live>{{.Note}}</p></div>
+    {{template "connection-stop"}}
+  </section>
+  <section class="card path" aria-label="The way your traffic takes">{{range .Hops}}
+    <div class="hop h-{{or .State "none"}}{{if .Broken}} h-broken{{end}}" id="{{.ID}}" data-live>
+      <div class="hop-h"><span id="{{.ID}}-name" data-live><b>{{.Name}}</b>{{if eq .Link "wifi"}}<span class="via"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 6.2a9.5 9.5 0 0 1 13 0M4 9a6 6 0 0 1 8 0M6.4 11.6a2.6 2.6 0 0 1 3.2 0"/></svg>WiFi</span>{{else if eq .Link "cable"}}<span class="via"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11v8H11v2H5v-2H2.5zM5.5 3v2.5M8 3v2.5M10.5 3v2.5"/></svg>Ethernet cable</span>{{else}}<span class="dim">{{.About}}</span>{{end}}</span>
+        <span id="{{.ID}}-state" data-live>{{if .Word}}<span class="st st-{{.State}}"><i></i>{{.Word}}</span>{{end}}</span></div>
+      <div class="hop-n" id="{{.ID}}-ping" data-live>{{if .Measured}}{{units .Ping}}{{else}}<span class="dim">–</span>{{end}}</div>
+      <div class="hop-k" id="{{.ID}}-more" data-live>{{if .Measured}}<span>Jitter <b>{{units .Jitter}}</b></span><span>Loss <b>{{units .Loss}}</b></span>{{end}}</div>
+    </div>{{end}}
+  </section>
+{{end}}{{end}}
+
+{{define "connection-stop"}}<form method="post" action="/admin/connection"><button class="btn btn-ghost" name="on" value="0">Stop</button></form>{{end}}
+
+{{define "connection-script"}}<script>
+(function(){
+  var live=document.getElementById("live"),busy=false;
+  // The pulse is six animations that have to stay in step. One that starts
+  // later, like after an outage, would be out of it.
+  function inStep(){
+    live.getAnimations({subtree:true}).forEach(function(a){
+      if(a.animationName==="out"||a.animationName==="home")a.startTime=0;
+    });
+  }
+  function put(html){
+    var fresh=new DOMParser().parseFromString(html,"text/html"),parts=fresh.querySelectorAll("[data-live]");
+    // Stopped in another window, or it can't ping anymore: another page.
+    if(!parts.length!==!live.querySelector("[data-live]")||fresh.getElementById("stopped")){location.reload();return}
+    // A game server was added or taken off.
+    if(fresh.querySelectorAll(".hop").length!==live.querySelectorAll(".hop").length){location.reload();return}
+    var mood=fresh.querySelector("[id^=mood-]"),old=live.querySelector("[id^=mood-]");
+    // Only a new mood swaps the cat, or it would start over every second.
+    if(mood&&old&&mood.id!==old.id)old.replaceWith(mood);
+    var changed=false;
+    parts.forEach(function(f){
+      var el=document.getElementById(f.id);
+      if(!el||el===f)return;
+      if(el.className!==f.className){el.className=f.className;changed=true}
+      // Parts with parts inside are only a frame.
+      if(!f.querySelector("[data-live]")&&f.id.indexOf("mood-")!==0&&el.innerHTML!==f.innerHTML)el.innerHTML=f.innerHTML;
+    });
+    if(changed)inStep();
+  }
+  function ask(){
+    if(busy||document.hidden)return;
+    busy=true;
+    fetch("/admin/connection/live",{cache:"no-store"}).then(function(r){
+      if(!r.ok)throw 0;
+      return r.text();
+    }).then(put).catch(function(){
+      // CrayonKat was closed. Old numbers must not look like new ones.
+      document.getElementById("live").querySelectorAll("#verdict,#note").forEach(function(el,i){
+        el.textContent=i?"The numbers below are old.":"CrayonKat isn't running";
+      });
+    }).then(function(){busy=false});
+  }
+  inStep();
+  setInterval(ask,1000);
+  document.addEventListener("visibilitychange",ask);
+})();
+</script>{{end}}
