@@ -29,15 +29,23 @@ func (c netGame) save(ctx context.Context, tx *changeTx) error {
 	if err != nil {
 		return err
 	}
+	detour := ""
+	if c.Detour != (connection.Detour{}) {
+		data, err := json.Marshal(c.Detour)
+		if err != nil {
+			return err
+		}
+		detour = string(data)
+	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO net_games
-		(started_at, ended_at, state, game, server, link, sent, lost, avg_us, worst_us, jitter_us, spikes, causes)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		(started_at, ended_at, state, game, server, link, sent, lost, avg_us, worst_us, jitter_us, spikes, causes, detour)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT DO UPDATE SET ended_at = excluded.ended_at, state = excluded.state, game = excluded.game,
 			server = excluded.server, link = excluded.link, sent = excluded.sent, lost = excluded.lost,
 			avg_us = excluded.avg_us, worst_us = excluded.worst_us, jitter_us = excluded.jitter_us, spikes = excluded.spikes,
-			causes = excluded.causes`,
+			causes = excluded.causes, detour = excluded.detour`,
 		c.Start.Unix(), c.End.Unix(), netStates[c.State], c.Game, c.Server, string(c.Link), c.Measured, c.Lost,
-		c.Average.Microseconds(), c.Highest.Microseconds(), c.Jitter.Microseconds(), c.Spikes, string(causes))
+		c.Average.Microseconds(), c.Highest.Microseconds(), c.Jitter.Microseconds(), c.Spikes, string(causes), detour)
 	return err
 }
 
@@ -57,7 +65,7 @@ func (d *DB) NetGames(ctx context.Context, since time.Time) ([]connection.Sessio
 }
 
 func (d *DB) netGames(ctx context.Context, since time.Time) ([]connection.Session, error) {
-	rows, err := d.sql.QueryContext(ctx, `SELECT started_at, ended_at, state, game, server, link, sent, lost, avg_us, worst_us, jitter_us, spikes, causes
+	rows, err := d.sql.QueryContext(ctx, `SELECT started_at, ended_at, state, game, server, link, sent, lost, avg_us, worst_us, jitter_us, spikes, causes, detour
 		FROM net_games WHERE started_at >= ? ORDER BY started_at DESC`, since.Unix())
 	if err != nil {
 		return nil, err
@@ -67,13 +75,19 @@ func (d *DB) netGames(ctx context.Context, since time.Time) ([]connection.Sessio
 	for rows.Next() {
 		var s connection.Session
 		var start, end, average, worst, jitter int64
-		var state, link, causes string
-		if err := rows.Scan(&start, &end, &state, &s.Game, &s.Server, &link, &s.Measured, &s.Lost, &average, &worst, &jitter, &s.Spikes, &causes); err != nil {
+		var state, link, causes, detour string
+		if err := rows.Scan(&start, &end, &state, &s.Game, &s.Server, &link, &s.Measured, &s.Lost, &average, &worst, &jitter, &s.Spikes, &causes, &detour); err != nil {
 			return nil, err
 		}
-		if causes != "" {
-			if err := json.Unmarshal([]byte(causes), &s.Causes); err != nil {
-				return nil, fmt.Errorf("causes of the spikes: %w", err)
+		for _, c := range []struct {
+			text string
+			to   any
+		}{{causes, &s.Causes}, {detour, &s.Detour}} {
+			if c.text == "" {
+				continue
+			}
+			if err := json.Unmarshal([]byte(c.text), c.to); err != nil {
+				return nil, fmt.Errorf("causes or detour: %w", err)
 			}
 		}
 		s.Start, s.End, s.State, s.Link = time.Unix(start, 0), time.Unix(end, 0), netState(state), ping.Link(link)

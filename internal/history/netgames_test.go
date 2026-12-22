@@ -45,6 +45,7 @@ func TestNetGames(t *testing.T) {
 		Numbers: connection.Numbers{Measured: 60, Lost: 1, Average: 30 * time.Millisecond, Highest: 41500 * time.Microsecond, Jitter: 1200 * time.Microsecond}, Spikes: 1, Causes: connection.SpikeCauses{WiFi: 1}}
 	later := going
 	later.End, later.Measured, later.Lost, later.Spikes, later.Average = now.Add(-58*time.Minute), 120, 2, 3, 35*time.Millisecond
+	later.Detour = connection.Detour{Ping: 138 * time.Millisecond, NearPing: 64 * time.Millisecond}
 	later.Causes = connection.SpikeCauses{WiFi: 1, Provider: 1, TooShort: 1}
 
 	if got, want := run(old, empty, going, later), []connection.Session{later, empty}; !slices.Equal(got, want) {

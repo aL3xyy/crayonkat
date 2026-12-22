@@ -91,6 +91,7 @@ func (a *admin) handler() http.Handler {
 		mux.HandleFunc("POST /admin/connection/checkup", a.checkup)
 		mux.HandleFunc("POST /admin/connection/provider", a.showProvider)
 		mux.HandleFunc("POST /admin/connection/games", a.followGames)
+		mux.HandleFunc("POST /admin/connection/way", a.checkWay)
 	}
 	// Even on localhost, any website open in the browser could post a form
 	// to 127.0.0.1 (cross-site request forgery). CrossOriginProtection

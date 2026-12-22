@@ -29,6 +29,7 @@ const (
 	ipStatusBase = 11000 // Every ICMP status is above it.
 	ipStatusLast = 11050
 	ipFailure    = 11050 // "General failure": the ping couldn't be sent.
+	ipTTLExpired = 11013 // A router on the way took off the last one.
 )
 
 // echoReply is ICMP_ECHO_REPLY. Data and OptionsData are pointers into the
@@ -45,6 +46,12 @@ type echoReply struct {
 	Flags         uint8
 	OptionsSize   uint8
 	OptionsData   uintptr
+}
+
+// ipOptions is IP_OPTION_INFORMATION.
+type ipOptions struct {
+	TTL, TOS, Flags, OptionsSize uint8
+	OptionsData                  uintptr
 }
 
 // Pinger sends pings, one at a time. For several at once, use one each.
@@ -81,9 +88,29 @@ func (p *Pinger) Close() { _, _, _ = icmpCloseHandle.Call(uintptr(p.handle)) }
 // second, so use a multiple of that: with 800 ms it gives up after 500, with
 // a full second after 0.8 to 1.0.
 func (p *Pinger) Ping(addr netip.Addr, timeout time.Duration) (Reply, error) {
+	r, err := p.send(addr, 0, timeout)
+	if err == nil && r.From != addr.Unmap() {
+		return Reply{}, fmt.Errorf("ping %v: %w", addr, ErrNoAnswer) // A router said no.
+	}
+	return r, err
+}
+
+// PingRouter sends a ping that only gets as far as the router number ttl on the
+// way to addr, 1 is the one at home. That router answers, or addr itself if
+// it's nearer. Many routers don't, and then it's ErrNoAnswer.
+func (p *Pinger) PingRouter(addr netip.Addr, ttl uint8, timeout time.Duration) (Reply, error) {
+	return p.send(addr, ttl, timeout)
+}
+
+// send leaves the TTL to Windows if it's 0.
+func (p *Pinger) send(addr netip.Addr, ttl uint8, timeout time.Duration) (Reply, error) {
 	addr = addr.Unmap()
 	if !addr.Is4() {
 		return Reply{}, fmt.Errorf("ping %v: not an IPv4 address", addr)
+	}
+	var options *ipOptions
+	if ttl > 0 {
+		options = &ipOptions{TTL: ttl}
 	}
 	ip := addr.As4()
 	payload := [32]byte{} // As much as the ping command sends.
@@ -100,7 +127,7 @@ func (p *Pinger) Ping(addr netip.Addr, timeout time.Duration) (Reply, error) {
 	n, _, err := icmpSendEcho2.Call(uintptr(p.handle), 0, 0, 0,
 		uintptr(binary.NativeEndian.Uint32(ip[:])), // As it goes over the wire.
 		uintptr(unsafe.Pointer(&payload)), unsafe.Sizeof(payload),
-		0, // Default options.
+		uintptr(unsafe.Pointer(options)),
 		uintptr(unsafe.Pointer(&answer)), unsafe.Sizeof(answer),
 		uintptr(timeout.Milliseconds()))
 	took := p.since(start)
@@ -108,14 +135,15 @@ func (p *Pinger) Ping(addr netip.Addr, timeout time.Duration) (Reply, error) {
 	if n == 0 {
 		return Reply{}, fmt.Errorf("ping %v: %w", addr, failure(err))
 	}
-	if answer.Status != 0 {
+	if answer.Status != 0 && (ttl == 0 || answer.Status != ipTTLExpired) {
 		return Reply{}, fmt.Errorf("ping %v: %w", addr, failure(windows.Errno(answer.Status)))
 	}
 	rtt := roundTrip(took, time.Duration(answer.RoundTripTime)*time.Millisecond)
 	if rtt > timeout {
 		return Reply{}, fmt.Errorf("ping %v: %w", addr, ErrNoAnswer)
 	}
-	return Reply{RTT: rtt, TTL: answer.TTL}, nil
+	binary.NativeEndian.PutUint32(ip[:], answer.Address)
+	return Reply{From: netip.AddrFrom4(ip), RTT: rtt, TTL: answer.TTL}, nil
 }
 
 // failure sorts out why there's no answer. A mistake of ours, like a closed

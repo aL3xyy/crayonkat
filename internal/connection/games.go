@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/ping"
@@ -45,6 +46,7 @@ type Session struct {
 	Numbers
 	Spikes int
 	Causes SpikeCauses // Without the one that's still going on.
+	Detour Detour      // Zero if there was none, or nobody could tell.
 }
 
 // playing is the game that's open now. The game is empty if there's none.
@@ -55,6 +57,9 @@ type playing struct {
 	saved       int64
 	tried       int64 // When it last looked for a server to add.
 	tries       int
+	wayAt       int64 // When the way was last checked, and the spikes until then.
+	waySpikes   int
+	detour      Detour
 
 	server  string
 	counted int64 // The last second in sum.
@@ -164,6 +169,8 @@ func (w *Watch) SetFollow(on bool) error {
 
 // watchGames looks which game runs until ctx is done.
 func (w *Watch) watchGames(ctx context.Context) {
+	var wg sync.WaitGroup
+	defer wg.Wait()
 	warned := false
 	// Sleep first: a few pings have to be back to know the nearest server.
 	for sleep(ctx, lookForGames) {
@@ -183,6 +190,9 @@ func (w *Watch) watchGames(ctx context.Context) {
 			default:
 				if game := w.saw(ctx, games); game != "" {
 					w.addNearest(ctx, game)
+				}
+				if id := w.wayDue(); id != "" {
+					wg.Go(func() { w.checkWayOf(ctx, id) }) // Too long to hold up the next look.
 				}
 			}
 		}
@@ -285,7 +295,7 @@ func (w *Watch) stopPlaying(how OutageState) {
 
 func (w *Watch) sessionNow(s OutageState) Session {
 	p := &w.playing
-	return Session{Start: time.Unix(p.start, 0), End: time.Unix(p.seen, 0), State: s, Game: p.game, Server: p.server, Link: w.link, Numbers: p.sum.Numbers, Spikes: p.sum.spikes, Causes: p.sum.causes}
+	return Session{Start: time.Unix(p.start, 0), End: time.Unix(p.seen, 0), State: s, Game: p.game, Server: p.server, Link: w.link, Numbers: p.sum.Numbers, Spikes: p.sum.spikes, Causes: p.sum.causes, Detour: p.detour}
 }
 
 // useServer finds out which server the session is about: the picked one, if

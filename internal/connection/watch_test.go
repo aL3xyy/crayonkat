@@ -100,6 +100,8 @@ type fakeNet struct {
 	open      int  // Handles not closed yet.
 	noPings   bool // The internet works, only without pings.
 	games     []string
+	way       []netip.Addr // The routers before every server. One that isn't valid stays silent.
+	loseTrace int          // The server's answer to a trace that gets lost, 1 is the first.
 }
 
 func (n *fakeNet) set(change func()) {
@@ -151,6 +153,29 @@ func (h *fakeHandle) Ping(addr netip.Addr, timeout time.Duration) (ping.Reply, e
 	})
 	defer h.set(func() { h.busy = false })
 	return h.fakeNet.Ping(addr, timeout)
+}
+
+func (h *fakeHandle) PingRouter(addr netip.Addr, ttl uint8, timeout time.Duration) (ping.Reply, error) {
+	h.mu.Lock()
+	way := h.way
+	h.mu.Unlock()
+	if int(ttl) > len(way) {
+		var lose bool
+		h.set(func() { h.loseTrace--; lose = h.loseTrace == 0 })
+		if lose {
+			time.Sleep(timeout)
+			return ping.Reply{}, ping.ErrNoAnswer
+		}
+		r, err := h.Ping(addr, timeout)
+		r.From = addr
+		return r, err
+	}
+	if from := way[ttl-1]; from.IsValid() {
+		time.Sleep(time.Millisecond)
+		return ping.Reply{From: from, RTT: time.Millisecond}, nil
+	}
+	time.Sleep(timeout)
+	return ping.Reply{}, ping.ErrNoAnswer
 }
 
 func (h *fakeHandle) Close() {

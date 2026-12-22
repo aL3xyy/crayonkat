@@ -22,5 +22,10 @@ func (*Pinger) Ping(netip.Addr, time.Duration) (Reply, error) {
 	return Reply{}, errors.ErrUnsupported
 }
 
+// PingRouter always fails with errors.ErrUnsupported here.
+func (*Pinger) PingRouter(netip.Addr, uint8, time.Duration) (Reply, error) {
+	return Reply{}, errors.ErrUnsupported
+}
+
 // RouteTo always fails with errors.ErrUnsupported here.
 func RouteTo(netip.Addr) (Route, error) { return Route{}, errors.ErrUnsupported }

@@ -186,6 +186,19 @@ asks for "connection-live" every second and copies what changed. */}}
 .bt-d td{height:32px;padding:0;border-top:1px solid var(--line);white-space:nowrap}
 .bt-d .dim{margin-left:8px;font-size:13px}
 .best:has([data-by=hour][aria-checked=true]) .bt-day,.best:has([data-by=day][aria-checked=true]) .bt-hour{visibility:hidden}
+/* the way to the server */
+.way{margin-top:16px;padding:20px}
+.way p{margin:0}
+.way .dim{font-size:13.5px}
+.way .block-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 18px;margin:0 0 14px}
+.way-b{display:flex;flex-wrap:wrap;gap:8px}
+.way .way-l{margin-bottom:8px;font:300 24px/1.1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:-.05em}
+.way summary{display:flex;align-items:center;gap:6px;width:max-content;margin-top:14px;font-size:14.5px;cursor:pointer;list-style:none}
+.way summary::-webkit-details-marker{display:none}
+.way summary svg{width:16px;height:16px;fill:none;stroke:var(--text-3);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform calc(.25s*var(--t)) var(--ease)}
+.way [open] summary svg{transform:rotate(180deg)}
+.way ol{margin:10px 0;padding:0;list-style:none}
+.way li{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;min-height:34px;border-top:1px solid var(--line);font-size:14.5px}
 /* the games: like the outages, with numbers in columns */
 .pl .block-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 18px}
 .pl .block-h>div{flex:1 1 300px}
@@ -294,7 +307,7 @@ asks for "connection-live" every second and copies what changed. */}}
     <ul>
       <li>Sends a tiny ping every second to your router, to Cloudflare or Google, and to the game servers in your list.</li>
       <li>Keeps going while CrayonKat runs, until you press Stop. It remembers that after a restart.</li>
-      <li>Notices when you start a game it has servers for, and adds the nearest one. It only reads the names of running programs, and you can turn it off.</li>
+      <li>Notices when you start a game it has servers for, and adds the nearest one. Then it also checks if your traffic takes a detour to it. It only reads the names of running programs, and you can turn it off.</li>
       <li>If you have a Valorant server, it also reads Riot's status page, every 5 minutes while this page is open.</li>
       <li>The checkup in Settings, and the name of your provider, only run when you ask for them. They use Cloudflare too.</li>
       <li>Never touches your games. The results stay on this computer.</li>
@@ -380,6 +393,12 @@ asks for "connection-live" every second and copies what changed. */}}
       </div>{{end}}
     </div>{{else}}<p class="none">None yet. Add the server you play on, and you'll see the way there too.</p>{{end}}</div>
   </section>
+  <div id="way" data-set="{{with .Way}}{{.Set}}{{end}}">{{with .Way}}<section class="card way" aria-labelledby="way-t">
+    <div class="block-h"><div><h2 id="way-t">The way to {{.Name}}</h2><span class="dim">{{with .Checked}}Checked {{.}}{{else}}Finds out if your traffic takes a detour{{end}}</span></div>
+      <div class="way-b">{{with .Copy}}<button type="button" class="btn btn-sm btn-ghost js-only" data-copy="{{.}}">Copy for your provider</button>{{end}}<form method="post" action="/admin/connection/way"><button class="btn btn-sm btn-ghost" id="way-go" name="id" value="{{.ID}}">{{if .Checked}}Check again{{else}}Check{{end}}</button></form></div></div>
+    <p class="way-l{{with .State}} kw-{{.}}{{end}}">{{.Lead}}</p><p class="dim">{{colored .Note}}</p>{{with .Rows}}
+    <details><summary>Show the way<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary><ol>{{range .}}<li><span class="dim">{{.Number}}</span>{{if .What}}<span>{{.What}}</span><span class="num {{pingColor .Ping}}">{{units .Ping}}</span>{{else}}<span class="dim">No answer</span>{{end}}</li>{{end}}</ol><p class="dim">Many routers don't answer. That's normal, and says nothing about your connection.</p></details>{{end}}
+  </section>{{end}}</div>
   <section class="card best js-only" id="best" aria-label="Best time to play"></section>
   {{template "connection-played" .}}
   {{template "connection-outages" .}}
@@ -397,7 +416,7 @@ asks for "connection-live" every second and copies what changed. */}}
       <div class="follow"><span id="follow-t" title="Looks every 5 seconds which programs are running, only by their names">Notice games by itself</span><span id="follow" data-live><form method="post" action="/admin/connection/games"><button class="switch" role="switch" aria-checked="{{.Follow}}" name="on" value="{{if .Follow}}0{{else}}1{{end}}" id="follow-b" aria-labelledby="follow-t"><i></i></button></form></span></div>{{end}}</div>
     <div id="played" data-set="{{.PlayedSet}}">{{range $i,$m := .Played}}<details{{if eq $i 0}} open{{end}}><summary><b>{{.Name}}</b><span class="dim" id="play-sum-{{$i}}" data-live>{{.Sum}}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary>
       <ul><li class="pl-r pl-h" aria-hidden="true"><span></span><span>Ping</span><span>Worst</span><span>Loss</span><span>Spikes</span></li>{{range .Rows}}<li class="pl-r"><span class="pl-n">{{logo .Game}}<b>{{.Name}}</b><span class="dim" id="{{.ID}}" data-live>{{if .Going}}<span class="playing">Playing now</span> · {{end}}{{.When}}</span></span>
-        <span class="num {{pingColor .Ping}}" data-l="Ping" id="{{.ID}}-avg" data-live>{{units .Ping}}</span><span class="num {{pingColor .Worst}}" data-l="Worst" id="{{.ID}}-worst" data-live>{{units .Worst}}</span><span class="num" data-l="Loss" id="{{.ID}}-loss" data-live>{{units .Loss}}</span><span class="num" data-l="Spikes" id="{{.ID}}-spikes" data-live>{{.Spikes}}</span><span class="pl-w" id="{{.ID}}-why" data-live>{{with .Causes}}<b>Spikes</b> {{.}}{{end}}</span></li>{{end}}</ul>{{with .More}}<p class="none">And {{.}} more</p>{{end}}</details>{{else}}<p class="none">None yet. {{if .Follow}}Start a game, and it shows up here after a minute.{{else}}Turn on the switch above, and the games you play show up here.{{end}}</p>{{end}}</div>
+        <span class="num {{pingColor .Ping}}" data-l="Ping" id="{{.ID}}-avg" data-live>{{units .Ping}}</span><span class="num {{pingColor .Worst}}" data-l="Worst" id="{{.ID}}-worst" data-live>{{units .Worst}}</span><span class="num" data-l="Loss" id="{{.ID}}-loss" data-live>{{units .Loss}}</span><span class="num" data-l="Spikes" id="{{.ID}}-spikes" data-live>{{.Spikes}}</span><span class="pl-w" id="{{.ID}}-why" data-live>{{with .Causes}}<b>Spikes</b> {{.}}{{end}}</span><span class="pl-w" id="{{.ID}}-way" data-live>{{with .Detour}}<b>Detour</b> {{colored .}}{{end}}</span></li>{{end}}</ul>{{with .More}}<p class="none">And {{.}} more</p>{{end}}</details>{{else}}<p class="none">None yet. {{if .Follow}}Start a game, and it shows up here after a minute.{{else}}Turn on the switch above, and the games you play show up here.{{end}}</p>{{end}}</div>
   </section>{{end}}
 
 {{define "connection-outages"}}<section class="card list log">
@@ -492,6 +511,10 @@ asks for "connection-live" every second and copies what changed. */}}
     say.textContent=text;say.classList.add("show");say.classList.toggle("bad",!!bad);
     clearTimeout(hide);hide=setTimeout(function(){say.classList.remove("show")},3500);
   }
+  live.addEventListener("click",function(e){
+    var b=e.target.closest("[data-copy]");
+    if(b)navigator.clipboard.writeText(b.dataset.copy).then(function(){toast("Copied")},function(){toast("Couldn't copy it.",true)});
+  });
   live.addEventListener("submit",function(e){
     var form=e.target,b=e.submitter;
     if(/connection\/(provider|games)$/.test(form.getAttribute("action"))){
@@ -501,6 +524,15 @@ asks for "connection-live" every second and copies what changed. */}}
         if(!r.ok)throw 0;
         changes++;busy=false;ask();
       }).catch(function(){toast("Couldn't save that.",true);busy=false;ask()});
+      return;
+    }
+    if(b&&b.id==="way-go"){
+      e.preventDefault();
+      var was=b.textContent;b.disabled=true;b.textContent="Checking…";
+      fetch(form.action,{method:"POST",body:new URLSearchParams({id:b.value}),redirect:"manual"}).then(function(r){
+        if(r.type!=="opaqueredirect")return r.text().then(function(text){throw new Error(text.trim())});
+        changes++;busy=false;ask();
+      },function(){throw new Error("CrayonKat isn't running.")}).catch(function(err){toast(err.message,true)}).then(function(){b.disabled=false;b.textContent=was});
       return;
     }
     if(form.getAttribute("action")!=="/admin/connection/servers"||!b)return;

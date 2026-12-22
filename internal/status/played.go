@@ -32,6 +32,7 @@ type playedRow struct {
 
 	Ping, Worst, Loss, Spikes string // "–" if nothing was measured.
 	Causes                    string // What the spikes look like, empty without any.
+	Detour                    string // Empty if there was none.
 }
 
 func (a *admin) playedMonths(ctx context.Context, measuring bool) []playedMonth {
@@ -88,6 +89,9 @@ func toPlayedRow(s connection.Session, start, now time.Time, measuring bool) pla
 		row.Worst = shortTime(s.Highest)
 		row.Spikes = fmt.Sprint(s.Spikes)
 		row.Causes = causesText(s.Causes)
+		if s.Detour.Ping > 0 {
+			row.Detour = fmt.Sprintf("%s, while another server in the city had %s", shortTime(s.Detour.Ping), shortTime(s.Detour.NearPing))
+		}
 	}
 	return row
 }

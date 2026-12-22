@@ -10,7 +10,8 @@ import (
 
 // Reply is the answer to one ping.
 type Reply struct {
-	RTT time.Duration // There and back.
+	From netip.Addr
+	RTT  time.Duration // There and back.
 	// TTL starts at 64, 128 or 255 on the other side, and every router on the
 	// way back takes one off. When it changes, the way back did too.
 	TTL uint8

@@ -17,7 +17,7 @@ func TestPlayedByMonth(t *testing.T) {
 	now := time.Date(2026, 12, 22, 20, 0, 0, 0, time.FixedZone("IST", 5*3600+1800))
 	ms := time.Millisecond
 	list := []connection.Session{
-		{Start: now.Add(-time.Hour), End: now.Add(-10 * time.Second), State: connection.Going, Game: "CS2", Server: "cs2-bom2", Link: ping.WiFi, Spikes: 4, Causes: connection.SpikeCauses{WiFi: 3, Provider: 1},
+		{Start: now.Add(-time.Hour), End: now.Add(-10 * time.Second), State: connection.Going, Game: "CS2", Server: "cs2-bom2", Link: ping.WiFi, Spikes: 4, Causes: connection.SpikeCauses{WiFi: 3, Provider: 1}, Detour: connection.Detour{Ping: 138 * ms, NearPing: 64 * ms},
 			Numbers: connection.Numbers{Measured: 3590, Lost: 11, Average: 31 * ms, Highest: 180 * ms}},
 		{Start: now.Add(-25 * time.Hour), End: now.Add(-24 * time.Hour), State: connection.Unseen, Game: "Valorant"},
 		{Start: now.Add(-24 * 30 * time.Hour), End: now.Add(-24*30*time.Hour + 90*time.Second), State: connection.Over, Game: "CS2", Server: "gone",
@@ -29,7 +29,7 @@ func TestPlayedByMonth(t *testing.T) {
 	}
 	want := []playedRow{
 		{ID: got[0].Rows[0].ID, Game: "CS2", Name: "CS2 Mumbai", When: "Today, 7:00 PM · 1 h · WiFi", Going: true,
-			Ping: "31 ms", Worst: "180 ms", Loss: "0.3%", Spikes: "4", Causes: "3 look like your WiFi, 1 like your provider"},
+			Ping: "31 ms", Worst: "180 ms", Loss: "0.3%", Spikes: "4", Causes: "3 look like your WiFi, 1 like your provider", Detour: "138 ms, while another server in the city had 64 ms"},
 		{ID: got[0].Rows[1].ID, Game: "Valorant", Name: "Valorant", When: "Yesterday, 7:00 PM · 1 h", Ping: "–", Worst: "–", Loss: "–", Spikes: "–"},
 	}
 	if !slices.Equal(got[0].Rows, want) {

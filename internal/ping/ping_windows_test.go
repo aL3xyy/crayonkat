@@ -56,6 +56,15 @@ func TestPingNobody(t *testing.T) {
 	}
 }
 
+func TestPingRouter(t *testing.T) {
+	p := newPinger(t)
+	here := netip.MustParseAddr("127.0.0.1")
+	// There's no router before this machine itself.
+	if r, err := p.PingRouter(here, 1, time.Second); err != nil || r.From != here {
+		t.Errorf("reply = %+v, %v", r, err)
+	}
+}
+
 func TestPingOnlyIPv4(t *testing.T) {
 	p := newPinger(t)
 	for _, addr := range []netip.Addr{{}, netip.MustParseAddr("::1")} {

@@ -36,6 +36,7 @@ type connectionPage struct {
 	Hops             []hop
 	Servers          []serverRow
 	Games            []gameServers // To add one from.
+	Way              *wayCard      // To the picked server, nil if there's none.
 	Outages          []outageMonth // Newest first.
 	Riot             []riotNotice
 	Played           []playedMonth // Newest first.
@@ -97,6 +98,9 @@ func (a *admin) connectionView(ctx context.Context) connectionPage {
 	s := a.connection.Status()
 	p := connectionPage{On: s.On, Fail: s.Err != nil, State: "waiting", Playing: s.Playing, Follow: s.Follow}
 	measuring := s.On && s.Err == nil
+	if measuring {
+		p.Way = toWayCard(s, time.Now())
+	}
 	p.Outages, p.Played = a.outageMonths(ctx, measuring), a.playedMonths(ctx, measuring)
 	if !s.On || p.Fail {
 		p.Cat = cats[moodOf[p.State]]

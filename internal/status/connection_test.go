@@ -55,6 +55,11 @@ func (f *fakeConnection) SetFollow(on bool) error {
 	return f.err
 }
 
+func (f *fakeConnection) CheckWay(_ context.Context, id string) error {
+	f.done = append(f.done, "way "+id)
+	return f.err
+}
+
 func (f *fakeConnection) Once(context.Context, []servers.Server) (map[string]time.Duration, error) {
 	return map[string]time.Duration{"cs2-mumbai": 40600 * time.Microsecond}, f.err
 }

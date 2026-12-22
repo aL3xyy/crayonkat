@@ -187,6 +187,28 @@ The same comparison as for the headline, but only for the seconds of one spike.
 - **No extra pings.** It uses the ones that are sent anyway.
 - **It can't see why** the WiFi was slow. A download at home, a neighbor's router and a thick wall look the same.
 
+### Detours
+
+Sometimes a provider sends the traffic to a near city the long way around. The way to the picked server is checked with a button, when a game starts, and again after new spikes, at most every 10 minutes.
+
+**How it knows:** it compares the server with up to 3 others in the same city. The distance is the same, so if one is a lot faster, there's a shorter way. Nobody has to know where the player lives. From India in December 2026:
+
+| City | Pings | |
+|---|---|---|
+| Mumbai, Singapore, London, Paris, Tokyo | 1 to 12 ms apart | normal |
+| São Paulo, Virginia, Stockholm | 20 to 38 ms apart, 10 to 11% | normal that far away |
+| Dubai | 64 and 138 ms | detour |
+| Sydney | 150 and 258 ms | detour |
+| Seoul | 123 and 159 ms | detour |
+
+- **A detour is 25 ms and 20% slower,** both. One of the two alone would also flag the second row.
+- **Not by comparing routers.** Providers spread the traffic over several routers side by side, so the addresses change all the time on the same way.
+- **It doesn't name the cities on the way.** Most routers inside a provider have no name and a private address. The page shows the addresses and pings, and a button copies them as a text for the provider. The address of the router at home isn't in it.
+- **"Can't tell" is an answer.** Many cities only have one server in the list.
+- **The trace must not disturb the normal pings.** Packets that get to the server while a normal ping is on its way took away 10 to 12 of 60 answers in a test. So the distance is found first, with one packet at a time, in the longest gap between the normal pings, halving the range each time. A lost answer would make it too far, so one router less is tried at the end. Then only the routers before the server are asked, 10 at a time. After that, 0 of 43 were lost.
+- **It costs** about 70 small packets in about 10 seconds. If a test is running or the list changes in the middle, it's tried again.
+- **Two programs that ping the same server at the same moment** still take answers from each other. Two copies of CrayonKat do that too.
+
 ### On the status page
 
 Each server has a switch that puts it on the status page. It's off at first: that page can be public, and which games you play is your business.
@@ -359,8 +381,9 @@ A tool that looks for lag must not cause any.
 7. ✅ Noticing which game runs, and a record of each session.
 8. ✅ Best time to play.
 9. ✅ What the spikes look like.
-10. Linux, macOS and Docker.
-11. The measurement during a real match.
+10. ✅ Detours.
+11. Linux, macOS and Docker.
+12. The measurement during a real match.
 
 ## Risks
 

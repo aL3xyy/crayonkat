@@ -51,6 +51,7 @@ const MaxServers = 8
 
 type pinger interface {
 	Ping(netip.Addr, time.Duration) (ping.Reply, error)
+	PingRouter(addr netip.Addr, ttl uint8, timeout time.Duration) (ping.Reply, error)
 	Close()
 }
 
@@ -92,7 +93,7 @@ type Watch struct {
 	now    func() time.Time
 	wake   chan struct{} // Turned on.
 	once   chan struct{} // Held while the whole list is pinged.
-	trying chan struct{} // Held by Try and Checkup.
+	trying chan struct{} // Held by Try, Checkup and CheckWay.
 	asking flights
 	fill   func(ctx context.Context, up bool, most int64, moved *atomic.Int64) error
 	lookUp func(ctx context.Context, server string) (time.Duration, error)
@@ -122,6 +123,7 @@ type Watch struct {
 
 	playing playing
 	running map[string]int64 // When each game was last seen.
+	ways    map[string]Way   // The last check of each server, on this network.
 	session func(Session)
 }
 
@@ -137,6 +139,7 @@ type Status struct {
 	Internet Box
 	Servers  []Box // In the order they were added.
 	Game     Box   // The picked one of them. Its state is None if there's none.
+	Way      Way   // To the picked one. Checked is zero if it wasn't yet.
 }
 
 // Box is one place, summed up over the last 30 seconds.
@@ -170,6 +173,7 @@ func New(path string, known Catalog) *Watch {
 		games:   game.Running,
 		session: func(Session) {},
 		running: map[string]int64{},
+		ways:    map[string]Way{},
 	}
 	data, err := os.ReadFile(path)
 	if err == nil {
@@ -209,6 +213,7 @@ func (w *Watch) forget() {
 	w.noteAll(everyone)
 	w.stopPlaying(Unseen)
 	clear(w.running)
+	clear(w.ways)
 	w.tell(w.log.stop())
 	w.looked, w.link, w.shown, w.err = time.Time{}, "", steady{}, nil
 	w.places = []place{
@@ -532,6 +537,8 @@ func (w *Watch) findRouter(ctx context.Context) error {
 	if before != route.Router {
 		w.count(now)
 		w.playing.sum.newNetwork()
+		clear(w.ways)
+		w.playing.wayAt = 0
 	}
 	if w.link != route.Link {
 		w.linkBefore, w.linkSince = w.link, now
@@ -599,7 +606,7 @@ func (w *Watch) Status() Status {
 		b := box(i)
 		s.Servers = append(s.Servers, b)
 		if b.Picked {
-			s.Game = b
+			s.Game, s.Way = b, w.ways[b.Server.ID]
 		}
 	}
 	if s.On {
