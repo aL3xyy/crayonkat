@@ -11,6 +11,10 @@ type List struct {
 	Notes []string `json:"notes,omitempty"`
 	// Files are keyed by GOOS/GOARCH, like "windows/amd64".
 	Files map[string]File `json:"files"`
+	// Setup is the Windows installer, from v0.4.0 on. It's here so people can
+	// check it with the same keys. Running copies never download it: they
+	// update with their file in Files.
+	Setup *File `json:"setup,omitempty"`
 }
 
 // File is one download in a release.

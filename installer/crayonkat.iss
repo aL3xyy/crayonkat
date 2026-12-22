@@ -1,0 +1,191 @@
+; The Windows setup, CrayonKat-Setup.exe, made with Inno Setup 6. Why it's
+; built this way: docs/design/009-windows-installer.md.
+;
+; scripts/release.sh builds it from the CrayonKat.exe it's about to sign:
+;
+;   ISCC /DAppVersion=0.4.0 /DAppExe=C:\path\to\CrayonKat.exe /OC:\path\to\out installer\crayonkat.iss
+;
+; Paths in this file are from this folder.
+
+#ifndef AppVersion
+  #error Give the version without the v, like ISCC /DAppVersion=0.4.0
+#endif
+#ifndef AppExe
+  #error Give the program to install, like ISCC /DAppExe=C:\path\to\CrayonKat.exe
+#endif
+
+; Settings > Apps finds CrayonKat by this id, and every setup since the first
+; has to use the same one, or an update would show up as a second app. The
+; program has it too (appGUID in cmd/crayonkat/installed.go), and a test
+; checks that both are the same.
+#define AppGUID "23CDDD31-FC5A-4BC3-8B5E-89CFD451315E"
+; Inno Setup reads a { as the start of a constant, so {{ is a plain {.
+#define AppIdValue "{{" + AppGUID + "}"
+
+[Setup]
+AppId={#AppIdValue}
+AppName=CrayonKat
+AppVersion={#AppVersion}
+AppVerName=CrayonKat {#AppVersion}
+AppPublisher=CrayonKat
+AppPublisherURL=https://github.com/aL3xyy/crayonkat
+AppUpdatesURL=https://github.com/aL3xyy/crayonkat/releases
+AppCopyright=Copyright (c) 2026 JL ANURAG
+
+; For this Windows user only, so there's no admin prompt. The one-click update
+; in the app renames its own program and puts the new one next to it, which
+; needs a folder this user can write to. {userpf} is
+; %LocalAppData%\Programs.
+PrivilegesRequired=lowest
+DefaultDirName={userpf}\CrayonKat
+; Nobody needs to pick the folder, and one without write access would break
+; updates.
+DisableDirPage=yes
+; One Start menu entry, no folder for it.
+DisableProgramGroupPage=yes
+; Welcome, license, shortcuts, then the Next button says Install. Inno Setup
+; still shows the Ready page when no page came before it, as on an update, so
+; there's always one Install click before files change.
+DisableWelcomePage=no
+DisableReadyPage=yes
+
+LicenseFile=..\LICENSE
+WizardStyle=modern
+; 100%, 150% and 200% display scaling. Setup picks the one that fits.
+WizardImageFile=wizard-100.bmp,wizard-150.bmp,wizard-200.bmp
+WizardSmallImageFile=wizard-small-100.bmp,wizard-small-150.bmp,wizard-small-200.bmp
+SetupIconFile=crayonkat.ico
+UninstallDisplayIcon={app}\CrayonKat.exe
+; Without this the name in Settings > Apps would have the version in it, and
+; a one-click update can only change the version field.
+UninstallDisplayName=CrayonKat
+
+; CrayonKat makes a mutex with this name while it runs (markRunning in
+; cmd/crayonkat/installed_windows.go). Setup and uninstall ask to close it
+; first, so they never replace or delete files it has open.
+AppMutex=CrayonKat
+; Setup's Next page has a "Start CrayonKat" box, so nothing starts twice.
+RestartApplications=no
+
+; The same as the program: 64-bit Windows 10 or newer.
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+
+OutputBaseFilename=CrayonKat-Setup
+Compression=lzma2/max
+SolidCompression=yes
+; Shown in the setup file's properties. release.sh checks it says the tag.
+VersionInfoVersion={#AppVersion}
+VersionInfoProductVersion={#AppVersion}
+VersionInfoProductTextVersion={#AppVersion}
+VersionInfoDescription=CrayonKat Setup
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[Files]
+Source: "{#AppExe}"; DestDir: "{app}"; DestName: "CrayonKat.exe"; Flags: ignoreversion
+
+[Icons]
+; Started in the program folder. It has no monitors.json, so CrayonKat keeps
+; its data in %LocalAppData%\CrayonKat like a double-clicked download does.
+Name: "{autoprograms}\CrayonKat"; Filename: "{app}\CrayonKat.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\CrayonKat"; Filename: "{app}\CrayonKat.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\CrayonKat.exe"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,CrayonKat}"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+; What a one-click update leaves next to the program: the download, the old
+; program and the note that the new one works.
+Type: files; Name: "{app}\CrayonKat.exe.new"
+Type: files; Name: "{app}\CrayonKat.exe.old"
+Type: files; Name: "{app}\CrayonKat.exe.ready"
+
+[Code]
+var
+  Installed: Boolean;
+  InstalledVersion: String;
+
+function UninstallKey: String;
+begin
+  Result := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + Chr(123) + '{#AppGUID}' + Chr(125) + '_is1';
+end;
+
+// VersionPart takes the first number off a version like 0.4.12.
+function VersionPart(var S: String): Integer;
+var
+  P: Integer;
+begin
+  P := Pos('.', S);
+  if P = 0 then
+  begin
+    Result := StrToIntDef(S, 0);
+    S := '';
+  end
+  else
+  begin
+    Result := StrToIntDef(Copy(S, 1, P - 1), 0);
+    Delete(S, 1, P);
+  end;
+end;
+
+// IsNewer compares numbers, not text: 0.4.10 is newer than 0.4.9.
+function IsNewer(A, B: String): Boolean;
+var
+  I, X, Y: Integer;
+begin
+  Result := False;
+  for I := 1 to 3 do
+  begin
+    X := VersionPart(A);
+    Y := VersionPart(B);
+    if X <> Y then
+    begin
+      Result := X > Y;
+      Exit;
+    end;
+  end;
+end;
+
+function InitializeSetup: Boolean;
+begin
+  Result := True;
+  Installed := RegKeyExists(HKCU, UninstallKey);
+  if not Installed then
+    Exit;
+  // The app updates itself and writes its version here, so this is what
+  // really runs.
+  if RegQueryStringValue(HKCU, UninstallKey, 'DisplayVersion', InstalledVersion) and IsNewer(InstalledVersion, '{#AppVersion}') then
+    // A newer copy may have changed the history in ways an older one can't
+    // read, so going back is only on purpose.
+    Result := SuppressibleMsgBox('CrayonKat ' + InstalledVersion + ' is installed, which is newer than this setup ({#AppVersion}).' + #13#10#13#10 + 'Install the older version anyway?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
+end;
+
+// Running the setup over an install is an update: no welcome, license or
+// shortcut questions again, only the Ready page with its Install button.
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := Installed and ((PageID = wpWelcome) or (PageID = wpLicense) or (PageID = wpSelectTasks));
+end;
+
+// The monitors and the history aren't in the program folder, so uninstalling
+// leaves them. Asked, with No as the default: someone who installs again gets
+// everything back.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Data: String;
+begin
+  if CurUninstallStep <> usPostUninstall then
+    Exit;
+  Data := ExpandConstant('{localappdata}\CrayonKat');
+  if UninstallSilent or not DirExists(Data) then
+    Exit;
+  if MsgBox('Also delete your monitors and history?' + #13#10#13#10 + 'They are in ' + Data + '. Keep them if you might install CrayonKat again.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    if not DelTree(Data, True, True, True) then
+      MsgBox('Some files in ' + Data + ' could not be deleted. You can delete the folder yourself.', mbError, MB_OK);
+end;
