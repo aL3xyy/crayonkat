@@ -538,7 +538,7 @@ func canConnect(ctx context.Context) bool {
 	answers := make(chan bool, len(internetHosts))
 	for _, a := range internetHosts {
 		go func() {
-			conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", netip.AddrPortFrom(a, 443).String())
+			conn, err := (&net.Dialer{Control: ping.Around}).DialContext(ctx, "tcp", netip.AddrPortFrom(a, 443).String())
 			if err == nil {
 				conn.Close()
 			}

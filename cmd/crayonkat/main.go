@@ -23,8 +23,10 @@ import (
 
 	"github.com/aL3xyy/crayonkat/internal/alert"
 	"github.com/aL3xyy/crayonkat/internal/connection"
+	"github.com/aL3xyy/crayonkat/internal/fusion"
 	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/online"
+	"github.com/aL3xyy/crayonkat/internal/ping"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/provider"
 	"github.com/aL3xyy/crayonkat/internal/riot"
@@ -35,6 +37,14 @@ import (
 )
 
 func main() {
+	// The copy that Net Fusion starts with admin rights. It does nothing else.
+	if len(os.Args) == 3 && os.Args[1] == fusion.HelperFlag {
+		if err := fusion.RunHelper(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	how := startedHow()
 	next, err := run(how, update.HowStarted())
 	if err == nil && next != nil {
@@ -148,6 +158,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 	// Go's defaults (proxy settings, HTTP/2) and changes only that.
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.DisableKeepAlives = true
+	transport.DialContext = (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, Control: ping.Around}).DialContext // The default but for Around.
 	client := &http.Client{Transport: transport}
 	// A check that gets no answer asks whether this machine is online at all.
 	// If it isn't, the check is UNKNOWN, so a dead WiFi doesn't put fake
@@ -242,8 +253,14 @@ func run(how start, updated update.Started) (next func() error, err error) {
 	}
 	local := ln.Addr().(*net.TCPAddr).IP.IsLoopback()
 	watched := make(chan struct{}) // Closed once the watch is done.
+	var mixed *fusion.Fusion
 	if local {
 		opts.Alerts = control
+		mixed = fusion.New(ctx, filepath.Join(filepath.Dir(file), "crayonkat-fusion.json"))
+		// The normal way comes back before anything else ends, and also if
+		// something below fails.
+		defer mixed.Close()
+		opts.Fusion = mixed
 		watch.OnOutage(writer.NetOutage)
 		watch.OnMinute(writer.NetMinute)
 		watch.OnSession(writer.NetGame)
@@ -321,6 +338,9 @@ func run(how start, updated update.Started) (next func() error, err error) {
 		}()
 	}
 	scheduler.Run(ctx, monitors, *workers, check, onResult, changes)
+	if mixed != nil {
+		mixed.Close()
+	}
 	// Wait for a dashboard save that's still running, so its list change is
 	// saved too. The server started stopping when the scheduler did, so this
 	// adds no time.

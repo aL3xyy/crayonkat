@@ -40,6 +40,7 @@ type admin struct {
 	servers    Servers
 	riot       Riot
 	provider   Provider
+	fusion     Fusion
 	// history is nil without a database.
 	history *history.DB
 	outages lastRead[connection.Outage]
@@ -55,7 +56,7 @@ func newAdmin(store *Store, opts Options) *admin {
 	if menu == nil {
 		menu = NewMenu("")
 	}
-	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, background: opts.Background, connection: opts.Connection, servers: opts.Servers, menu: menu, history: opts.History, riot: opts.Riot, provider: opts.Provider, version: opts.Version, folder: opts.Folder}
+	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, background: opts.Background, connection: opts.Connection, servers: opts.Servers, menu: menu, history: opts.History, riot: opts.Riot, provider: opts.Provider, fusion: opts.Fusion, version: opts.Version, folder: opts.Folder}
 }
 
 func (a *admin) handler() http.Handler {
@@ -95,6 +96,12 @@ func (a *admin) handler() http.Handler {
 		mux.HandleFunc("POST /admin/connection/games", a.followGames)
 		mux.HandleFunc("POST /admin/connection/way", a.checkWay)
 		mux.HandleFunc("POST /admin/connection/layout", a.arrange)
+	}
+	if a.fusion != nil {
+		mux.HandleFunc("GET /admin/fusion", a.fusionPage)
+		mux.HandleFunc("GET /admin/fusion/live", a.fusionLive)
+		mux.HandleFunc("POST /admin/fusion", a.switchFusion)
+		mux.HandleFunc("POST /admin/fusion/test", a.testFusion)
 	}
 	// Even on localhost, any website open in the browser could post a form
 	// to 127.0.0.1 (cross-site request forgery). CrossOriginProtection

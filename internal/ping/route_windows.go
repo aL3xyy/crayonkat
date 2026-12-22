@@ -3,6 +3,7 @@ package ping
 import (
 	"encoding/binary"
 	"fmt"
+	"net"
 	"net/netip"
 	"unsafe"
 
@@ -20,6 +21,9 @@ type ipForwardRow struct {
 	Proto, Age, NextAS uint32
 	Metrics            [5]uint32
 }
+
+// FusionAdapter is the name of Net Fusion's adapter.
+const FusionAdapter = "CrayonKat"
 
 // routeIndirect is a route that goes through a router, MIB_IPROUTE_TYPE_INDIRECT.
 const routeIndirect = 4
@@ -46,6 +50,20 @@ func RouteTo(addr netip.Addr) (Route, error) {
 	// Only for a label on the page, so not worth failing for.
 	if err := windows.GetIfEntry2Ex(windows.MibIfEntryNormalWithoutStatistics, &adapter); err != nil {
 		return Route{Router: router}, nil
+	}
+	if windows.UTF16ToString(adapter.Alias[:]) == FusionAdapter {
+		// Not a VPN, and what it shows is about the real way out.
+		r, below, err := beneathTunnel()
+		if err != nil {
+			return Route{}, err
+		}
+		r.Tunnel = false
+		card := windows.MibIfRow2{InterfaceIndex: below}
+		if err := windows.GetIfEntry2Ex(windows.MibIfEntryNormalWithoutStatistics, &card); err == nil {
+			r.Adapter = windows.UTF16ToString(card.Description[:])
+		}
+		r.DNS, _ = dnsOf(below)
+		return r, nil
 	}
 	// A tunnel, like the Cloudflare 1.1.1.1 app's. Its own packets still go out
 	// through the router at home, the one to measure.
@@ -179,4 +197,40 @@ func nextHop(code windows.Errno, row ipForwardRow) (netip.Addr, error) {
 		return netip.Addr{}, nil
 	}
 	return router, nil
+}
+
+// OwnAddress is this machine's address on the adapter that packets to addr
+// leave by, below a tunnel if there's one, and the adapter's number.
+func OwnAddress(addr netip.Addr) (netip.Addr, uint32, error) {
+	ip := addr.Unmap().As4()
+	var row ipForwardRow
+	code, _, _ := getBestRoute.Call(uintptr(binary.NativeEndian.Uint32(ip[:])), 0, uintptr(unsafe.Pointer(&row)))
+	router, err := nextHop(windows.Errno(code), row)
+	if err != nil {
+		return netip.Addr{}, 0, err
+	}
+	index := row.IfIndex
+	adapter := windows.MibIfRow2{InterfaceIndex: index}
+	if err := windows.GetIfEntry2Ex(windows.MibIfEntryNormalWithoutStatistics, &adapter); err != nil {
+		return netip.Addr{}, 0, fmt.Errorf("find the way out: %w", err)
+	}
+	if isTunnel(adapter, router.IsValid()) {
+		if _, index, err = beneathTunnel(); err != nil {
+			return netip.Addr{}, 0, err
+		}
+	}
+	card, err := net.InterfaceByIndex(int(index))
+	if err != nil {
+		return netip.Addr{}, 0, fmt.Errorf("find the way out: %w", err)
+	}
+	addrs, err := card.Addrs()
+	if err != nil {
+		return netip.Addr{}, 0, fmt.Errorf("find the way out: %w", err)
+	}
+	for _, a := range addrs {
+		if p, err := netip.ParsePrefix(a.String()); err == nil && p.Addr().Is4() && !p.Addr().IsLinkLocalUnicast() {
+			return p.Addr(), index, nil
+		}
+	}
+	return netip.Addr{}, 0, fmt.Errorf("find the way out: %w", ErrNoNetwork)
 }

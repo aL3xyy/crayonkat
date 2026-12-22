@@ -4,6 +4,8 @@ import (
 	"context"
 	"net"
 	"time"
+
+	"github.com/aL3xyy/crayonkat/internal/ping"
 )
 
 // CheckTCP opens a TCP connection to addr (host:port) and closes it again.
@@ -15,7 +17,7 @@ func CheckTCP(ctx context.Context, addr string) Result {
 		return Result{Target: target, Status: StatusUnknown, Err: err}
 	}
 
-	var d net.Dialer
+	d := net.Dialer{Control: ping.Around}
 	start := time.Now()
 	conn, err := d.DialContext(ctx, "tcp", addr)
 	latency := time.Since(start)

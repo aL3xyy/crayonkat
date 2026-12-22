@@ -203,6 +203,22 @@ The **Connection** page in the dashboard shows if a lag is your WiFi, your provi
 - **What's kept:** single pings for 7 days, sums for each minute for 90 days, games and outages for a year. All of it stays on your computer.
 - **Moving cards:** drag a card by the grip on its top edge, which shows when the pointer is on the card. The arrow keys move it too, once the grip has focus. **Reset layout** brings back the usual order.
 
+## Net Fusion
+
+The **Net Fusion** page uses all your internet connections at once, like your home line and a phone. It works on Windows only for now, and only on the computer CrayonKat runs on.
+
+1. Connect a second line. For a phone, turn on USB tethering or its hotspot, and use mobile data.
+2. Press **Test my speed**. Net Fusion uses the result to keep uploads off a slow line.
+3. Press **Start**, and click **Yes** when Windows asks. CrayonKat needs that to change where your traffic goes, and only a small helper gets those rights.
+
+- **What gets faster:** everything that opens many connections, like Steam, game updates, browsers and torrents. A single connection stays on one line.
+- **It needs separate lines.** WiFi and cable from the same router share one.
+- **Games:** it pauses when a game CrayonKat knows starts, and comes back 30 seconds after you close it. For any other game, press **Stop** first.
+- **VPNs:** turn them off first.
+- **Mobile data:** your phone's data gets used, for the test too. The page shows the most a test can use.
+- **Starting and stopping** cuts open downloads for a moment. Closing CrayonKat puts everything back.
+- **After uninstalling,** the folder `CrayonKat Net Fusion` stays in Program Files. You can delete it.
+
 ## Updates
 
 When it starts and then every 6 hours, CrayonKat looks for a newer version on GitHub. If there is one, a popup shows what's new in it once, with a **Download** button. A dot on Settings leads there after that, and the log says so too. **Check now** in Settings looks right away. Your monitors and history stay where they are.

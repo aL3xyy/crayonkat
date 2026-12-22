@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -27,25 +29,59 @@ const (
 // Fill moves data in one direction until ctx is done or most bytes were moved,
 // and counts them in moved. It only fails if all of its transfers did.
 func Fill(ctx context.Context, up bool, most int64, moved *atomic.Int64) error {
-	return fill(ctx, source, up, most, moved)
+	return fill(ctx, source, up, most, moved, nil, streams, nil)
 }
 
-func fill(ctx context.Context, source string, up bool, most int64, moved *atomic.Int64) error {
+// Dial opens a connection, like net.Dialer.DialContext.
+type Dial func(ctx context.Context, network, addr string) (net.Conn, error)
+
+// FillOver is Fill for downloads, over the connections dial opens, n at once.
+// Without a dial, Windows picks the way.
+func FillOver(ctx context.Context, dial Dial, up bool, n int, most int64, moved *atomic.Int64) error {
+	return fillAll(ctx, source, up, most, moved, dial, n)
+}
+
+// BusyError means the server wants no more tests before Until.
+type BusyError struct{ Until time.Time }
+
+func (e *BusyError) Error() string {
+	return "the test server wants a break until " + e.Until.Format(time.TimeOnly)
+}
+
+// fillAll is fill for measuring. One download that fails ends all of them,
+// because the others alone would look like a slow connection.
+func fillAll(ctx context.Context, source string, up bool, most int64, moved *atomic.Int64, dial Dial, n int) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	err := fill(ctx, source, up, most, moved, dial, n, func(err error) { cancel(err) })
+	if cause := context.Cause(ctx); cause != nil && cause != ctx.Err() {
+		return cause
+	}
+	return err
+}
+
+func fill(ctx context.Context, source string, up bool, most int64, moved *atomic.Int64, dial Dial, n int, failed func(error)) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	c := &counter{moved: moved, most: most, full: cancel}
 	// HTTP/2 would put all of them into one TCP connection.
 	var protocols http.Protocols
 	protocols.SetHTTP1(true)
-	transport := &http.Transport{Proxy: http.ProxyFromEnvironment, Protocols: &protocols, MaxIdleConnsPerHost: streams, DisableCompression: true, TLSHandshakeTimeout: 5 * time.Second}
+	transport := &http.Transport{Proxy: http.ProxyFromEnvironment, Protocols: &protocols, MaxIdleConnsPerHost: n, DisableCompression: true, TLSHandshakeTimeout: 5 * time.Second}
+	if dial != nil {
+		transport.Proxy, transport.DialContext = nil, dial
+	}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport}
 	var wg sync.WaitGroup
-	errs := make([]error, streams)
+	errs := make([]error, n)
 	for i := range errs {
 		wg.Go(func() {
 			for errs[i] == nil {
 				errs[i] = one(ctx, client, source, up, c)
+			}
+			if failed != nil && ctx.Err() == nil {
+				failed(errs[i])
 			}
 		})
 	}
@@ -74,6 +110,13 @@ func one(ctx context.Context, client *http.Client, source string, up bool, c *co
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusTooManyRequests {
+		wait := 5 * time.Minute
+		if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 && s <= 86400 {
+			wait = time.Duration(s) * time.Second
+		}
+		return &BusyError{time.Now().Add(wait)}
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("%s: %s", path, resp.Status)
 	}

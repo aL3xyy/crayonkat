@@ -46,16 +46,16 @@ func TestDNSName(t *testing.T) {
 		{"8.8.8.8 8.8.4.4", false, "Google"},
 		{"2001:4860:4860::8888", false, "Google"},
 		{"1.1.1.1 8.8.8.8", false, "Cloudflare and Google"},
-		{"192.168.29.1 8.8.8.8", false, "Your router and Google"},
+		{"192.168.1.1 8.8.8.8", false, "Your router and Google"},
 		{"1.1.1.1 fe80::1", false, "Cloudflare and your router"},
-		{"2405:201:1:2::c0a8:1d01 192.168.29.1", false, "Your router"}, // Its own IPv6 address.
-		{"2405:201:1:2::c0a8:1d01 1.1.1.1", false, "Cloudflare and another"},
+		{"2001:db8:1:2::c0a8:101 192.168.1.1", false, "Your router"}, // Its own IPv6 address.
+		{"2001:db8:1:2::c0a8:101 1.1.1.1", false, "Cloudflare and another"},
 		{"9.9.9.9", false, "Quad9"},
 		{"208.67.222.222", false, "OpenDNS"},
 		{"94.140.14.14", false, "AdGuard"},
-		{"192.168.29.1", false, "Your router"},
+		{"192.168.1.1", false, "Your router"},
 		{"fe80::1%6", false, "Your router"},
-		{"192.168.29.53", false, "Home network"},
+		{"192.168.1.53", false, "Home network"},
 		{"10.2.0.1", true, "Your VPN"},
 		{"127.0.0.1", false, "This computer"},
 		{"203.0.113.7", false, "203.0.113.7"},
@@ -66,7 +66,7 @@ func TestDNSName(t *testing.T) {
 		for _, s := range strings.Fields(tt.dns) {
 			dns = append(dns, netip.MustParseAddr(s))
 		}
-		if got := dnsName(dns, netip.MustParseAddr("192.168.29.1"), tt.tunnel); got != tt.want {
+		if got := dnsName(dns, netip.MustParseAddr("192.168.1.1"), tt.tunnel); got != tt.want {
 			t.Errorf("%q, tunnel %v: %q, want %q", tt.dns, tt.tunnel, got, tt.want)
 		}
 	}

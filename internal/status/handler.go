@@ -79,6 +79,8 @@ type Options struct {
 	Riot Riot
 	// Provider knows the name of the internet provider. Nil means nobody asks.
 	Provider Provider
+	// Net Fusion uses several connections at once. Nil means there's no such page.
+	Fusion Fusion
 	// Menu has the pages pinned to the top. Nil means the usual ones, and
 	// changes last until CrayonKat stops.
 	Menu *Menu

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/files"
+	"github.com/aL3xyy/crayonkat/internal/ping"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/words"
 )
@@ -104,7 +105,7 @@ type settings struct {
 // missing file means on. So does a broken one, with a warning: the switch is
 // a small extra and mustn't stop the monitoring.
 func New(hosts []string, path string) *Checker {
-	c := &Checker{hosts: hosts, path: path, dial: (&net.Dialer{}).DialContext}
+	c := &Checker{hosts: hosts, path: path, dial: (&net.Dialer{Control: ping.Around}).DialContext}
 	data, err := os.ReadFile(path)
 	if err == nil {
 		err = json.Unmarshal(data, &c.saved)

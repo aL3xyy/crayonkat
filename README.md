@@ -131,8 +131,10 @@ CrayonKat is early, but it works today. Coming next:
 - A finished Docker image to download, so a server doesn't have to build it
 - Alerts by email and webhook
 
-## License
+## License and thanks
 
 The names and logos of games belong to their owners. They only show which game a server is for, and CrayonKat has nothing to do with the companies behind them.
+
+Net Fusion, the page that uses all your internet connections at once, runs on the engine of [net-merge](https://github.com/net-merge/net-merge) by Rohit Mahto. Thank you! It's MIT licensed too, and its driver is [Wintun](https://www.wintun.net) from the WireGuard project.
 
 CrayonKat is [MIT licensed](LICENSE). It's a solo project, so pull requests aren't accepted. The [development guide](docs/development.md) covers building, tests and the design notes.

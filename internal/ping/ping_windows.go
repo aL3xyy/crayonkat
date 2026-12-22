@@ -18,6 +18,7 @@ var (
 	icmpCreateFile  = iphlpapi.NewProc("IcmpCreateFile")
 	icmpCloseHandle = iphlpapi.NewProc("IcmpCloseHandle")
 	icmpSendEcho2   = iphlpapi.NewProc("IcmpSendEcho2")
+	icmpSendEcho2Ex = iphlpapi.NewProc("IcmpSendEcho2Ex")
 
 	kernel32                  = windows.NewLazySystemDLL("kernel32.dll")
 	queryPerformanceCounter   = kernel32.NewProc("QueryPerformanceCounter")
@@ -62,7 +63,7 @@ type Pinger struct {
 
 // New gets what's needed to send pings. Close it after the last one.
 func New() (*Pinger, error) {
-	for _, proc := range []*windows.LazyProc{icmpCreateFile, icmpCloseHandle, icmpSendEcho2, queryPerformanceCounter, queryPerformanceFrequency} {
+	for _, proc := range []*windows.LazyProc{icmpCreateFile, icmpCloseHandle, icmpSendEcho2, icmpSendEcho2Ex, queryPerformanceCounter, queryPerformanceFrequency} {
 		// Without this, a missing call would panic when it's used.
 		if err := proc.Find(); err != nil {
 			return nil, fmt.Errorf("set up ping: %w", err)
@@ -124,12 +125,26 @@ func (p *Pinger) send(addr netip.Addr, ttl uint8, timeout time.Duration) (Reply,
 	start := p.now()
 	// No event and no callback, so this waits. Only this goroutine does: Go
 	// keeps the others running on other threads.
-	n, _, err := icmpSendEcho2.Call(uintptr(p.handle), 0, 0, 0,
-		uintptr(binary.NativeEndian.Uint32(ip[:])), // As it goes over the wire.
-		uintptr(unsafe.Pointer(&payload)), unsafe.Sizeof(payload),
-		uintptr(unsafe.Pointer(options)),
-		uintptr(unsafe.Pointer(&answer)), unsafe.Sizeof(answer),
-		uintptr(timeout.Milliseconds()))
+	var (
+		n    uintptr
+		err  error
+		dest = uintptr(binary.NativeEndian.Uint32(ip[:])) // As it goes over the wire.
+	)
+	if from := fromFor(addr); from.IsValid() {
+		source := from.As4()
+		n, _, err = icmpSendEcho2Ex.Call(uintptr(p.handle), 0, 0, 0,
+			uintptr(binary.NativeEndian.Uint32(source[:])), dest,
+			uintptr(unsafe.Pointer(&payload)), unsafe.Sizeof(payload),
+			uintptr(unsafe.Pointer(options)),
+			uintptr(unsafe.Pointer(&answer)), unsafe.Sizeof(answer),
+			uintptr(timeout.Milliseconds()))
+	} else {
+		n, _, err = icmpSendEcho2.Call(uintptr(p.handle), 0, 0, 0, dest,
+			uintptr(unsafe.Pointer(&payload)), unsafe.Sizeof(payload),
+			uintptr(unsafe.Pointer(options)),
+			uintptr(unsafe.Pointer(&answer)), unsafe.Sizeof(answer),
+			uintptr(timeout.Milliseconds()))
+	}
 	took := p.since(start)
 
 	if n == 0 {

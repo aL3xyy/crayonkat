@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/aL3xyy/crayonkat/internal/ping"
 )
 
 // GameScheme is for a game server from CrayonKat's own list, by its ID there.
@@ -39,7 +41,7 @@ func CheckTarget(ctx context.Context, client *http.Client, target string, want E
 		return CheckDNS(ctx, rest)
 	case "tls":
 		// A zero Dialer trusts the system's certificate authorities, like a browser.
-		return CheckTLS(ctx, &tls.Dialer{}, rest)
+		return CheckTLS(ctx, &tls.Dialer{NetDialer: &net.Dialer{Control: ping.Around}}, rest)
 	default: // http and https, the only schemes left after ValidateTarget.
 		return Check(ctx, client, target, want)
 	}
