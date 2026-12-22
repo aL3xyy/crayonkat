@@ -102,6 +102,8 @@ The [scheduler](002-scheduler.md) spreads thousands of sites over a pool of work
 - **Internet:** 1.1.1.1, and 8.8.8.8 if that one stops answering. After 3 lost pings in a row the second is asked. If it answers, the first gets one more try. If that's lost too, the first has the problem and not your connection, so its lost pings don't count. It stays with the second until that one stops too: the two are a few milliseconds apart, so every switch adds jitter.
 - **Game server:** one the player adds, or the one for the game that starts. Until then there's no third box, and nothing is sent to one.
 
+The internet box names the VPN and the DNS service. The VPN is found by its adapter's name. The DNS comes from the servers set on that adapter, compared with the addresses of the big public services. Both only read Windows' settings and are looked up together with the router, in about 5 ms. A DNS set in the router or the browser can't be seen, so with the router's address it says "Your router". DNS never gets blamed, because it doesn't change the ping.
+
 ### The server list
 
 You add servers from a list that comes with CrayonKat: 153 of them, for Call of Duty, CS2, Deadlock, Fortnite, TF2 and Valorant. Nothing can be typed in, so a wrong address can't end up in there, and every entry is known to answer pings.

@@ -49,10 +49,19 @@ func RouteTo(addr netip.Addr) (Route, error) {
 	}
 	// A tunnel, like the Cloudflare 1.1.1.1 app's. Its own packets still go out
 	// through the router at home, the one to measure.
+	r, below := routeOn(router, adapter), uint32(0)
 	if isTunnel(adapter, router.IsValid()) {
-		return beneathTunnel()
+		if r, below, err = beneathTunnel(); err != nil {
+			return Route{}, err
+		}
 	}
-	return routeOn(router, adapter), nil
+	r.Adapter = windows.UTF16ToString(adapter.Description[:])
+	// Also only for the page. A tunnel that sets no DNS leaves the one below.
+	r.DNS, _ = dnsOf(row.IfIndex)
+	if len(r.DNS) == 0 && below != 0 {
+		r.DNS, _ = dnsOf(below)
+	}
+	return r, nil
 }
 
 // routeOn is the way out through router on adapter.
@@ -67,11 +76,11 @@ func routeOn(router netip.Addr, adapter windows.MibIfRow2) Route {
 // beneathTunnel finds the router that a tunnel runs over. Without a way out it's
 // ErrNoNetwork: the tunnel stays when the WiFi or cable under it is gone. A
 // tunnel that blocks the home network is found by the watch, its pings to the
-// router are refused.
-func beneathTunnel() (Route, error) {
+// router are refused. It also returns the adapter under the tunnel.
+func beneathTunnel() (Route, uint32, error) {
 	var table *windows.MibIpForwardTable2
 	if err := windows.GetIpForwardTable2(windows.AF_INET, &table); err != nil {
-		return Route{}, fmt.Errorf("find the router under a tunnel: %w", err)
+		return Route{}, 0, fmt.Errorf("find the router under a tunnel: %w", err)
 	}
 	defer windows.FreeMibTable(unsafe.Pointer(table))
 	var routes []tableRoute
@@ -104,11 +113,11 @@ func beneathTunnel() (Route, error) {
 	}
 	best, ok := beneath(routes)
 	if !ok {
-		return Route{}, fmt.Errorf("find the router under a tunnel: %w", ErrNoNetwork)
+		return Route{}, 0, fmt.Errorf("find the router under a tunnel: %w", ErrNoNetwork)
 	}
 	r := routeOn(best.router, adapters[best.adapter])
 	r.Tunnel = true
-	return r, nil
+	return r, best.adapter, nil
 }
 
 // ifTypePropVirtual is IF_TYPE_PROP_VIRTUAL, which Wintun tunnels use, like

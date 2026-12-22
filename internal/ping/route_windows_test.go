@@ -75,7 +75,7 @@ func TestLinkOf(t *testing.T) {
 
 func TestBeneathTunnel(t *testing.T) {
 	// Whatever network the test runs on, a router found is a real address.
-	r, err := beneathTunnel()
+	r, _, err := beneathTunnel()
 	if err != nil && !errors.Is(err, ErrNoNetwork) {
 		t.Error(err)
 	}
@@ -109,5 +109,28 @@ func TestIsTunnel(t *testing.T) {
 		if got := isTunnel(windows.MibIfRow2{Type: tt.kind, InterfaceAndOperStatusFlags: tt.flags}, tt.hasRouter); got != tt.want {
 			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
 		}
+	}
+}
+
+func TestDNSOf(t *testing.T) {
+	// Whatever is set on this machine, they're real addresses.
+	r, err := RouteTo(netip.MustParseAddr("1.1.1.1"))
+	if err != nil {
+		t.Skip("no network")
+	}
+	for _, addr := range r.DNS {
+		if !addr.IsValid() || addr.IsUnspecified() {
+			t.Errorf("DNS servers %v", r.DNS)
+		}
+	}
+	t.Logf("through %q, DNS %v", r.Adapter, r.DNS)
+	if got, err := dnsOf(1 << 30); err != nil || got != nil {
+		t.Errorf("an adapter that isn't there: %v, %v", got, err)
+	}
+}
+
+func BenchmarkRouteTo(b *testing.B) {
+	for b.Loop() {
+		_, _ = RouteTo(netip.MustParseAddr("1.1.1.1"))
 	}
 }

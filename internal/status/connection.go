@@ -92,7 +92,8 @@ type hop struct {
 	// Broken stops the pulse on the line before it.
 	Broken             bool
 	Ping, Jitter, Loss string
-	Naming             string // On the internet: if the provider's name is "on" or "off". Empty without that choice.
+	Naming             string  // On the internet: if the provider's name is "on" or "off". Empty without that choice.
+	Through            through // Only on the internet.
 }
 
 func (a *admin) connectionView(ctx context.Context) connectionPage {
@@ -129,6 +130,7 @@ func (a *admin) connectionView(ctx context.Context) connectionPage {
 			internet.About = name
 		}
 	}
+	internet.Through = toThrough(s)
 	p.Hops = []hop{router, internet}
 	// Only a server the player added. Nobody should find one here that they
 	// don't play on.

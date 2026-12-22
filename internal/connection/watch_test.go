@@ -225,7 +225,11 @@ func newTestWatch(t *testing.T, n *fakeNet) *Watch {
 	w.route = func() (ping.Route, error) {
 		n.mu.Lock()
 		defer n.mu.Unlock()
-		return ping.Route{Router: n.router, Link: cmp.Or(n.link, ping.Cable), Tunnel: n.tunnel}, n.routerErr
+		r := ping.Route{Router: n.router, Link: cmp.Or(n.link, ping.Cable), Tunnel: n.tunnel, Adapter: "Realtek", DNS: []netip.Addr{homeRouter}}
+		if n.tunnel {
+			r.Adapter, r.DNS = "Cloudflare WARP Interface Tunnel", []netip.Addr{netip.MustParseAddr("127.0.2.2")}
+		}
+		return r, n.routerErr
 	}
 	return w
 }
@@ -439,6 +443,30 @@ func TestWatchTunnelIsAnotherNetwork(t *testing.T) {
 		if s := w.Status(); s.Tunnel {
 			t.Error("tunnel still on")
 		}
+	})
+}
+
+// The page names the VPN and the DNS, and nothing of the kind without a
+// network.
+func TestWatchAdapterAndDNS(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		want := func(when, adapter, dns string) {
+			t.Helper()
+			time.Sleep(20 * time.Second)
+			s := w.Status()
+			got := ""
+			if len(s.DNS) > 0 {
+				got = s.DNS[0].String()
+			}
+			if s.Adapter != adapter || got != dns {
+				t.Errorf("%s: %q, DNS %q", when, s.Adapter, got)
+			}
+		}
+		want("at home", "Realtek", homeRouter.String())
+		n.set(func() { n.tunnel = true })
+		want("with a VPN", "Cloudflare WARP Interface Tunnel", "127.0.2.2")
+		n.set(func() { n.routerErr = ping.ErrNoNetwork })
+		want("no network", "", "")
 	})
 }
 

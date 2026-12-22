@@ -113,6 +113,8 @@ type Watch struct {
 	link    ping.Link
 	tunnel  bool // Through a tunnel, see ping.Route.
 	network int  // Counts up with every other network, so a slow check can tell.
+	adapter string
+	dns     []netip.Addr // Never changed in place, Status hands it out.
 	shown   steady
 
 	linkBefore ping.Link // The one until linkSince. The game's pings are counted a bit late.
@@ -141,6 +143,8 @@ type Status struct {
 	Verdict  Verdict
 	Link     ping.Link // WiFi or cable, "" if it can't tell.
 	Tunnel   bool      // Through a tunnel like the Cloudflare 1.1.1.1 app's.
+	Adapter  string    // What Windows calls the adapter in use, the tunnel's if there's one.
+	DNS      []netip.Addr
 	Router   Box
 	Internet Box
 	Servers  []Box // In the order they were added.
@@ -222,6 +226,7 @@ func (w *Watch) forget() {
 	clear(w.ways)
 	w.tell(w.log.stop())
 	w.looked, w.link, w.tunnel, w.shown, w.err = time.Time{}, "", false, steady{}, nil
+	w.adapter, w.dns = "", nil
 	w.places = []place{
 		router: {},
 		// These hosts are known to answer pings. If they don't, it's never
@@ -575,6 +580,7 @@ func (w *Watch) findRouter(ctx context.Context) error {
 	}
 	if err != nil {
 		w.looked = time.Time{} // Look again in a second.
+		w.adapter, w.dns = "", nil
 		return err
 	}
 	// First of all: a game from before a sleep ran on the old network, and the
@@ -600,6 +606,7 @@ func (w *Watch) findRouter(ctx context.Context) error {
 		w.linkBefore, w.linkSince = w.link, now
 	}
 	w.looked, w.link, w.tunnel = time.Now(), route.Link, route.Tunnel
+	w.adapter, w.dns = route.Adapter, route.DNS
 	// Without a router there's nothing to keep, not even the seconds without
 	// a network before it.
 	if moved {
@@ -670,6 +677,7 @@ func (w *Watch) Status() Status {
 	}
 	if s.On {
 		s.Err, s.Verdict, s.Link, s.Tunnel, s.Router, s.Internet = w.err, w.shown.shown, w.link, w.tunnel, box(router), box(internet)
+		s.Adapter, s.DNS = w.adapter, w.dns
 	}
 	return s
 }

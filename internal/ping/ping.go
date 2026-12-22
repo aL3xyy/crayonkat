@@ -27,6 +27,10 @@ type Route struct {
 	Tunnel bool
 	Link   Link
 	Speed  uint64 // Of the cable or WiFi, in bits per second. 0 if it isn't known.
+	// Adapter is what Windows calls the adapter the packets leave by, the
+	// tunnel's if there's one. "" if it isn't known.
+	Adapter string
+	DNS     []netip.Addr // The DNS servers set there.
 }
 
 // Link is what connects this machine to its network, "" if it's neither of
