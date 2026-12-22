@@ -41,7 +41,7 @@ func twoInMumbai(w *Watch, n *fakeNet) {
 
 var (
 	secondRouter = netip.MustParseAddr("10.47.0.1")
-	fifthRouter  = netip.MustParseAddr("49.44.0.1")
+	fifthRouter  = netip.MustParseAddr("203.0.113.44")
 )
 
 func TestCheckWay(t *testing.T) {

@@ -18,7 +18,7 @@ func testWay(ping, near int) connection.Way {
 		Address: netip.MustParseAddr("203.0.113.1"), Checked: time.Date(2026, 12, 22, 9, 30, 0, 0, time.UTC),
 		Ping: time.Duration(ping) * ms, NearPing: time.Duration(near) * ms, NearAddress: netip.MustParseAddr("203.0.113.2"),
 		Near:    servers.Server{ID: "valorant-dubai", Game: "Valorant", City: "Dubai"},
-		Routers: []connection.Router{{Address: netip.MustParseAddr("192.168.1.1"), Ping: ms}, {}, {}, {Address: netip.MustParseAddr("49.44.0.1"), Ping: 130 * ms}, {}},
+		Routers: []connection.Router{{Address: netip.MustParseAddr("192.168.1.1"), Ping: ms}, {}, {}, {Address: netip.MustParseAddr("203.0.113.44"), Ping: 130 * ms}, {}},
 		Arrived: ping > 0,
 	}
 }
@@ -59,7 +59,7 @@ func TestWayCard(t *testing.T) {
 	}
 
 	c := card(testWay(138, 64))
-	want := []wayRow{{"1", "Your router", "1.0 ms"}, {"2 to 3", "", ""}, {"4", "49.44.0.1", "130 ms"}, {"5", "", ""}, {"6", "CS2 Dubai", "138 ms"}}
+	want := []wayRow{{"1", "Your router", "1.0 ms"}, {"2 to 3", "", ""}, {"4", "203.0.113.44", "130 ms"}, {"5", "", ""}, {"6", "CS2 Dubai", "138 ms"}}
 	if len(c.Rows) != len(want) {
 		t.Fatalf("rows = %+v", c.Rows)
 	}
@@ -76,7 +76,7 @@ func TestWayCard(t *testing.T) {
 The way to 203.0.113.1:
 1  Your router  1.0 ms
 2 to 3  no answer
-4  49.44.0.1  130 ms
+4  203.0.113.44  130 ms
 5  no answer
 6  CS2 Dubai  138 ms
 
