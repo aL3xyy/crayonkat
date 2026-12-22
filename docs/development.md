@@ -51,7 +51,7 @@ The tests don't need internet. They start real servers on `127.0.0.1` and cause 
 
 ## Making a release
 
-Only on the laptop with the release key (`~/.crayonkat-keys/release`, or set `CRAYONKAT_KEY`). Needs [GoReleaser](https://goreleaser.com/) and the [GitHub CLI](https://cli.github.com/), logged in. On Windows, run it from Git Bash.
+Only on the laptop with the release key (`~/.crayonkat-keys/release`, or set `CRAYONKAT_KEY`). Needs [GoReleaser](https://goreleaser.com/), the [GitHub CLI](https://cli.github.com/), logged in, and [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 or newer for the Windows setup. On Windows, run it from Git Bash.
 
 ```bash
 scripts/release.sh v0.1.1
@@ -59,9 +59,9 @@ scripts/release.sh v0.1.1
 
 First write what's new into `CHANGELOG.md`, under `## v0.1.1`. Those points go into the signed list, and the update popup shows them.
 
-It refuses to start unless `main` is clean, pushed and green in CI. Then it tags the commit, lets GoReleaser build every system into a draft release, checks that the built program says exactly that version, writes `release.json` with `cmd/makelist`, signs it (`ssh-keygen` asks for the key's password) and uploads it. It publishes only after you say yes. Running it again after a failure is fine.
+It refuses to start unless `main` is clean, pushed and green in CI. Then it tags the commit, lets GoReleaser build every system into a draft release, checks that the built program says exactly that version, builds `CrayonKat-Setup.exe` around the Windows program with Inno Setup, writes `release.json` with `cmd/makelist`, signs it (`ssh-keygen` asks for the key's password) and uploads it. It publishes only after you say yes. Running it again after a failure is fine.
 
-To try the build without tagging or uploading anything: `goreleaser release --snapshot --clean`. The files end up in `dist/`.
+To try the build without tagging or uploading anything: `goreleaser release --snapshot --clean`. The files end up in `dist/`. To try only the setup: `pwsh scripts/setup-test.ps1` builds it and installs, reinstalls and uninstalls it without a window. Not on a machine where CrayonKat is installed for real: it refuses there.
 
 Why it works this way, and what to do if a key is ever stolen: [design note 007](design/007-releases-and-updates.md).
 
@@ -75,6 +75,7 @@ Why it works this way, and what to do if a key is ever stolen: [design note 007]
 - [UI design](design/005-ui.md): the status page, its details, the theme switch and the cat
 - [History design](design/006-history.md): keeping results across restarts, uptime over days and outages
 - [Downloads and updates](design/007-releases-and-updates.md): the version, the data folder, signed releases and the update notice
-- [Your own connection](design/008-connection.md): router, internet and game server, being built
+- [Your own connection](design/008-connection.md): router, internet and game server
+- [Windows installer](design/009-windows-installer.md): the setup wizard, where it installs, and how it works with the one-click update
 - [ADR 0001: worker pool size](adr/0001-worker-pool-size.md): why the pool is fixed at 100 workers by default, with the measured limits
 - [ADR 0002: SQLite for history](adr/0002-sqlite-for-history.md): why SQLite and this driver, with what it costs in memory

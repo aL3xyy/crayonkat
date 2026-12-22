@@ -126,6 +126,8 @@ func run(how start, updated update.Started) (next func() error, err error) {
 		return nil, fmt.Errorf("CrayonKat is already running at %s", running)
 	}
 	defer ln.release()
+	// Only the copy that got the port: a second start ends right above.
+	markRunning()
 
 	// One result per line, as key=value pairs that are easy to read and grep.
 	// On stdout, or in a file when there's no terminal to read it in.
@@ -302,6 +304,9 @@ func run(how start, updated update.Started) (next func() error, err error) {
 				if err := updated.Ready(ctx, version()); err != nil {
 					slog.Error("finish the update", "err", err)
 				}
+				// After every start, not just after an update: a copy that went
+				// back to the old version puts the old number back too.
+				fixAppsEntry(version())
 			}
 			if err := openWindow(ctx, page, filepath.Join(filepath.Dir(file), "crayonkat-window"), ready); err != nil {
 				slog.Error("stopping, because there's no window", "err", err)

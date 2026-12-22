@@ -41,6 +41,19 @@ jobs:
       - name: go test
         run: go test -race ./...
 
+  # The Windows setup: it has to build, install, install again and uninstall.
+  # The wizard pages are checked by hand before a release.
+  setup:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: build and try the setup
+        shell: pwsh
+        run: ./scripts/setup-test.ps1
+
   docker:
     runs-on: ubuntu-latest
     steps:

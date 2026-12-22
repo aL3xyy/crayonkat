@@ -4,7 +4,8 @@
 # Checks that main is clean, pushed and green in CI, tags it, lets GoReleaser
 # build and upload a draft, signs release.json with the release key and only
 # then publishes. Run it on the laptop with the key, from Git Bash on Windows.
-# Needs goreleaser and gh (logged in). ssh-keygen asks for the key's password.
+# Needs goreleaser, gh (logged in) and Inno Setup 6.3 or newer for the Windows
+# setup. ssh-keygen asks for the key's password.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -15,6 +16,15 @@ die() { echo "error: $*" >&2; exit 1; }
 
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "$tag isn't a release like v1.2.3"
 [[ -f "$key" ]] || die "no release key at $key"
+# Inno Setup's compiler, for CrayonKat-Setup.exe. Found here before anything
+# is tagged, so a missing one doesn't leave a half-made release.
+iscc="${ISCC:-}"
+if [[ -z "$iscc" ]]; then
+	for try in "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" "$LOCALAPPDATA/Programs/Inno Setup 6/ISCC.exe"; do
+		[[ -f "$try" ]] && iscc="$try" && break
+	done
+fi
+[[ -n "$iscc" && -f "$iscc" ]] || die "no Inno Setup 6 found, install it or set ISCC to its ISCC.exe"
 [[ "$(git branch --show-current)" == main ]] || die "not on main"
 # The update popup shows these points. Git on Windows can add a \r to each line.
 grep -qxF "## $tag" <<<"$(tr -d '\r' <CHANGELOG.md)" || die "CHANGELOG.md says nothing about $tag"
@@ -62,7 +72,22 @@ native="$out/crayonkat-$(go env GOOS)-$(go env GOARCH)"
 got="$("$native" -version)"
 [[ "$got" == "CrayonKat $tag" ]] || die "built program says '$got'"
 
-go run ./cmd/makelist -version "$tag" -o dist/release.json "$out"/*
+# The setup wraps the very CrayonKat.exe that goes into the list. Git Bash
+# turns arguments that start with / into paths, and ISCC's options do, so
+# that's off for this one command. The paths are made full Windows paths
+# instead: ISCC reads a relative one from the folder of the .iss.
+setupDir=dist/setup
+setup="$setupDir/CrayonKat-Setup.exe"
+rm -rf "$setupDir"
+mkdir -p "$setupDir"
+MSYS2_ARG_CONV_EXCL='*' "$iscc" /Q "/DAppVersion=${tag#v}" "/DAppExe=$(cygpath -wa "$out/CrayonKat.exe")" \
+	"/O$(cygpath -wa "$setupDir")" "$(cygpath -wa installer/crayonkat.iss)"
+[[ -f "$setup" ]] || die "Inno Setup made no $setup"
+# What Windows shows in the setup's properties, and what Settings > Apps gets.
+got="$(powershell -NoProfile -Command "(Get-Item '$(cygpath -wa "$setup")').VersionInfo.ProductVersion" | tr -d '\r')"
+[[ "$got" == "${tag#v}" ]] || die "the setup says version '$got', want ${tag#v}"
+
+go run ./cmd/makelist -version "$tag" -o dist/release.json "$out"/* "$setup"
 ssh-keygen -Y sign -f "$key" -n crayonkat-release dist/release.json
 
 # Check it with the keys built into CrayonKat, not just the one on this
@@ -74,13 +99,14 @@ go run ./cmd/makelist -version "$tag" -check dist/release.json
 # would swap files under people who already downloaded them.
 draft="$(gh release view "$tag" --json isDraft --jq .isDraft)"
 [[ "$draft" == true ]] || die "$tag is already published, not touching it"
-gh release upload "$tag" dist/release.json dist/release.json.sig --clobber
+gh release upload "$tag" dist/release.json dist/release.json.sig "$setup" --clobber
 
 # What GitHub serves has to be byte for byte what was signed.
 back="$(mktemp -d)"
-gh release download "$tag" --dir "$back" --pattern 'release.json*'
-cmp dist/release.json "$back/release.json" && cmp dist/release.json.sig "$back/release.json.sig" ||
-	die "the uploaded list isn't what was signed"
+gh release download "$tag" --dir "$back" --pattern 'release.json*' --pattern CrayonKat-Setup.exe
+cmp dist/release.json "$back/release.json" && cmp dist/release.json.sig "$back/release.json.sig" &&
+	cmp "$setup" "$back/CrayonKat-Setup.exe" ||
+	die "the uploaded list or setup isn't what was signed"
 rm -r "$back"
 
 echo
@@ -89,7 +115,7 @@ read -r -p "Publish it? [y/N] " answer
 [[ "$answer" == y ]] || { echo "Left as a draft."; exit 0; }
 gh release edit "$tag" --draft=false
 echo "Published $tag."
-# v0.2.1 and older have another file name, so this link only works from now on.
-if grep -q "releases/download/v0.2.1/" README.md; then
-	echo "Now change both Windows links in README.md to releases/latest/download/CrayonKat.exe"
+# Releases before the setup don't have it, so this link only works from now on.
+if ! grep -q "releases/latest/download/CrayonKat-Setup.exe" README.md; then
+	echo "Now change both Windows links in README.md to releases/latest/download/CrayonKat-Setup.exe"
 fi

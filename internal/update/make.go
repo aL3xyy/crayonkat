@@ -18,10 +18,14 @@ var (
 	arches  = map[string]bool{"amd64": true, "arm64": true}
 )
 
+// SetupName is the Windows installer's file, the one people download first.
+const SetupName = "CrayonKat-Setup.exe"
+
 // Make returns the release list for the built files. They're named
 // crayonkat-GOOS-GOARCH, and just CrayonKat.exe for Windows. A copy finds its
-// download by the name in this list. Anything unexpected is an error, because the list
-// gets signed and every copy out there trusts it.
+// download by the name in this list. The Windows installer, if there is one,
+// goes into Setup. Anything unexpected is an error, because the list gets
+// signed and every copy out there trusts it.
 func Make(version string, notes, paths []string) (List, error) {
 	if _, ok := parseVersion(version); !ok {
 		return List{}, fmt.Errorf("version %q isn't a release like v1.2.3", version)
@@ -32,6 +36,17 @@ func Make(version string, notes, paths []string) (List, error) {
 	l := List{Version: version, Notes: notes, Files: map[string]File{}}
 	for _, p := range paths {
 		name := filepath.Base(p)
+		if name == SetupName {
+			if l.Setup != nil {
+				return List{}, errors.New("two setups")
+			}
+			f, err := fileOf(p)
+			if err != nil {
+				return List{}, err
+			}
+			l.Setup = &f
+			continue
+		}
 		system, err := systemOf(name)
 		if err != nil {
 			return List{}, err
@@ -39,16 +54,32 @@ func Make(version string, notes, paths []string) (List, error) {
 		if _, dup := l.Files[system]; dup {
 			return List{}, fmt.Errorf("two files for %s", system)
 		}
-		size, sum, err := hashFile(p)
+		f, err := fileOf(p)
 		if err != nil {
 			return List{}, err
 		}
-		if size == 0 {
-			return List{}, fmt.Errorf("%s is empty", name)
-		}
-		l.Files[system] = File{Name: name, Size: size, SHA256: sum}
+		l.Files[system] = f
+	}
+	// The setup brings CrayonKat.exe along, and that program updates itself
+	// from Files later. One without the other is a release script gone wrong.
+	if _, ok := l.Files["windows/amd64"]; l.Setup != nil && !ok {
+		return List{}, fmt.Errorf("%s without CrayonKat.exe", SetupName)
 	}
 	return l, nil
+}
+
+// fileOf returns a list entry for a built file. An empty one is an error: a
+// build that failed halfway can leave one behind.
+func fileOf(path string) (File, error) {
+	name := filepath.Base(path)
+	size, sum, err := hashFile(path)
+	if err != nil {
+		return File{}, err
+	}
+	if size == 0 {
+		return File{}, fmt.Errorf("%s is empty", name)
+	}
+	return File{Name: name, Size: size, SHA256: sum}, nil
 }
 
 // Notes returns the points under "## version" in the changelog. None is an

@@ -19,3 +19,9 @@ func openWindow(context.Context, string, string, func()) error {
 func showRunning(string) error { return nil }
 
 func showError(error) {}
+
+// The setup, and Settings > Apps, are Windows only.
+
+func markRunning() {}
+
+func fixAppsEntry(string) {}

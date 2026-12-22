@@ -4,7 +4,7 @@
 // writes to a file instead of stdout because PowerShell's > saves UTF-16, and
 // the signature covers the exact bytes.
 //
-//	go run ./cmd/makelist -version v0.1.1 -o dist/release.json dist/upload/*
+//	go run ./cmd/makelist -version v0.1.1 -o dist/release.json dist/upload/* dist/setup/CrayonKat-Setup.exe
 //	go run ./cmd/makelist -version v0.1.1 -check dist/release.json
 package main
 
@@ -76,6 +76,10 @@ func checkList(path, version string) error {
 	if l.Version != version {
 		return fmt.Errorf("list says %s, want %s", l.Version, version)
 	}
-	fmt.Println("ok: signed by a CrayonKat key,", l.Version, "for", len(l.Files), "systems")
+	setup := "no setup"
+	if l.Setup != nil {
+		setup = "with " + l.Setup.Name
+	}
+	fmt.Println("ok: signed by a CrayonKat key,", l.Version, "for", len(l.Files), "systems,", setup)
 	return nil
 }

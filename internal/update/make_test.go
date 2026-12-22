@@ -43,6 +43,43 @@ func TestMake(t *testing.T) {
 	}
 }
 
+// The setup goes into the list too, so it's signed like the programs. It's not
+// one of the files: copies look up their own download in Files, and the setup
+// isn't something a running copy installs.
+func TestMakeWithSetup(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	win := write("CrayonKat.exe", "hello")
+	setup := write("CrayonKat-Setup.exe", "hi")
+
+	got, err := Make("v0.4.0", nil, []string{setup, win})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Files) != 1 || got.Files["windows/amd64"].Name != "CrayonKat.exe" {
+		t.Errorf("files = %+v, want only CrayonKat.exe", got.Files)
+	}
+	want := File{Name: "CrayonKat-Setup.exe", Size: 2, SHA256: "8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4"}
+	if got.Setup == nil || *got.Setup != want {
+		t.Errorf("setup = %+v, want %+v", got.Setup, want)
+	}
+
+	// A release without a setup, like every one before it, has none in the list.
+	got, err = Make("v0.4.0", nil, []string{win})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Setup != nil {
+		t.Errorf("setup = %+v, want none", got.Setup)
+	}
+}
+
 // Every mistake here ends up in a signed release, so Make refuses instead of
 // guessing.
 func TestMakeRefuses(t *testing.T) {
@@ -82,6 +119,44 @@ func TestMakeRefuses(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if _, err := Make(tt.version, nil, tt.files); err == nil {
+				t.Error("no error")
+			}
+		})
+	}
+}
+
+// The setup cases each get their own folder: the cases above share one, and
+// writing CrayonKat.exe again would undo their empty one.
+func TestMakeRefusesSetup(t *testing.T) {
+	type file struct {
+		name    string
+		content string
+	}
+	exe := file{"CrayonKat.exe", "x"}
+	setup := file{"CrayonKat-Setup.exe", "x"}
+	tests := []struct {
+		name  string
+		files []file
+	}{
+		// The setup carries CrayonKat.exe inside, so a release with a setup and
+		// no program to update to is a mistake in the release script.
+		{"setup without the windows program", []file{setup, {"crayonkat-linux-amd64", "x"}}},
+		{"setup twice", []file{exe, setup, setup}},
+		{"empty setup", []file{exe, {"CrayonKat-Setup.exe", ""}}},
+		{"setup with another name", []file{exe, {"crayonkat-setup.exe", "x"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			var paths []string
+			for _, f := range tt.files {
+				p := filepath.Join(dir, f.name)
+				if err := os.WriteFile(p, []byte(f.content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				paths = append(paths, p)
+			}
+			if _, err := Make("v0.1.1", nil, paths); err == nil {
 				t.Error("no error")
 			}
 		})
