@@ -1,6 +1,6 @@
 # 008 — Your own connection: router, internet, game server
 
-Status: Draft · written before the code. Covers the ping loop, the three boxes and what gets saved
+Status: In progress · written before the code. Covers the ping loop, the three boxes and what gets saved
 
 ## Problem
 
@@ -80,6 +80,8 @@ Windows comes first, that's where the games are.
 
 Windows reports the ping in whole milliseconds, so a router at 0.9 ms shows up as 0. Measuring around the call is better, but Go's clock isn't good enough either: on the test laptop it moved in steps of 0.4 to 1.7 ms. So the ping code reads Windows' precise counter (`QueryPerformanceCounter`).
 
+Our own time has one weakness: it includes the wait until CrayonKat gets a processor again, and a game can keep all of them busy. With every core at full load, that added up to 3 ms, which would look like jitter that isn't there. Windows' number doesn't have that problem. So ours is used, but never more than 1 ms above Windows'.
+
 Measured on a Windows 11 laptop on a cable, without admin rights, one ping a second for 25 seconds:
 
 | Place | Lowest | Middle | Highest | Lost |
@@ -92,7 +94,7 @@ Measured on a Windows 11 laptop on a cable, without admin rights, one ping a sec
 
 The [scheduler](002-scheduler.md) spreads thousands of sites over a pool of workers, with 10 seconds as the shortest interval. Here it's three places, once a second, and an exact rhythm matters because jitter is calculated from it.
 
-- **One second apart, one second to answer.** A later answer counts as lost, because for a game it's useless. So there's never more than one ping per place on its way.
+- **One second apart, one second to answer.** A later answer counts as lost, because for a game it's useless. Windows counts this time in half-second steps and gives up after 0.8 to 1.0 seconds. So there's never more than one ping per place on its way.
 - **The three are spread over the second,** so they don't leave as a burst.
 - **A missed second isn't made up.** After sleep, the loop goes on with the current second and marks the rest as not measured.
 
@@ -183,7 +185,7 @@ A tool that looks for lag must not cause any.
 
 ## Tasks
 
-1. The ping on Windows, with the precise clock.
+1. ✅ The ping on Windows, with the precise clock.
 2. Numbers and blame as pure functions.
 3. The loop, the three places, Start and Stop.
 4. The page with the three boxes and the headline.
