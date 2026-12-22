@@ -75,5 +75,6 @@ Why it works this way, and what to do if a key is ever stolen: [design note 007]
 - [UI design](design/005-ui.md): the status page, its details, the theme switch and the cat
 - [History design](design/006-history.md): keeping results across restarts, uptime over days and outages
 - [Downloads and updates](design/007-releases-and-updates.md): the version, the data folder, signed releases and the update notice
+- [Your own connection](design/008-connection.md): router, internet and game server, a draft
 - [ADR 0001: worker pool size](adr/0001-worker-pool-size.md): why the pool is fixed at 100 workers by default, with the measured limits
 - [ADR 0002: SQLite for history](adr/0002-sqlite-for-history.md): why SQLite and this driver, with what it costs in memory

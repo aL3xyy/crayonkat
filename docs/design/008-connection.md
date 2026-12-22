@@ -1,0 +1,201 @@
+# 008 — Your own connection: router, internet, game server
+
+Status: Draft · written before the code. Covers the ping loop, the three boxes and what gets saved
+
+## Problem
+
+CrayonKat watches other people's servers. When a game stutters or a call breaks up, the question is a different one: **is it my WiFi, my provider, or their server?** A speed test doesn't answer that. It shows one moment, usually after the problem is over, and it doesn't say where the problem is.
+
+The [internet check](../usage.md) only runs when a site doesn't answer, to tell a dead connection from a dead site. It says nothing about a slow or shaky one.
+
+## Scope
+
+**In:**
+
+- A small ping every second to three places: your router, the internet, one game server
+- A Connection page with a box for each: ping, jitter, lost pings, and which one looks like the problem
+- Saving the results, so the features after this one have data from day one
+
+**Out, each gets its own step later:**
+
+- The internet outage log, the long charts, game servers on the status page, alerts
+- Finding games by themselves, match records, and the reason behind a spike (weak WiFi, a download)
+- A list of servers with search. For now you pick one
+- IPv6. All three places are reached over IPv4
+
+## How it tells where the problem is
+
+Packets pass the places in order: router, then provider, then game server. A problem near you shows up in everything behind it.
+
+| Router | Internet | Game server | Looks like |
+|---|---|---|---|
+| good | good | good | Nothing's wrong |
+| **bad** | **bad** | **bad** | Your home network: WiFi, cable or router |
+| good | **bad** | **bad** | Your provider, or another device using up the line |
+| good | good | **bad** | The way to this game server, or the server |
+| **bad** | good | good | Nothing's wrong. The router is only slow to answer pings |
+
+The last row matters. Routers answer pings when they have time, so a slow answer from the router alone doesn't mean slow traffic. **A box only gets the blame if everything behind it is bad too.**
+
+Two answers can't be blamed at all:
+
+- **Never answered.** Some routers and game servers ignore pings. The box says "Doesn't answer pings" and is left out.
+- **Not measured.** The computer slept, or CrayonKat was closed. That's a gap, not a loss.
+
+It's a good guess, not proof, so the page says "looks like".
+
+### Good, unstable, bad
+
+Worked out from the last 30 pings, so 30 seconds:
+
+| | Lost | Jitter |
+|---|---|---|
+| Good | 0 or 1 | under 12 ms |
+| Unstable | 2 or 3 | 12 ms or more |
+| Bad | 4 or more | 60 ms or more |
+
+**Jitter** is how much the ping changes from one to the next, on average. A steady 80 ms plays better than one that jumps between 20 and 90.
+
+One lost ping out of 30 is already 3%. A limit in percent would turn the box yellow for every single one, so the limits are counts. A new state has to last 5 seconds before the headline changes, or it would flicker.
+
+These limits are a starting point. They get checked against real matches before a release.
+
+## Decisions
+
+### ICMP ping, not TCP
+
+| Option | For | Against |
+|---|---|---|
+| **ICMP echo ("ping")** | Routers and game servers answer it, one tiny packet each way | Needs system calls, and Linux may not allow it |
+| TCP connect | Plain Go, works everywhere | Most routers and game servers have no open TCP port. Every measurement opens a new connection |
+| UDP to the game's port | The way the game itself talks | Every game speaks its own protocol, and unknown packets look like an attack |
+
+**Windows:** `IcmpSendEcho2` from `iphlpapi.dll`. It needs no admin rights and no C compiler. Each place gets its own goroutine and its own handle, and the call simply waits for the answer. The version with callbacks needs a special kind of thread that Go doesn't offer.
+
+**Linux and macOS:** an ICMP socket without root, through `golang.org/x/net/icmp`, which is already a dependency. Linux only allows it for the groups in `net.ipv4.ping_group_range`. If it's not allowed, the page says so and shows the setting. Docker still has to be tried.
+
+Windows comes first, that's where the games are.
+
+### Our own clock
+
+Windows reports the ping in whole milliseconds, so a router at 0.9 ms shows up as 0. Measuring around the call is better, but Go's clock isn't good enough either: on the test laptop it moved in steps of 0.4 to 1.7 ms. So the ping code reads Windows' precise counter (`QueryPerformanceCounter`).
+
+Measured on a Windows 11 laptop on a cable, without admin rights, one ping a second for 25 seconds:
+
+| Place | Lowest | Middle | Highest | Lost |
+|---|---|---|---|---|
+| Router | 0.88 ms | 2.23 ms | 5.36 ms | 0 of 25 |
+| 1.1.1.1 | 24.17 ms | 24.91 ms | 27.24 ms | 0 of 25 |
+| 8.8.8.8 | 26.05 ms | 26.77 ms | 28.02 ms | 0 of 25 |
+
+### Its own loop, not the scheduler
+
+The [scheduler](002-scheduler.md) spreads thousands of sites over a pool of workers, with 10 seconds as the shortest interval. Here it's three places, once a second, and an exact rhythm matters because jitter is calculated from it.
+
+- **One second apart, one second to answer.** A later answer counts as lost, because for a game it's useless. So there's never more than one ping per place on its way.
+- **The three are spread over the second,** so they don't leave as a burst.
+- **A missed second isn't made up.** After sleep, the loop goes on with the current second and marks the rest as not measured.
+
+### Which three places
+
+- **Router:** the gateway of the network the internet traffic uses. Looked up again every 10 seconds, because laptops change networks. With a VPN on, there may be none, and the box says so.
+- **Internet:** 1.1.1.1, and 8.8.8.8 if that one stops answering. If the second answers, the first has the problem and not your connection.
+- **Game server:** one you pick. This step offers CS2, because Valve publishes its places and no key is needed: 54 of them, 46 with servers that can be pinged. The list is 29 KB, loaded when you open the picker and kept on disk. What answers is Valve's entry point in that city, not the match server, and the page says so.
+
+### Off until you press Start
+
+The loop sends a packet to Cloudflare or Google every second, for as long as CrayonKat runs. Nobody should find that out by accident, least of all on a server that only watches websites. The Connection page explains it and has a Start button. After that it's remembered, and starts together with CrayonKat until you turn it off.
+
+### Never public
+
+The page shows your home network, so it's under `/admin`, which only opens on the computer CrayonKat runs on. It's the first entry in the sidebar.
+
+While it's open, the page asks for new numbers once a second, and stops when it's hidden. A connection held open (server-sent events) would save a few requests, but it needs its own handling for reconnects and shutdown, for one viewer on the same machine.
+
+## What gets saved
+
+The last 10 minutes stay in memory, second by second. The database gets one save a minute:
+
+```sql
+-- A router, an internet host or a game server that was measured.
+CREATE TABLE net_places (
+    id      INTEGER PRIMARY KEY,
+    kind    TEXT NOT NULL,     -- 'router', 'internet' or 'game'
+    name    TEXT NOT NULL,     -- 'CS2 Mumbai', empty for the router
+    address TEXT NOT NULL,
+    UNIQUE (kind, name, address)
+) STRICT;
+
+-- One minute of one place, summed up.
+CREATE TABLE net_minutes (
+    place_id  INTEGER NOT NULL REFERENCES net_places(id),
+    minute    INTEGER NOT NULL,  -- start of the minute in UTC, Unix seconds
+    sent      INTEGER NOT NULL,  -- fewer than 60 if part of it wasn't measured
+    lost      INTEGER NOT NULL,
+    avg_us    INTEGER,           -- NULL if nothing came back
+    worst_us  INTEGER,
+    jitter_us INTEGER,
+    PRIMARY KEY (place_id, minute)
+) STRICT, WITHOUT ROWID;
+
+-- The same minute second by second, kept for a short time.
+CREATE TABLE net_seconds (
+    place_id INTEGER NOT NULL REFERENCES net_places(id),
+    minute   INTEGER NOT NULL,
+    pings    BLOB NOT NULL,      -- 60 numbers of 2 bytes, in tenths of a millisecond
+    PRIMARY KEY (place_id, minute)
+) STRICT, WITHOUT ROWID;
+```
+
+Three of the 2-byte numbers have a meaning of their own: lost, not measured, and no network at all.
+
+**Why keep the seconds?** Because what counts as a spike isn't decided yet. With only sums, a better rule later couldn't be used on old data. Packed into one value per minute, they cost little. The price: SQL can't look inside, so Go has to unpack them.
+
+| What | Kept for | Rows | Size |
+|---|---|---|---|
+| Seconds | 7 days | 30,240 | 3.6 MB of pings |
+| Minutes | 90 days | 388,800 | gets measured |
+
+Calculated for three places around the clock. A minute isn't in the file until it's over, so a crash loses up to a minute.
+
+The one goroutine that already writes the database ([006](006-history.md)) does this too. If its queue is full, the minute is dropped and counted in the log. The ping loop never waits for the disk.
+
+## Effect while playing
+
+A tool that looks for lag must not cause any.
+
+- **Network:** three packets a second, 60 bytes each. That's about 1.4 kbit/s in each direction.
+- **CPU:** the test above used about 16 ms in 26 seconds with four places, which is the smallest step Windows counts in.
+- **Disk:** one small save a minute.
+- **The game:** never touched. CrayonKat doesn't open its process, read its memory or look at its traffic.
+
+**Before this ships:** the ping to the game server and the frame times of a real match, with CrayonKat off and on. If there's a difference, it doesn't ship.
+
+## Testing
+
+- **The blame table:** a pure function, with a test for every row above, for boxes that never answer and for gaps.
+- **The numbers:** jitter, loss and the limits, with lost pings and gaps in between. A gap must never count as a loss.
+- **The loop:** with a fake ping and a fake clock. Slow answers, sleep, a router that changes, and stopping while pings are on their way.
+- **The switch to 8.8.8.8:** the first stops, both stop, the first comes back.
+- **Saving:** a real SQLite file. Minutes match their seconds, the cleanup keeps what it should, an older database is upgraded with its data intact.
+- **Windows:** a real ping to `127.0.0.1`, which CI can run too.
+- **Strangers** get a 403 for the page and its numbers.
+
+## Tasks
+
+1. The ping on Windows, with the precise clock.
+2. Numbers and blame as pure functions.
+3. The loop, the three places, Start and Stop.
+4. The page with the three boxes and the headline.
+5. Saving and cleanup. Measure the file size over a day.
+6. The CS2 picker.
+7. Linux, macOS and Docker.
+8. The measurement during a real match.
+
+## Risks
+
+- **A provider can treat pings differently from game traffic.** Then the boxes are too good or too bad. The page can't notice that.
+- **1.1.1.1 and 8.8.8.8 are close to most people.** A provider with a bad line to other countries still looks good in the internet box, and the game server gets the blame.
+- **Another device at home** that downloads looks like a provider problem. That's why the page names both.
+- **A minimized window** must keep measuring. The loop is in the program and not in the page, so it should. It gets tested, because Windows slows down programs in the background.
+- **Valve can change or close its list.** The copy on disk keeps working until the addresses change.
