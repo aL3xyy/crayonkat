@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aL3xyy/crayonkat/internal/connection"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
 )
@@ -122,31 +123,38 @@ func TestHandlerLinks(t *testing.T) {
 	}
 }
 
+// Every page has the cat that draws, but Connection and Net Fusion have their own.
 func TestHandlerCat(t *testing.T) {
+	m, _, _ := newTestMonitors(t)
+	page := func(path string, status probe.Status, measuring bool) string {
+		s := NewStore(nil)
+		if status != "" {
+			s = NewStore(monitors("blog"))
+			s.Record("blog", probe.Result{Status: status}, time.Now())
+		}
+		c := &fakeConnection{status: connection.Status{On: measuring}}
+		h := Handler(s, Options{Monitors: m, Alerts: newTestControl(t, ""), Connection: c, Servers: &fakeServers{}})
+		return do(h, "GET", path, nil).Body.String()
+	}
 	tests := []struct {
-		name   string
-		status probe.Status
-		want   string
+		name string
+		body string
+		want string
 	}{
-		{"all up", probe.StatusUp, "cat-draw"},
-		{"down", probe.StatusDown, "cat-alarm"},
-		{"degraded", probe.StatusDegraded, "cat-idle"},
+		{"all up", page("/", probe.StatusUp, true), "draw"},
+		{"down", page("/", probe.StatusDown, true), "draw"},
+		{"degraded", page("/", probe.StatusDegraded, true), "draw"},
+		{"no monitors", page("/", "", true), "draw"},
+		{"empty dashboard", page("/admin", "", true), "draw"},
+		{"connection", page("/admin/connection", "", true), "play"},
+		{"connection off", page("/admin/connection", "", false), "sleep"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			s := NewStore(monitors("blog"))
-			s.Record("blog", probe.Result{Status: tt.status}, time.Now())
-			rec := httptest.NewRecorder()
-			Handler(s, Options{}).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
-			body := rec.Body.String()
-
-			// Only the current mood is sent; the others would be dead weight.
-			for _, mood := range moodOf {
-				if got := strings.Contains(body, "cat-"+mood+`"`); got != ("cat-"+mood == tt.want) {
-					t.Errorf("page has cat-%s: %v", mood, got)
-				}
-			}
-		})
+		// Only one is sent, the others would be dead weight.
+		got := regexp.MustCompile(`class="cat cat-(\w+)"`).FindAllStringSubmatch(tt.body, -1)
+		if len(got) != 1 || got[0][1] != tt.want {
+			t.Errorf("%s: cats are %v, want %s", tt.name, got, tt.want)
+		}
 	}
 }
 

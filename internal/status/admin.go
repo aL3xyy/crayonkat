@@ -196,7 +196,7 @@ func (a *admin) list(w http.ResponseWriter, r *http.Request) {
 			latest[m.Name] = c
 		}
 	}
-	p := adminPage{Nav: a.nav(r, "admin"), Cat: a.menu.cat("invite"), Folder: a.folder}
+	p := adminPage{Nav: a.nav(r, "admin"), Cat: a.menu.cat(drawing), Folder: a.folder}
 	if a.internet != nil {
 		if s := a.internet.Status(); s.Offline {
 			p.Offline = words.Clock(s.Since, now, "15:04")

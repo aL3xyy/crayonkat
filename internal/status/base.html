@@ -795,14 +795,9 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 .enter :is(.row,.drow):nth-child(5){animation-delay:calc(.15s*var(--t))}.enter :is(.row,.drow):nth-child(6){animation-delay:calc(.2s*var(--t))}
 .enter :is(.row,.drow):nth-child(7){animation-delay:calc(.25s*var(--t))}.enter :is(.row,.drow):nth-child(n+8){animation-delay:calc(.3s*var(--t))}
 @keyframes rise{from{opacity:0;transform:translateY(16px)}}
-/* The box comes first, then the cat rises into it, slower at the end. The
-   box only cuts it off meanwhile: later a tail or an aura may stick out. */
-.enter .cat{animation:cat-box calc(.35s*var(--t)) cubic-bezier(.4,0,.2,1) backwards,cat-cut calc(.8s*var(--t))}
-.enter .cat>.rise{animation:cat-rise calc(.5s*var(--t)) calc(.25s*var(--t)) cubic-bezier(.22,1,.36,1) backwards}
-.enter .cat-fusion>.rise{--low:62px}
-@keyframes cat-box{from{opacity:0;transform:scale(.96)}}
-@keyframes cat-cut{from,to{clip-path:inset(0 round var(--r-card))}}
-@keyframes cat-rise{from{transform:translateY(var(--low,42px))}}
+/* The box comes with the rest of the page, and the cat fades in inside it. */
+.enter .cat>.whole{animation:cat-in calc(.7s*var(--t)) calc(.1s*var(--t)) ease-out backwards}
+@keyframes cat-in{from{opacity:0}}
 /* First the dark strip, then a dot for every check, then each bar grows out
    of its dot, one after the other. The script sets --wait. */
 .enter :is(.row:nth-child(-n+14),.block.seen) .strip{animation:strip-in calc(.6s*var(--t)) calc(.1s*var(--t)) var(--ease) backwards}
@@ -817,7 +812,7 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 /* Animations off, see ckMotion. */
 .still,.still *,.still *::before,.still *::after{animation:none!important;transition:none!important}
 /* The happy cat is made of moving layers. These are its still picture, the same as in its SVG. */
-.still .cat-draw .r-tail-t1,.still .cat-draw .r-eyes-open,.still .cat-draw .r-cray-da{visibility:visible}
+.still .cat-draw .r-tail-t1,.still .cat-draw .r-eyes-happy,.still .cat-draw .r-extra-h1,.still .cat-draw .art0,.still .cat-draw .up{visibility:visible;opacity:1}
 /* Without scripts there's no motion setting, only the system's. */
 @media (prefers-reduced-motion:reduce){html:not(.js) *,html:not(.js) *::before,html:not(.js) *::after{animation:none!important;transition:none!important}/* no motion setting */}
 </style>{{end}}

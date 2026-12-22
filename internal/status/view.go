@@ -19,7 +19,7 @@ import (
 type page struct {
 	Nav      nav
 	Headline headline
-	Cat      template.HTML // the cat SVG for the overall state
+	Cat      template.HTML // the cat SVG
 	Updated  string        // clock time of this render
 	Rows     []row
 }
@@ -34,17 +34,6 @@ type headline struct {
 
 // Text is the headline as plain text, for the browser tab.
 func (h headline) Text() string { return h.Lead + h.Word + h.Tail }
-
-// moodOf picks the cat for the overall state. Only an all-good page gets
-// the playful routine; anything off keeps the cat still.
-var moodOf = map[string]string{
-	"up":       "draw",
-	"down":     "alarm",
-	"degraded": "idle",
-	"unknown":  "idle",
-	"waiting":  "sleep",
-	"empty":    "invite",
-}
 
 // row is one monitor: the line that's always visible, and the details
 // that open under it.

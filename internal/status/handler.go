@@ -180,7 +180,7 @@ func Handler(store *Store, opts Options) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		p := buildPage(store.Snapshot(), time.Now(), opts.ShowLinks)
-		p.Nav, p.Cat = a.publicNav(w, r), opts.Menu.cat(moodOf[p.Headline.State])
+		p.Nav, p.Cat = a.publicNav(w, r), opts.Menu.cat(drawing)
 		render(w, "status", p, http.StatusOK)
 	})
 	mux.HandleFunc("GET /m/{name}", detailHandler(store, opts, a))

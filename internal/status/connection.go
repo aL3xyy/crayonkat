@@ -105,7 +105,7 @@ func (a *admin) connectionView(ctx context.Context) connectionPage {
 	}
 	p.Outages, p.Played = a.outageMonths(ctx, measuring), a.playedMonths(ctx, measuring)
 	if !s.On || p.Fail {
-		p.Cat = a.menu.cat(moodOf[p.State])
+		p.Cat = a.menu.cat(resting)
 		return p
 	}
 	p.Riot = a.riotNotices(s.Servers)
