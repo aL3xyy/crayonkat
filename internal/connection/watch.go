@@ -84,6 +84,7 @@ type Watch struct {
 	wake   chan struct{} // Turned on.
 	once   chan struct{} // Held while the whole list is pinged.
 	trying chan struct{} // Held by Try.
+	asking flights
 
 	mu     sync.Mutex
 	saved  settings
@@ -355,7 +356,7 @@ func (w *Watch) ping(ctx context.Context, i int, p pinger, second int64) {
 	}
 	var reply ping.Reply
 	if err == nil {
-		reply, err = p.Ping(addr, answerWithin)
+		reply, err = w.asking.ping(p, addr)
 	}
 	result, err := outcome(reply, err)
 
@@ -452,7 +453,13 @@ func (w *Watch) Status() Status {
 		pl := &w.places[i]
 		b := Box{Server: pl.server, Address: pl.hosts.addr(), State: w.state(i, now), Numbers: sum(pl.track.upTo(now, window)), Err: pl.err}
 		if i >= firstServer {
-			b.Picked, b.Minute = i == w.picked(), pl.track.upTo(now, 60)
+			// The newest ping is often still out. Up to the one before then, or
+			// the bars would stop short of the edge.
+			to := now
+			if behind := now - pl.track.last; behind > 0 && behind <= 2 {
+				to = pl.track.last
+			}
+			b.Picked, b.Minute = i == w.picked(), pl.track.upTo(to, 60)
 		}
 		return b
 	}

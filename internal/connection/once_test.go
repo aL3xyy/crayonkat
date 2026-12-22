@@ -21,12 +21,16 @@ func TestOnce(t *testing.T) {
 			{ID: "dead", Addresses: []netip.Addr{singapore}},
 			{ID: "none"},
 		}
+		n.sent = nil
 		for i := range 40 {
 			list = append(list, servers.Server{ID: fmt.Sprint(i), Addresses: []netip.Addr{first}})
 		}
 		got, err := w.Once(t.Context(), list)
 		if err != nil || len(got) != 41 || got["second address"] != 20*time.Millisecond {
 			t.Errorf("%d answers, %v, err %v", len(got), got, err)
+		}
+		if len(n.sent) != 4 { // Mumbai twice, Singapore, and one for the 40 that share an address.
+			t.Errorf("%d pings", len(n.sent))
 		}
 		// Out of time: what's there by then counts, and nothing is left open.
 		n.set(func() { n.dead[first] = true })

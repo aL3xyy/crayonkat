@@ -23,9 +23,9 @@ import (
 )
 
 const (
-	// valveList has the places CS2 is played in, with their addresses. Valve
-	// publishes it for the game itself, so it needs no key.
-	valveList = "https://api.steampowered.com/ISteamApps/GetSDRConfig/v1/?appid=730"
+	// valveList has the places a Valve game is played in, with their
+	// addresses. It's made for the game itself, so it needs no key.
+	valveList = "https://api.steampowered.com/ISteamApps/GetSDRConfig/v1/?appid="
 	// maxList is far more than the real one, which is under 100 KB.
 	maxList = 4 << 20
 	// again is how old the addresses may be before Refresh asks for new ones.
@@ -39,8 +39,13 @@ const (
 	maxAddresses = 4
 )
 
-// The servers, picked by hand, with the addresses CS2 had when this was
-// built. They're the start, and what's left if Valve's list goes away.
+// valveGames are the ones Valve publishes a list for, by the start of their
+// IDs, with their number on Steam. The lists were the same in December 2026,
+// but nobody promises that.
+var valveGames = map[string]string{"cs2": "730", "deadlock": "1422450", "tf2": "440"}
+
+// The servers, picked by hand, with the addresses Valve's games had when this
+// was built. They're the start, and what's left if Valve's lists go away.
 //
 //go:embed servers.json
 var builtIn []byte
@@ -71,7 +76,9 @@ type Server struct {
 	// StandIn is a server near the game's own, which doesn't answer pings. It
 	// says something about the way there, and nothing about the game.
 	StandIn bool `json:"stand_in,omitempty"`
-	// Host is where the addresses come from. CS2 has none, see valveList.
+	// Near is another server in the same city, to take the addresses from.
+	Near string `json:"near,omitempty"`
+	// Host is where the addresses come from. Valve's games have none, see valveList.
 	Host      string       `json:"host,omitempty"`
 	Addresses []netip.Addr `json:"addresses,omitempty"`
 }
@@ -79,15 +86,16 @@ type Server struct {
 // Name is how it's called on the pages, like "CS2 Mumbai".
 func (s Server) Name() string { return s.Game + " " + s.City }
 
-// Note says what really answers. It's never the match server itself.
+// Note says whose server it is. A stand-in isn't the game's, so it only says
+// where the ping goes.
 func (s Server) Note() string {
 	switch {
 	case s.StandIn:
-		return "Cloud server nearby, not the game's own"
-	case s.Game == "CS2":
-		return "Valve's entry point"
+		return "Ping to " + s.City
+	case s.Host == "":
+		return "Valve's server"
 	case s.Game == "Fortnite":
-		return "Epic's test server"
+		return "Epic's server"
 	}
 	return ""
 }
@@ -95,7 +103,7 @@ func (s Server) Note() string {
 // Catalog is the list with addresses that are up to date.
 type Catalog struct {
 	path   string // Where the newest addresses are saved.
-	get    func(ctx context.Context) ([]byte, error)
+	get    func(ctx context.Context, app string) ([]byte, error)
 	lookup func(ctx context.Context, host string) ([]netip.Addr, error)
 
 	refreshing chan struct{} // One at a time. A channel, so waiting can be given up.
@@ -119,6 +127,7 @@ func New(path string) *Catalog {
 	if err := json.Unmarshal(builtIn, &c.list); err != nil {
 		panic("servers.json: " + err.Error()) // A build mistake, a test reads it too.
 	}
+	c.use(nil)
 	var s saved
 	data, err := os.ReadFile(path)
 	if err == nil {
@@ -135,12 +144,21 @@ func New(path string) *Catalog {
 	return c
 }
 
-// use takes new addresses for the servers that have some in m. mu must be
-// held, or nobody else have the catalog yet.
+// use takes new addresses for the servers that have some in m, and hands them
+// on to the ones near them. mu must be held, or nobody else have the catalog
+// yet.
 func (c *Catalog) use(m map[string][]netip.Addr) {
 	for i := range c.list {
 		if addrs := usable(m[c.list[i].ID]); len(addrs) > 0 {
 			c.list[i].Addresses = addrs // A new slice, copies handed out keep theirs.
+		}
+	}
+	for i, s := range c.list {
+		if s.Near == "" {
+			continue
+		}
+		if j := slices.IndexFunc(c.list, func(o Server) bool { return o.ID == s.Near }); j >= 0 {
+			c.list[i].Addresses = c.list[j].Addresses
 		}
 	}
 }
@@ -186,7 +204,9 @@ func (c *Catalog) Refresh(ctx context.Context) error {
 		return ctx.Err()
 	}
 	c.mu.Lock()
-	fresh := time.Since(c.loaded).Abs() < again || time.Since(c.tried) < retry
+	// One without an address is new since the last version.
+	missing := slices.ContainsFunc(c.list, func(s Server) bool { return len(s.Addresses) == 0 })
+	fresh := time.Since(c.loaded).Abs() < again && !missing || time.Since(c.tried) < retry
 	list := slices.Clone(c.list)
 	c.mu.Unlock()
 	if fresh {
@@ -211,14 +231,16 @@ func (c *Catalog) Refresh(ctx context.Context) error {
 			errs = append(errs, err)
 		}
 	}
-	wg.Go(func() {
-		data, err := c.get(asking)
-		if err != nil {
-			add(nil, fmt.Errorf("load Valve's server list: %w", err))
-			return
-		}
-		add(readValveList(data))
-	})
+	for game, app := range valveGames {
+		wg.Go(func() {
+			data, err := c.get(asking, app)
+			if err != nil {
+				add(nil, fmt.Errorf("load Valve's server list for %s: %w", game, err))
+				return
+			}
+			add(readValveList(game, data))
+		})
+	}
 	for _, s := range list {
 		if s.Host == "" {
 			continue
@@ -269,7 +291,7 @@ func (c *Catalog) save() error {
 	return nil
 }
 
-func readValveList(data []byte) (map[string][]netip.Addr, error) {
+func readValveList(game string, data []byte) (map[string][]netip.Addr, error) {
 	var list struct {
 		Pops map[string]struct {
 			Relays []struct {
@@ -278,22 +300,23 @@ func readValveList(data []byte) (map[string][]netip.Addr, error) {
 		} `json:"pops"`
 	}
 	if err := json.Unmarshal(data, &list); err != nil {
-		return nil, fmt.Errorf("read Valve's server list: %w", err)
+		return nil, fmt.Errorf("read Valve's server list for %s: %w", game, err)
 	}
 	if len(list.Pops) == 0 {
-		return nil, errors.New("read Valve's server list: it's empty")
+		return nil, fmt.Errorf("read Valve's server list for %s: it's empty", game)
 	}
 	found := make(map[string][]netip.Addr, len(list.Pops))
 	for place, p := range list.Pops {
 		for _, r := range p.Relays {
-			found["cs2-"+place] = append(found["cs2-"+place], r.IPv4)
+			id := game + "-" + place
+			found[id] = append(found[id], r.IPv4)
 		}
 	}
 	return found, nil
 }
 
-func getValveList(ctx context.Context) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, valveList, nil)
+func getValveList(ctx context.Context, app string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, valveList+app, nil)
 	if err != nil {
 		return nil, err
 	}

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -28,8 +30,15 @@ func TestBuiltInList(t *testing.T) {
 			t.Errorf("%+v: odd ID, a name twice, or something missing", s)
 		}
 		seen[s.ID], seen[s.Name()] = true, true
+		// China Mobile is a provider, but it reads like a server for phones.
+		if strings.Contains(s.Name(), "Mobile") {
+			t.Errorf("%s: call it CMCC", s.Name())
+		}
 		if (s.Host == "") != (len(s.Addresses) > 0) {
 			t.Errorf("%s needs a host or addresses", s.ID)
+		}
+		if game, _, _ := strings.Cut(s.ID, "-"); s.Host == "" && s.Near == "" && valveGames[game] == "" {
+			t.Errorf("%s: nothing would ever update its addresses", s.ID)
 		}
 		if got := usable(s.Addresses); !slices.Equal(got, s.Addresses) {
 			t.Errorf("%s: only %v of %v can be used", s.ID, got, s.Addresses)
@@ -49,9 +58,16 @@ func TestRefresh(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "servers.json")
 		c := New(path)
 		var getErr, lookupErr error
-		gets := 0
-		body := `{"pops":{"bom2":{"relays":[{"ipv4":"155.133.1.1"},{"ipv4":"192.168.0.1"}]},"new":{"relays":[{"ipv4":"155.133.9.9"}]},"sgp":{}}}`
-		c.get = func(context.Context) ([]byte, error) { gets++; return []byte(body), getErr }
+		var gets atomic.Int32 // One for each of Valve's games, at the same time.
+		all := int32(len(valveGames))
+		body := `{"pops":{"dfw":{"relays":[{"ipv4":"155.133.3.3"}]},"bom2":{"relays":[{"ipv4":"155.133.1.1"},{"ipv4":"192.168.0.1"}]},"new":{"relays":[{"ipv4":"155.133.9.9"}]},"sgp":{}}}`
+		c.get = func(_ context.Context, app string) ([]byte, error) {
+			gets.Add(1)
+			if app == valveGames["tf2"] { // It moved, the others didn't.
+				return []byte(strings.ReplaceAll(body, "155.133.1.1", "155.133.2.2")), getErr
+			}
+			return []byte(body), getErr
+		}
 		c.lookup = func(context.Context, string) ([]netip.Addr, error) {
 			return addrs("35.0.0.2", "35.0.0.1"), lookupErr
 		}
@@ -67,6 +83,9 @@ func TestRefresh(t *testing.T) {
 			t.Fatal(err)
 		}
 		check("first", "cs2-bom2", "155.133.1.1")
+		check("first", "deadlock-bom2", "155.133.1.1")
+		check("first", "tf2-bom2", "155.133.2.2")
+		check("first", "valorant-dallas", "155.133.3.3") // From CS2 Dallas.
 		check("first", "fortnite-asia", "35.0.0.1", "35.0.0.2")
 		if s, _ := c.Find("cs2-sgp"); !slices.Equal(s.Addresses, singapore.Addresses) {
 			t.Error("a place without addresses lost the ones it had")
@@ -80,8 +99,9 @@ func TestRefresh(t *testing.T) {
 		c = New(path)
 		c.get, c.lookup = get, lookup
 		check("after a restart", "cs2-bom2", "155.133.1.1")
-		if err := c.Refresh(t.Context()); err != nil || gets != 1 {
-			t.Errorf("asked %d times, err %v", gets, err)
+		check("after a restart", "valorant-dallas", "155.133.3.3")
+		if err := c.Refresh(t.Context()); err != nil || gets.Load() != all {
+			t.Errorf("asked %d times, err %v", gets.Load(), err)
 		}
 
 		// Half of it fails: the other half still counts.
@@ -95,13 +115,13 @@ func TestRefresh(t *testing.T) {
 		check("Valve down", "fortnite-asia", "35.0.0.9")
 
 		// It tries again soon, but not every second.
-		if _ = c.Refresh(t.Context()); gets != 2 {
-			t.Errorf("asked %d times", gets)
+		if _ = c.Refresh(t.Context()); gets.Load() != 2*all {
+			t.Errorf("asked %d times", gets.Load())
 		}
 		time.Sleep(retry)
 		getErr, body = nil, `<html>`
-		if err := c.Refresh(t.Context()); err == nil || gets != 3 {
-			t.Errorf("a list that isn't one: err %v, asked %d times", err, gets)
+		if err := c.Refresh(t.Context()); err == nil || gets.Load() != 3*all {
+			t.Errorf("a list that isn't one: err %v, asked %d times", err, gets.Load())
 		}
 		check("broken list", "cs2-bom2", "155.133.1.1")
 	})
@@ -110,7 +130,7 @@ func TestRefresh(t *testing.T) {
 // slow is a catalog where Valve answers and the lookups never do.
 func slow(t *testing.T) *Catalog {
 	c := New(filepath.Join(t.TempDir(), "servers.json"))
-	c.get = func(context.Context) ([]byte, error) {
+	c.get = func(context.Context, string) ([]byte, error) {
 		return []byte(`{"pops":{"bom2":{"relays":[{"ipv4":"155.133.1.1"}]}}}`), nil
 	}
 	c.lookup = func(ctx context.Context, _ string) ([]netip.Addr, error) {
@@ -180,5 +200,42 @@ func TestBrokenFile(t *testing.T) {
 	}
 	if s, ok := New(path).Find("cs2-bom2"); !ok || len(s.Addresses) == 0 {
 		t.Errorf("%+v", s)
+	}
+}
+
+// After an update the list can have servers the saved file doesn't know.
+func TestNewServerAfterUpdate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := slow(t)
+		c.lookup = func(context.Context, string) ([]netip.Addr, error) { return addrs("35.0.0.1"), nil }
+		if err := c.Refresh(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(c.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := strings.Replace(string(data), `"valorant-tokyo"`, `"gone"`, 1)
+		if err := os.WriteFile(c.path, []byte(old), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		n := New(c.path)
+		n.get, n.lookup = c.get, c.lookup
+		if err := n.Refresh(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if s, _ := n.Find("valorant-tokyo"); len(s.Addresses) != 1 {
+			t.Error("waits 12 hours for its address")
+		}
+	})
+}
+
+// The page names whose server it is, and only if that's true.
+func TestNote(t *testing.T) {
+	c := New(filepath.Join(t.TempDir(), "servers.json"))
+	for id, want := range map[string]string{"cs2-bom2": "Valve's server", "fortnite-asia": "Epic's server", "valorant-mumbai": "Ping to Mumbai", "valorant-atlanta": "Ping to Atlanta"} {
+		if s, ok := c.Find(id); !ok || s.Note() != want {
+			t.Errorf("%s: %q, want %q", id, s.Note(), want)
+		}
 	}
 }

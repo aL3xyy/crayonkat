@@ -49,9 +49,16 @@ type answer struct {
 }
 
 func (w *Watch) askAll(ctx context.Context, list []servers.Server) (map[string]answer, error) {
-	todo := make(chan servers.Server, len(list))
+	// Valve's games share their servers. One ping counts for all of them.
+	same := map[[2]netip.Addr][]string{}
+	todo := make(chan [2]netip.Addr, len(list))
 	for _, s := range list {
-		todo <- s
+		var addrs [2]netip.Addr
+		copy(addrs[:], s.Addresses)
+		if same[addrs] == nil {
+			todo <- addrs
+		}
+		same[addrs] = append(same[addrs], s.ID)
 	}
 	close(todo)
 	var (
@@ -60,21 +67,26 @@ func (w *Watch) askAll(ctx context.Context, list []servers.Server) (map[string]a
 		found = make(map[string]answer, len(list))
 	)
 	defer wg.Wait()
-	for range min(atOnce, len(list)) {
+	for range min(atOnce, len(same)) {
 		p, err := w.open()
 		if err != nil {
 			return nil, err
 		}
 		wg.Go(func() {
 			defer p.Close()
-			for s := range todo {
-				for _, addr := range s.Addresses[:min(len(s.Addresses), 2)] {
+			for addrs := range todo {
+				for _, addr := range addrs {
+					if !addr.IsValid() {
+						break
+					}
 					if ctx.Err() != nil {
 						return
 					}
-					if r, err := p.Ping(addr, answerWithin); err == nil {
+					if r, err := w.asking.ping(p, addr); err == nil {
 						mu.Lock()
-						found[s.ID] = answer{addr, r.RTT}
+						for _, id := range same[addrs] {
+							found[id] = answer{addr, r.RTT}
+						}
 						mu.Unlock()
 						break
 					}

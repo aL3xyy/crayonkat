@@ -61,7 +61,7 @@ func (f *fakeServers) Refresh(context.Context) error { f.refreshed++; return nil
 
 func (f *fakeServers) List() []servers.Server {
 	return []servers.Server{{ID: "cs2-mumbai", Game: "CS2", City: "Mumbai"}, {ID: "cs2-tokyo", Game: "CS2", City: "Tokyo"},
-		{ID: "valorant-mumbai", Game: "Valorant", City: "Mumbai area", StandIn: true}}
+		{ID: "valorant-mumbai", Game: "Valorant", City: "Mumbai area", StandIn: true, Host: "cloud.example"}}
 }
 
 func (f *fakeConnection) Status() connection.Status { return f.status }
@@ -187,9 +187,9 @@ func TestConnectionServers(t *testing.T) {
 	h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Connection: c, Servers: known})
 	body := do(h, "GET", "/admin/connection", nil).Body.String()
 	for _, s := range []string{
-		`data-set="cs2-mumbai*"`, "CS2 &lt;Mumbai&gt;",
+		`data-set="cs2-mumbai*"`, `class="hop-n ms-up" id="game-ping"`, "CS2 &lt;Mumbai&gt;",
 		`<i style="height:40%"></i><i class="w" style="height:100%"></i><i class="x" style="height:100%"></i><i style="height:0%"></i>`,
-		`data-id="cs2-tokyo"`, "<h3>Valorant</h3>", "Cloud server nearby, not the game&#39;s own",
+		`data-id="cs2-tokyo"`, "Valorant</h3>", `data-smooth="70" data-playable="120"`,
 	} {
 		if !strings.Contains(body, s) {
 			t.Errorf("%q is missing", s)
@@ -254,13 +254,13 @@ func TestGameTest(t *testing.T) {
 		not        string
 	}{
 		{"fine", "CS2", connection.Fine, nil, 200, []string{"Smooth on Mumbai", "best place for you", "Tokyo", "loss 5%", "st-degraded"}, "Valorant"},
-		{"stand-in", "Valorant", connection.Fine, nil, 200, []string{"Smooth on Mumbai area", "so this is an estimate"}, "Tokyo"},
+		{"stand-in", "Valorant", connection.Fine, nil, 200, []string{"Smooth on Mumbai area", "best place for you"}, "earby"},
 		{"trouble at home", "CS2", connection.Home, nil, 200, []string{"Your own connection has trouble"}, "best place"},
 		{"network gone", "CS2", connection.NoConnection, nil, 200, []string{"has no network"}, "best place"},
-		{"network gone, stand-in", "Valorant", connection.NoConnection, nil, 200, []string{"has no network"}, "estimate"},
+		{"network gone, stand-in", "Valorant", connection.NoConnection, nil, 200, []string{"has no network"}, "best place"},
 		{"two at once", "CS2", connection.Fine, connection.ErrBusy, 409, []string{"pinged already"}, "log"},
 		{"no such game", "<b>", connection.Fine, nil, 400, []string{"no servers"}, "<b>"},
-		{"nobody answers", "CS2", connection.Fine, connection.ErrNoneAnswered, 502, []string{"None of the CS2 servers"}, "log"},
+		{"nobody answers", "CS2", connection.Fine, connection.ErrNoneAnswered, 502, []string{"None of the CS2 places"}, "log"},
 		{"our mistake", "CS2", connection.Fine, errors.New("wrong argument"), 500, []string{"CrayonKat's log"}, "wrong argument"},
 	}
 	for _, tt := range tests {
@@ -299,5 +299,23 @@ func TestGameTestGetsMoreTime(t *testing.T) {
 	defer resp.Body.Close()
 	if body, err := io.ReadAll(resp.Body); err != nil || resp.StatusCode != 200 || !strings.Contains(string(body), "Smooth on Mumbai") {
 		t.Errorf("code %d, err %v, body %q", resp.StatusCode, err, body)
+	}
+}
+
+// Green, yellow and red in the list, with the limits of the test window.
+func TestPingColors(t *testing.T) {
+	for _, tc := range []struct {
+		ping time.Duration
+		want string
+	}{
+		{0, ""}, {9 * time.Millisecond, "up"}, {69 * time.Millisecond, "up"}, {70 * time.Millisecond, "degraded"},
+		// It says 70 ms, so it gets the color of 70.
+		{69600 * time.Microsecond, "degraded"}, {69400 * time.Microsecond, "up"},
+		{119 * time.Millisecond, "degraded"}, {120 * time.Millisecond, "down"}, {400 * time.Millisecond, "down"},
+	} {
+		b := connection.Box{State: connection.Good, Numbers: connection.Numbers{Measured: 30, Average: tc.ping}}
+		if got := toHop("x", "X", b).Level; got != tc.want {
+			t.Errorf("%v is %q, want %q", tc.ping, got, tc.want)
+		}
 	}
 }

@@ -71,6 +71,7 @@ func (p connectionPage) Set() string {
 type hop struct {
 	ID, Name string
 	Link     ping.Link // Only on the router.
+	Game     string    // Only on game servers.
 	About    string
 	State    string // Like above, "" if there's nothing to say.
 	Word     string
@@ -78,6 +79,7 @@ type hop struct {
 	// Broken stops the pulse on the line before it.
 	Broken             bool
 	Ping, Jitter, Loss string
+	Level              string // Of the ping: up, degraded or down, for its color.
 }
 
 func (a *admin) connectionView() connectionPage {
@@ -102,12 +104,12 @@ func (a *admin) connectionView() connectionPage {
 	// don't play on.
 	if s.Game.State != connection.None {
 		game := toHop("game", s.Game.Server.Name(), s.Game)
-		game.About = s.Game.Server.Note()
+		game.About, game.Game = s.Game.Server.Note(), s.Game.Server.Game
 		p.Hops = append(p.Hops, game)
 	}
 	for _, b := range s.Servers {
 		row := serverRow{hop: toHop(b.Server.ID, b.Server.Name(), b), Picked: b.Picked, Bars: pingBars(b.Minute, b.Numbers.Average)}
-		row.About = b.Server.Note()
+		row.About, row.Game = b.Server.Note(), b.Server.Game
 		p.Servers = append(p.Servers, row)
 	}
 	return p
@@ -221,10 +223,28 @@ func toHop(id, name string, b connection.Box) hop {
 	h.Ping, h.Jitter = "–", "–"
 	if n.Average > 0 { // Something came back.
 		h.Ping, h.Jitter = shortTime(n.Average), shortTime(n.Jitter)
+		h.Level = pingLevel(n.Average)
 	}
 	h.Loss = fmt.Sprintf("%.0f%%", 100*float64(n.Lost)/float64(n.Measured))
 	return h
 }
+
+// pingLevel is how good a ping is to play with. It's not the state: a server
+// far away can be steady and still be slow. It goes by the number on the page.
+func pingLevel(d time.Duration) string {
+	d = d.Round(time.Millisecond)
+	switch {
+	case d < connection.SmoothUnder:
+		return "up"
+	case d < connection.PlayableUnder:
+		return "degraded"
+	}
+	return "down"
+}
+
+// Smooth and Playable are the same limits in ms, for the picker's script.
+func (connectionPage) Smooth() int64   { return connection.SmoothUnder.Milliseconds() }
+func (connectionPage) Playable() int64 { return connection.PlayableUnder.Milliseconds() }
 
 // shortTime is a ping for a box. Under 10 ms a whole number is too coarse:
 // a router takes 1.
@@ -357,7 +377,7 @@ func (a *admin) testGame(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The servers are being pinged already. Try again in a few seconds.", http.StatusConflict)
 		return
 	case errors.Is(err, connection.ErrNoneAnswered):
-		http.Error(w, "None of the "+game+" servers answered. Is the internet working?", http.StatusBadGateway)
+		http.Error(w, "None of the "+game+" places answered. Is the internet working?", http.StatusBadGateway)
 		return
 	case err != nil:
 		slog.Error("test a game", "game", game, "err", err)
@@ -387,8 +407,6 @@ func testView(trials []connection.Trial, cause connection.Cause) testResult {
 		res.Note = "This computer has no network right now, so this says nothing about the servers."
 	case cause == connection.Home, cause == connection.HomeOrProvider, cause == connection.Provider:
 		res.Note = "Your own connection has trouble right now, so every server looks worse than it is."
-	case trials[0].Server.StandIn:
-		res.Note = trials[0].Server.Note() + ", so this is an estimate."
 	default:
 		res.Note = "The best place for you right now."
 	}

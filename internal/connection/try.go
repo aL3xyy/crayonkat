@@ -26,8 +26,9 @@ const (
 	// was closed ends with the ping it waits for.
 	tryWait = 2 * time.Second
 
-	smoothUnder   = 70 * time.Millisecond
-	playableUnder = 120 * time.Millisecond
+	// SmoothUnder and PlayableUnder are pings. The page colors them the same way.
+	SmoothUnder   = 70 * time.Millisecond
+	PlayableUnder = 120 * time.Millisecond
 )
 
 // ErrNoneAnswered means not a single server of the game answered.
@@ -106,7 +107,7 @@ func (w *Watch) Try(ctx context.Context, list []servers.Server) ([]Trial, error)
 					break
 				}
 				sent := time.Now()
-				one, err := outcome(p.Ping(found[s.ID].addr, answerWithin))
+				one, err := outcome(w.asking.ping(p, found[s.ID].addr))
 				if err != nil {
 					errs[i] = err
 					return
@@ -155,10 +156,11 @@ func (w *Watch) whoAnswers(ctx context.Context, list []servers.Server) (map[stri
 // to the other side of the world is still a slow one.
 func rate(pings []Ping) Play {
 	n, state := sum(pings), judge(pings, true)
+	average := n.Average.Round(time.Millisecond) // What the page shows.
 	switch {
-	case n.Average == 0, state == Bad, state == Offline, n.Average >= playableUnder:
+	case n.Average == 0, state == Bad, state == Offline, average >= PlayableUnder:
 		return Laggy
-	case state == Unstable, n.Average >= smoothUnder:
+	case state == Unstable, average >= SmoothUnder:
 		return Playable
 	}
 	return Smooth

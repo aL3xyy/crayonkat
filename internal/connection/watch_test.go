@@ -81,6 +81,8 @@ type fakeNet struct {
 	loseFirst map[netip.Addr]bool          // The next ping to it gets lost, the ones after don't.
 	far       map[netip.Addr]time.Duration // 20 ms if it's not in here.
 	sent      []sent
+	onTheWay  map[netip.Addr]int
+	overlaps  int // Pings to an address that another one was on its way to.
 	open      int // Handles not closed yet.
 }
 
@@ -97,7 +99,15 @@ func (n *fakeNet) Ping(addr netip.Addr, timeout time.Duration) (ping.Reply, erro
 	delete(n.loseFirst, addr)
 	rtt := cmp.Or(n.far[addr], 20*time.Millisecond)
 	n.stuck = 0
+	if n.onTheWay == nil {
+		n.onTheWay = map[netip.Addr]int{}
+	}
+	if n.onTheWay[addr]++; n.onTheWay[addr] > 1 {
+		n.overlaps++
+		dead = true // On a real network one of the two gets lost.
+	}
 	n.mu.Unlock()
+	defer n.set(func() { n.onTheWay[addr]-- })
 	time.Sleep(stuck)
 	switch {
 	case err != nil:
@@ -723,4 +733,54 @@ func TestSettings(t *testing.T) {
 	if err := w.SetOn(true); err == nil || w.Status().On {
 		t.Errorf("err = %v, on = %v", err, w.Status().On)
 	}
+}
+
+// Two games can use the same server, and a test can ask one that's watched.
+func TestNoOverlap(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		n.set(func() { n.far = map[netip.Addr]time.Duration{mumbai: 300 * time.Millisecond} })
+		c := w.known.(*fakeCatalog)
+		c.mu.Lock()
+		c.list = append(c.list, servers.Server{ID: "cod-mumbai", Game: "CoD", City: "Mumbai", Addresses: []netip.Addr{mumbai}})
+		c.mu.Unlock()
+		if err := w.Add("cod-mumbai"); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Minute)
+		s, _ := c.Find("cs2-mumbai")
+		trials, err := w.Try(t.Context(), []servers.Server{s})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if trials[0].Numbers.Lost > 0 {
+			t.Errorf("the test lost %d", trials[0].Numbers.Lost)
+		}
+		for _, b := range w.Status().Servers {
+			if b.Numbers.Lost > 0 {
+				t.Errorf("%s lost %d", b.Server.Name(), b.Numbers.Lost)
+			}
+		}
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		if n.overlaps > 0 {
+			t.Errorf("%d pings to an address that was being asked already", n.overlaps)
+		}
+	})
+}
+
+// The bars go up to the right edge, also while the newest ping is out.
+func TestMinuteIsFull(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, _ *fakeNet) {
+		time.Sleep(2 * time.Minute)
+		for range 20 {
+			time.Sleep(50 * time.Millisecond)
+			m := w.Status().Game.Minute
+			if _, ok := m[0].RTT(); !ok {
+				t.Error("the oldest is missing")
+			}
+			if _, ok := m[len(m)-1].RTT(); !ok {
+				t.Error("the newest is missing")
+			}
+		}
+	})
 }

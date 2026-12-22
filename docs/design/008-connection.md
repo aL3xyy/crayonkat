@@ -106,19 +106,26 @@ The [scheduler](002-scheduler.md) spreads thousands of sites over a pool of work
 
 ### The server list
 
-You add servers from a list that comes with CrayonKat: 50 of them, for CS2, Fortnite and Valorant. Nothing can be typed in, so a wrong address can't end up in there, and every entry is known to answer pings.
+You add servers from a list that comes with CrayonKat: 153 of them, for Call of Duty, CS2, Deadlock, Fortnite, TF2 and Valorant. Nothing can be typed in, so a wrong address can't end up in there, and every entry is known to answer pings.
 
 | Game | What gets pinged | Where the address comes from |
 |---|---|---|
-| CS2 | Valve's entry point in that city | Valve's public list, no key needed |
+| CS2, Deadlock, TF2 | Valve's entry point in that city | Valve's public list for each game, no key needed |
 | Fortnite | Epic's own test server for the region | A name lookup |
-| Valorant | A cloud server in the same city | A name lookup. Riot's servers can't be pinged from outside |
+| Valorant, Call of Duty | Another server in the same city, from Amazon or Valve | A name lookup, or Valve's list |
 
-None of these is the match server itself, and the page says what each one is. The Valorant one only shows the way to that city. It must never be used to say that Valorant is down.
+None of these is the match server itself. The page names Valve's and Epic's, and for Valorant and Call of Duty it says where the ping goes, like "Ping to Mumbai". Pings are green under 70 ms, yellow under 120 and red above, the limits of Test a game. The green is a soft one: lime is only for the main buttons on this page.
 
+**Valorant is a stand-in.** Riot's servers can't be pinged from outside. Its [wiki](https://wiki.playvalorant.com/en-us/VALORANT) names the cities they're in, 28 in all. For 23 of them there's another server in the same city, or in the same country for Mexico and Dubai, that answers. That shows how good the way to the city is. It must never be used to say that Valorant is down. Bahrain, Bogotá, Istanbul, Manila and Miami are missing, because nothing there answered or nobody publishes an address.
+
+**Call of Duty is a stand-in too, and a weaker one.** Activision doesn't publish where its servers are. The cities are from a [list](https://mp1st.com/news/call-of-duty-modern-warfare-3-dedicated-servers-lists-and-locations-revealed) by NetDuma, a router maker, for Modern Warfare 3 in October 2023. Nobody confirmed them for the newer games. 21 of its 26 cities are in; for Bahrain, Miami, Moscow, Riyadh and Salt Lake City there's no server to ping.
+
+- **Only what the publisher gives out,** with Call of Duty as the exception. For Apex and Battlefield there are only lists from forums, and a ping to a guessed address is worse than none. Checked in December 2026.
+- **Valve's games share their servers** at the moment, so the picker and the test ping each address once and use the answer for all of them.
 - **Addresses change,** so they're looked up again after 12 hours and kept on disk. If that fails, the old ones stay in use. Only public IPv4 addresses are accepted.
+- **Never two pings to one address at the same time.** One of them gets lost then, seen on Windows 11, and it looks like a bad connection. It happened when Test a game asked a server that was being watched. Now the second one waits and takes the first one's answer.
 - **Up to 8 at once.** One of them is picked: it's the third box and decides the headline. The others only have a row in the table.
-- **The picker shows the ping to each server,** nearest first. For that every server is asked once, 8 at a time, and only when the picker is opened.
+- **The picker is grouped by game.** A click on a game opens its servers, the lowest ping first. For that every address is asked once, 8 at a time, and only when the picker is opened.
 
 ### Test a game
 

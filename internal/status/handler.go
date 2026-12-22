@@ -30,8 +30,9 @@ var fontFiles embed.FS
 // every value, so a monitor name can't inject HTML into a page. "path"
 // escapes a name for use inside a URL path, slashes included. "units" makes
 // the "ms" of "140 ms" small. "initial" stands in for a missing picture.
+// "logo" is the one of a game.
 var templates = template.Must(template.New("").
-	Funcs(template.FuncMap{"path": url.PathEscape, "units": units, "initial": initial}).
+	Funcs(template.FuncMap{"path": url.PathEscape, "units": units, "initial": initial, "logo": logo}).
 	ParseFS(templateFiles, "*.html"))
 
 // Options changes what the pages offer.

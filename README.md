@@ -118,4 +118,6 @@ CrayonKat is early, but it works today. Coming next:
 
 ## License
 
+The names and logos of games belong to their owners. They only show which game a server is for, and CrayonKat has nothing to do with the companies behind them.
+
 CrayonKat is [MIT licensed](LICENSE). It's a solo project, so pull requests aren't accepted. The [development guide](docs/development.md) covers building, tests and the design notes.

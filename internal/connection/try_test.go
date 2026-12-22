@@ -31,6 +31,7 @@ func TestRate(t *testing.T) {
 		{"two lost", steady(30, 2), Playable},
 		{"jumps a bit", shaky(20, 40), Playable},
 		{"far", steady(120, 0), Laggy},
+		{"shown as 70 ms", slices.Repeat([]Ping{696}, tryPings), Playable},
 		{"four lost", steady(30, 4), Laggy},
 		{"jumps a lot", shaky(10, 90), Laggy},
 		{"all lost", steady(30, tryPings), Laggy},
