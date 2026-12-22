@@ -45,9 +45,9 @@ mkdir -p "$out"
 for f in dist/crayonkat_*/crayonkat dist/crayonkat_*/crayonkat.exe; do
 	[[ -f "$f" ]] || continue
 	IFS=_ read -r _ os arch _ <<<"$(basename "$(dirname "$f")")"
-	ext=""
-	[[ "$os" == windows ]] && ext=.exe
-	cp "$f" "$out/crayonkat-$os-$arch$ext"
+	name="crayonkat-$os-$arch"
+	[[ "$os" == windows ]] && name=CrayonKat.exe
+	cp "$f" "$out/$name"
 done
 # Windows, macOS and Linux on x86-64 and ARM64, without Windows on ARM. If
 # GoReleaser ever lays dist/ out differently, a list with systems missing
@@ -58,11 +58,11 @@ count="$(ls "$out" | wc -l)"
 # The program for this laptop has to say exactly the tag. Anything else, like
 # a "+dirty" or a commit-based version, would never see an update.
 native="$out/crayonkat-$(go env GOOS)-$(go env GOARCH)"
-[[ "$(go env GOOS)" == windows ]] && native="$native.exe"
+[[ "$(go env GOOS)" == windows ]] && native="$out/CrayonKat.exe"
 got="$("$native" -version)"
 [[ "$got" == "CrayonKat $tag" ]] || die "built program says '$got'"
 
-go run ./cmd/makelist -version "$tag" -o dist/release.json "$out"/crayonkat-*
+go run ./cmd/makelist -version "$tag" -o dist/release.json "$out"/*
 ssh-keygen -Y sign -f "$key" -n crayonkat-release dist/release.json
 
 # Check it with the keys built into CrayonKat, not just the one on this
@@ -89,3 +89,7 @@ read -r -p "Publish it? [y/N] " answer
 [[ "$answer" == y ]] || { echo "Left as a draft."; exit 0; }
 gh release edit "$tag" --draft=false
 echo "Published $tag."
+# v0.2.1 and older have another file name, so this link only works from now on.
+if grep -q "releases/download/v0.2.1/" README.md; then
+	echo "Now change both Windows links in README.md to releases/latest/download/CrayonKat.exe"
+fi

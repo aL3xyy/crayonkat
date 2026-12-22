@@ -4,7 +4,7 @@
 // writes to a file instead of stdout because PowerShell's > saves UTF-16, and
 // the signature covers the exact bytes.
 //
-//	go run ./cmd/makelist -version v0.1.1 -o dist/release.json dist/crayonkat-*
+//	go run ./cmd/makelist -version v0.1.1 -o dist/release.json dist/upload/*
 //	go run ./cmd/makelist -version v0.1.1 -check dist/release.json
 package main
 

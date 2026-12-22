@@ -48,7 +48,7 @@ func TestSettingsMenu(t *testing.T) {
 		dontWant []string
 	}{
 		{name: "newer one out", updates: &fakeUpdates{status: update.Status{On: true, Found: newer, Checked: checked}},
-			want: []string{"v0.1.1 is out", `href="https://github.com/aL3xyy/crayonkat/releases/tag/v0.1.1"`,
+			want: []string{"0.1.1 Beta is out", `href="https://github.com/aL3xyy/crayonkat/releases/tag/v0.1.1"`,
 				`aria-checked="true"`, "Check now", `data-version="v0.1.1"`, `class="gear-dot"`}},
 		{name: "up to date", updates: &fakeUpdates{status: update.Status{On: true, Checked: checked}},
 			want: []string{"Up to date · checked 3m ago", `aria-checked="true"`}, dontWant: []string{" is out", "<dialog", `class="gear-dot"`}},
@@ -86,7 +86,7 @@ func TestSettingsOnEveryPage(t *testing.T) {
 	for _, path := range []string{"/", "/m/shop%20one", "/admin", "/admin/new", "/admin/alerts"} {
 		rec := do(h, "GET", path, nil)
 		body := rec.Body.String()
-		if !strings.Contains(body, `id="settings"`) || !strings.Contains(body, "v0.1.1 is out") {
+		if !strings.Contains(body, `id="settings"`) || !strings.Contains(body, "0.1.1 Beta is out") {
 			t.Errorf("%s has no settings menu", path)
 		}
 		if !strings.Contains(body, `name="back" value="`+path+`"`) {
@@ -119,7 +119,7 @@ func TestSettingsNotForStrangers(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Fatalf("%s %s = %d", path, name, rec.Code)
 			}
-			if strings.Contains(body, "v0.1") || strings.Contains(body, `id="settings"`) {
+			if strings.Contains(body, "0.1.") || strings.Contains(body, `id="settings"`) {
 				t.Errorf("%s %s shows the settings or a version", path, name)
 			}
 			if strings.Contains(body, `href="/admin`) {
@@ -146,7 +146,7 @@ func TestVersionInSettings(t *testing.T) {
 		h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Version: "v1.2.3", Updates: u})
 		for _, path := range []string{"/", "/admin", "/admin/alerts"} {
 			body := do(h, "GET", path, nil).Body.String()
-			if !strings.Contains(body, `<span class="set-version">v1.2.3</span>`) {
+			if !strings.Contains(body, `<span class="set-version">1.2.3</span>`) {
 				t.Errorf("%s: %s doesn't show the version in the settings", name, path)
 			}
 		}
@@ -201,7 +201,7 @@ func (f *fakeInstall) Progress() update.Progress { return f.now }
 func installServer(t *testing.T, in Install) http.Handler {
 	t.Helper()
 	m, _, _ := newTestMonitors(t)
-	found := update.Release{Version: "v0.2.0", URL: "https://github.com/x", File: update.File{Name: "crayonkat-windows-amd64.exe"}}
+	found := update.Release{Version: "v0.2.0", URL: "https://github.com/x", File: update.File{Name: "CrayonKat.exe"}}
 	return Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""),
 		Updates: &fakeUpdates{status: update.Status{On: true, Found: found, Checked: time.Now()}}, Install: in})
 }
@@ -218,22 +218,22 @@ func TestInstallButton(t *testing.T) {
 		dontWant []string
 	}{
 		{name: "ready to install", install: &fakeInstall{},
-			want: []string{button, "v0.2.0 is out", "CrayonKat installs it and opens again"}, dontWant: []string{busy, instead, ">Download<"}},
+			want: []string{button, "0.2.0 Beta is out", "CrayonKat installs it and opens again"}, dontWant: []string{busy, instead, ">Download<"}},
 		{name: "can't install here", install: nil,
 			want: []string{">Download<"}, dontWant: []string{button}},
 		{name: "downloading", install: &fakeInstall{now: update.Progress{State: update.Downloading, Version: "v0.2.0", Percent: 40}},
-			want: []string{busy, "Downloading v0.2.0… 40%", "disabled>Install"}, dontWant: []string{instead}},
+			want: []string{busy, "Downloading 0.2.0 Beta… 40%", "disabled>Install"}, dontWant: []string{instead}},
 		{name: "went back", install: failed("v0.2.0", update.ErrWentBack),
-			want: []string{button, "v0.2.0 didn&#39;t start, so your old version is back", instead}, dontWant: []string{busy}},
+			want: []string{button, "0.2.0 Beta didn&#39;t start, so your old version is back", instead}, dontWant: []string{busy}},
 		{name: "wrong file", install: failed("v0.2.0", fmt.Errorf("x: %w", update.ErrWrongFile)),
 			want: []string{"wasn&#39;t right, so it was deleted", instead}},
 		{name: "not allowed", install: failed("v0.2.0", &fs.PathError{Op: "open", Path: "secret", Err: fs.ErrPermission}),
 			want: []string{"isn&#39;t allowed to change its own folder", instead}, dontWant: []string{"secret"}},
 		{name: "something else", install: failed("v0.2.0", errors.New("dial tcp: oh no")),
-			want: []string{"Couldn&#39;t install v0.2.0", instead}, dontWant: []string{"oh no"}},
+			want: []string{"Couldn&#39;t install 0.2.0 Beta", instead}, dontWant: []string{"oh no"}},
 		// v0.1.9 not starting says nothing about v0.2.0.
 		{name: "an older one went back", install: failed("v0.1.9", update.ErrWentBack),
-			want: []string{button, "v0.2.0 is out"}, dontWant: []string{"v0.1.9", instead}},
+			want: []string{button, "0.2.0 Beta is out"}, dontWant: []string{"0.1.9", instead}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -260,7 +260,7 @@ func TestInstallRequests(t *testing.T) {
 		t.Errorf("install = %d to %q, started %d times", rec.Code, rec.Header().Get("Location"), in.starts)
 	}
 	rec = do(h, "GET", "/admin/updates/install", nil)
-	if got, want := strings.TrimSpace(rec.Body.String()), `{"state":"downloading","said":"Downloading v0.2.0… 7%"}`; got != want {
+	if got, want := strings.TrimSpace(rec.Body.String()), `{"state":"downloading","said":"Downloading 0.2.0 Beta… 7%"}`; got != want {
 		t.Errorf("progress = %s, want %s", got, want)
 	}
 	in.err = errors.New("no new version to install")

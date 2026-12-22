@@ -336,7 +336,7 @@ func TestAdminAbout(t *testing.T) {
 			t.Fatalf("GET %s = %d", tt.path, res.Code)
 		}
 		body := res.Body.String()
-		if got := strings.Contains(body, "CrayonKat v1.2.3"); got != tt.version {
+		if got := strings.Contains(body, "CrayonKat 1.2.3"); got != tt.version {
 			t.Errorf("GET %s shows the version: %v, want %v", tt.path, got, tt.version)
 		}
 		if got := strings.Contains(body, "/home/me/crayonkat"); got != tt.folder {

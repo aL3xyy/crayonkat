@@ -3,6 +3,9 @@
 # publishes. Try it without uploading: goreleaser release --snapshot --clean
 version: 2
 
+# Otherwise it guesses from the git remote.
+project_name: crayonkat
+
 builds:
   - main: ./cmd/crayonkat
     binary: crayonkat
@@ -27,9 +30,10 @@ builds:
 
 archives:
   # Plain programs, not zips. The names are what update.Make expects:
-  # crayonkat-windows-amd64.exe, crayonkat-linux-arm64, ...
+  # crayonkat-linux-arm64, ..., and CrayonKat.exe for Windows, which has only
+  # one and is the one people see in their Downloads folder.
   - formats: [binary]
-    name_template: "{{ .ProjectName }}-{{ .Os }}-{{ .Arch }}"
+    name_template: '{{ if eq .Os "windows" }}CrayonKat{{ else }}{{ .ProjectName }}-{{ .Os }}-{{ .Arch }}{{ end }}'
 
 checksum:
   name_template: checksums.txt

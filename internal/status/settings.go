@@ -73,21 +73,22 @@ func (a *admin) settings(r *http.Request) *settingsMenu {
 // saidInstalling puts an install into words. Like above, the error itself is
 // only in the log.
 func saidInstalling(p update.Progress) string {
+	version := update.Label(p.Version)
 	switch {
 	case p.State == update.Downloading:
-		return fmt.Sprintf("Downloading %s… %d%%", p.Version, p.Percent)
+		return fmt.Sprintf("Downloading %s… %d%%", version, p.Percent)
 	case p.State == update.Restarting:
-		return "Installing " + p.Version + ". CrayonKat closes and opens again."
+		return "Installing " + version + ". CrayonKat closes and opens again."
 	case p.State != update.Failed:
 		return ""
 	case errors.Is(p.Err, update.ErrWentBack):
-		return p.Version + " didn't start, so your old version is back. Nothing is lost."
+		return version + " didn't start, so your old version is back. Nothing is lost."
 	case errors.Is(p.Err, update.ErrWrongFile):
-		return "The download of " + p.Version + " wasn't right, so it was deleted. Try again later."
+		return "The download of " + version + " wasn't right, so it was deleted. Try again later."
 	case errors.Is(p.Err, fs.ErrPermission):
-		return "CrayonKat isn't allowed to change its own folder. Download " + p.Version + " instead."
+		return "CrayonKat isn't allowed to change its own folder. Download " + version + " instead."
 	default:
-		return "Couldn't install " + p.Version + ". The reason is in crayonkat.log."
+		return "Couldn't install " + version + ". The reason is in crayonkat.log."
 	}
 }
 

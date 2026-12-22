@@ -11,16 +11,16 @@ import (
 	"strings"
 )
 
-// The systems releases are built for. A name outside these is a typo, and a
+// The systems releases are built for, next to Windows on amd64. A name outside these is a typo, and a
 // copy would never find its file under it.
 var (
-	systems = map[string]bool{"windows": true, "linux": true, "darwin": true}
+	systems = map[string]bool{"linux": true, "darwin": true}
 	arches  = map[string]bool{"amd64": true, "arm64": true}
 )
 
-// Make returns the release list for the built files. Each file is named
-// crayonkat-GOOS-GOARCH, with .exe on Windows, and that name is how a copy
-// finds its own download. Anything unexpected is an error, because the list
+// Make returns the release list for the built files. They're named
+// crayonkat-GOOS-GOARCH, and just CrayonKat.exe for Windows. A copy finds its
+// download by the name in this list. Anything unexpected is an error, because the list
 // gets signed and every copy out there trusts it.
 func Make(version string, notes, paths []string) (List, error) {
 	if _, ok := parseVersion(version); !ok {
@@ -70,15 +70,16 @@ func Notes(changelog, version string) ([]string, error) {
 	return notes, nil
 }
 
-// systemOf returns "windows/amd64" for "crayonkat-windows-amd64.exe".
+// systemOf returns "linux/amd64" for "crayonkat-linux-amd64". The Windows file
+// is what people see in their Downloads folder, and there's only one, so it
+// goes without the system.
 func systemOf(name string) (string, error) {
-	base, exe := strings.CutSuffix(name, ".exe")
-	parts := strings.Split(base, "-")
-	if len(parts) != 3 || parts[0] != "crayonkat" || !systems[parts[1]] || !arches[parts[2]] {
-		return "", fmt.Errorf("%s: want a name like crayonkat-linux-amd64", name)
+	if name == "CrayonKat.exe" {
+		return "windows/amd64", nil
 	}
-	if exe != (parts[1] == "windows") {
-		return "", fmt.Errorf("%s: only the Windows file ends in .exe, and it has to", name)
+	parts := strings.Split(name, "-")
+	if len(parts) != 3 || parts[0] != "crayonkat" || !systems[parts[1]] || !arches[parts[2]] {
+		return "", fmt.Errorf("%s: want CrayonKat.exe or a name like crayonkat-linux-amd64", name)
 	}
 	return parts[1] + "/" + parts[2], nil
 }

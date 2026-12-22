@@ -35,7 +35,7 @@
     <a class="btn btn-primary btn-lg" href="/admin/new">Add your first monitor</a>
   </section>
   {{end}}
-  <p class="foot about">CrayonKat {{.Nav.Version}} · saved in <code>{{.Folder}}</code></p>
+  <p class="foot about">CrayonKat {{label .Nav.Version}} · saved in <code>{{.Folder}}</code></p>
 </main>
 {{/* Outside main: some browsers would pin it to the bottom of main, not of the window. */}}
 {{if .Rows}}<p class="toast" id="order-say" role="status"></p>{{end}}

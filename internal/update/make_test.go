@@ -15,7 +15,7 @@ func TestMake(t *testing.T) {
 		}
 		return p
 	}
-	win := write("crayonkat-windows-amd64.exe", "hello")
+	win := write("CrayonKat.exe", "hello")
 	linux := write("crayonkat-linux-arm64", "hi")
 
 	got, err := Make("v0.1.1", []string{"A gear on every page"}, []string{win, linux})
@@ -26,7 +26,7 @@ func TestMake(t *testing.T) {
 		Version: "v0.1.1",
 		Files: map[string]File{
 			// sha256 of "hello" and "hi", from sha256sum.
-			"windows/amd64": {Name: "crayonkat-windows-amd64.exe", Size: 5, SHA256: "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"},
+			"windows/amd64": {Name: "CrayonKat.exe", Size: 5, SHA256: "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"},
 			"linux/arm64":   {Name: "crayonkat-linux-arm64", Size: 2, SHA256: "8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4"},
 		},
 	}
@@ -69,15 +69,15 @@ func TestMakeRefuses(t *testing.T) {
 		{"no files", "v0.1.1", nil},
 		{"build between tags", "v0.1.1-0.20261219163328-4d94d1fc3a02", []string{file("crayonkat-linux-amd64")}},
 		{"dirty build", "v0.1.1+dirty", []string{file("crayonkat-linux-amd64")}},
-		{"name without system", "v0.1.1", []string{file("crayonkat.exe")}},
+		{"name without system", "v0.1.1", []string{file("crayonkat")}},
 		{"someone else's file", "v0.1.1", []string{file("other-linux-amd64")}},
 		{"typo in the system", "v0.1.1", []string{file("crayonkat-lnux-amd64")}},
-		{"windows without .exe", "v0.1.1", []string{file("crayonkat-windows-amd64")}},
+		{"the old windows name", "v0.1.1", []string{file("crayonkat-windows-amd64.exe")}},
 		{".exe that isn't windows", "v0.1.1", []string{file("crayonkat-linux-amd64.exe")}},
 		{"same system twice", "v0.1.1", []string{file("crayonkat-darwin-arm64"), filepath.Join(dir, "crayonkat-darwin-arm64")}},
 		{"missing file", "v0.1.1", []string{filepath.Join(dir, "crayonkat-darwin-amd64")}},
 		// A build that failed halfway can leave one behind.
-		{"empty file", "v0.1.1", []string{empty("crayonkat-windows-amd64.exe")}},
+		{"empty file", "v0.1.1", []string{empty("CrayonKat.exe")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

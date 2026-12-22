@@ -27,7 +27,11 @@ Trying CrayonKat needs Go, git and a terminal. Most people have none of them. An
 
 It's the git tag, and Go puts it into the program on its own (`debug.ReadBuildInfo`). There's no number in the code that someone can forget to change. A build in between tags gets a longer version with the commit in it, and never looks for updates.
 
-`-version` prints it. The startup log and the bottom of the dashboard show it. The status page doesn't, except in the gear menu's popup, which only someone at the same computer gets: strangers can see that page, and an old version tells them which bugs to try.
+`-version` and the startup log have it in full. The pages show a short one: "0.2.1 Beta" for a release, "0.2.2 Dev" for a build on the way to the next. Everything before 1.0.0 is Beta.
+
+The Windows download is just `CrayonKat.exe`. The others keep the system in their name, because there are two of each. A copy that updates itself keeps the file name it has.
+
+The bottom of the dashboard shows the version. The status page doesn't, except in the gear menu's popup, which only someone at the same computer gets: strangers can see that page, and an old version tells them which bugs to try.
 
 ## Where the data goes
 

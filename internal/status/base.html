@@ -661,7 +661,7 @@ and a Picture. */}}
 
 {{/* The version line at the bottom of a dashboard page. Takes a nav; public
 pages have no version, so nothing shows there. */}}
-{{define "version"}}{{with .Version}}<p class="foot about">CrayonKat {{.}}</p>{{end}}{{end}}
+{{define "version"}}{{with .Version}}<p class="foot about">CrayonKat {{label .}}</p>{{end}}{{end}}
 
 {{define "theme"}}<div class="theme" role="radiogroup" aria-label="Theme">
   <span class="theme-thumb" aria-hidden="true"></span>
@@ -726,17 +726,17 @@ pages have no version, so nothing shows there. */}}
     <div id="settings" class="settings card" popover role="dialog" aria-labelledby="settings-h">{{template "settings-body" .}}</div>
     {{with .Newer}}
     <dialog class="card popup" data-version="{{.Version}}" aria-labelledby="popup-h">
-      <h2 id="popup-h">CrayonKat {{.Version}} is out</h2>
+      <h2 id="popup-h">CrayonKat {{label .Version}} is out</h2>
       {{with .Notes}}<div class="news"><h3>What's new</h3><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
       {{if $.Settings.Install}}
-      <p class="sub" role="status" data-install-said>{{with $.Settings.InstallSaid}}{{.}}{{else}}{{with $.Version}}You have {{.}}. {{end}}CrayonKat installs it and opens again. Your sites and history stay.{{end}}</p>
+      <p class="sub" role="status" data-install-said>{{with $.Settings.InstallSaid}}{{.}}{{else}}{{with $.Version}}You have {{label .}}. {{end}}CrayonKat installs it and opens again. Your sites and history stay.{{end}}</p>
       <form method="post" action="/admin/updates/install" data-install class="popup-act">
         <input type="hidden" name="back" value="{{$.Settings.Back}}">
         <button type="button" class="btn btn-ghost" data-close>Close</button>
         <button class="btn btn-primary"{{if $.Settings.Installing}} disabled{{end}}>Install</button>
       </form>
       {{else}}
-      <p class="sub">{{with $.Version}}You have {{.}}. {{end}}Download the new version and start it in place of the old one.</p>
+      <p class="sub">{{with $.Version}}You have {{label .}}. {{end}}Download the new version and start it in place of the old one.</p>
       <form method="dialog" class="popup-act">
         <button class="btn btn-ghost">Close</button>
         <a class="btn btn-primary" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Download</a>
@@ -774,7 +774,7 @@ settings-script then sends them without leaving the page. */}}
   </section>
   <section data-pane="updates">
   <h3>Updates</h3>
-  {{with .Version}}<p class="set-row"><b>Your version</b><span class="set-version">{{.}}</span></p>{{end}}
+  {{with .Version}}<p class="set-row"><b>Your version</b><span class="set-version">{{label .}}</span></p>{{end}}
   {{if .Updates}}
   <form method="post" action="/admin/updates" class="set-row">
     <input type="hidden" name="back" value="{{.Back}}">
@@ -784,11 +784,11 @@ settings-script then sends them without leaving the page. */}}
   {{with .Newer}}{{if $.Install}}
   <form method="post" action="/admin/updates/install" data-install class="set-row set-new"{{if $.Installing}} data-installing{{end}}>
     <input type="hidden" name="back" value="{{$.Back}}">
-    <span><span data-install-said>{{with $.InstallSaid}}{{.}}{{else}}CrayonKat {{.Version}} is out{{end}}</span>{{if and $.InstallSaid (not $.Installing)}}<a class="dim" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Download it instead</a>{{else if .Notes}}<button type="button" class="more-link" data-news>What's new</button>{{end}}</span>
+    <span><span data-install-said>{{with $.InstallSaid}}{{.}}{{else}}CrayonKat {{label .Version}} is out{{end}}</span>{{if and $.InstallSaid (not $.Installing)}}<a class="dim" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Download it instead</a>{{else if .Notes}}<button type="button" class="more-link" data-news>What's new</button>{{end}}</span>
     <button class="btn btn-primary btn-sm"{{if $.Installing}} disabled{{end}}>Install</button>
   </form>
   {{else}}
-  <p class="set-row set-new"><span>CrayonKat {{.Version}} is out</span><a class="btn btn-primary btn-sm" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Download</a></p>
+  <p class="set-row set-new"><span>CrayonKat {{label .Version}} is out</span><a class="btn btn-primary btn-sm" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Download</a></p>
   {{end}}{{end}}
   <form method="post" action="/admin/updates/check" class="set-row">
     <input type="hidden" name="back" value="{{.Back}}">
