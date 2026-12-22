@@ -83,8 +83,9 @@ mkdir -p "$setupDir"
 MSYS2_ARG_CONV_EXCL='*' "$iscc" /Q "/DAppVersion=${tag#v}" "/DAppExe=$(cygpath -wa "$out/CrayonKat.exe")" \
 	"/O$(cygpath -wa "$setupDir")" "$(cygpath -wa installer/crayonkat.iss)"
 [[ -f "$setup" ]] || die "Inno Setup made no $setup"
-# What Windows shows in the setup's properties, and what Settings > Apps gets.
-got="$(powershell -NoProfile -Command "(Get-Item '$(cygpath -wa "$setup")').VersionInfo.ProductVersion" | tr -d '\r')"
+# The version in the setup's file properties has to be the tag.
+# The number fields, not the text: those are what VersionInfoVersion sets.
+got="$(powershell -NoProfile -Command "\$v = (Get-Item '$(cygpath -wa "$setup")').VersionInfo; '{0}.{1}.{2}' -f \$v.FileMajorPart, \$v.FileMinorPart, \$v.FileBuildPart" | tr -d '\r')"
 [[ "$got" == "${tag#v}" ]] || die "the setup says version '$got', want ${tag#v}"
 
 go run ./cmd/makelist -version "$tag" -o dist/release.json "$out"/* "$setup"

@@ -35,7 +35,10 @@ if ($LASTEXITCODE) { Fail 'go build' }
 & $iscc /Q /DAppVersion=0.0.1 "/DAppExe=$out\CrayonKat.exe" "/O$out" installer\crayonkat.iss
 if ($LASTEXITCODE) { Fail "ISCC exited with $LASTEXITCODE" }
 $setup = Join-Path $out 'CrayonKat-Setup.exe'
-if ((Get-Item $setup).VersionInfo.ProductVersion -ne '0.0.1') { Fail 'the setup has the wrong version' }
+# The number fields, not the text: those are what VersionInfoVersion sets.
+$v = (Get-Item $setup).VersionInfo
+$got = "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart)"
+if ($got -ne '0.0.1') { Fail "the setup says version $got (text '$($v.ProductVersion)'), want 0.0.1" }
 
 function Install {
 	$p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
