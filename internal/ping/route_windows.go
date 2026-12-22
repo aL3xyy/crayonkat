@@ -47,9 +47,9 @@ func RouteTo(addr netip.Addr) (Route, error) {
 	if err := windows.GetIfEntry2Ex(windows.MibIfEntryNormalWithoutStatistics, &adapter); err != nil {
 		return Route{Router: router}, nil
 	}
-	// A tunnel without a router, like the Cloudflare 1.1.1.1 app's. Its own
-	// packets still go out through the router at home, the one to measure.
-	if !router.IsValid() && isTunnel(adapter) {
+	// A tunnel, like the Cloudflare 1.1.1.1 app's. Its own packets still go out
+	// through the router at home, the one to measure.
+	if isTunnel(adapter, router.IsValid()) {
 		return beneathTunnel()
 	}
 	return routeOn(router, adapter), nil
@@ -64,7 +64,7 @@ func routeOn(router netip.Addr, adapter windows.MibIfRow2) Route {
 	return r
 }
 
-// beneathTunnel finds the router that a tunnel runs over. Without one it's
+// beneathTunnel finds the router that a tunnel runs over. Without a way out it's
 // ErrNoNetwork: the tunnel stays when the WiFi or cable under it is gone. A
 // tunnel that blocks the home network is found by the watch, its pings to the
 // router are refused.
@@ -89,14 +89,16 @@ func beneathTunnel() (Route, error) {
 		if err := windows.GetIpInterfaceEntry(&ip); err != nil {
 			continue
 		}
-		var hop [4]byte // Right after the family and port, as it goes over the wire.
-		binary.NativeEndian.PutUint32(hop[:], row.NextHop.Data[0])
+		var ip4 [4]byte // Right after the family and port, as it goes over the wire.
+		binary.NativeEndian.PutUint32(ip4[:], row.NextHop.Data[0])
+		hop := netip.AddrFrom4(ip4)
 		routes = append(routes, tableRoute{
 			adapter: row.InterfaceIndex,
-			router:  netip.AddrFrom4(hop),
+			router:  hop,
 			metric:  row.Metric + ip.Metric,
 			up:      adapter.OperStatus == windows.IfOperStatusUp,
 			all:     row.DestinationPrefix.PrefixLength == 0,
+			tunnel:  isTunnel(adapter, !hop.IsUnspecified()),
 		})
 		adapters[row.InterfaceIndex] = adapter
 	}
@@ -115,13 +117,18 @@ const ifTypePropVirtual = 53
 
 // isTunnel tells a VPN's own adapter. Not dial-up or PPPoE, which have no
 // router either but are the connection itself, and not this machine's own.
-func isTunnel(adapter windows.MibIfRow2) bool {
+// hasRouter is whether the route through it names a router.
+func isTunnel(adapter windows.MibIfRow2, hasRouter bool) bool {
 	if isCard(adapter) {
 		return false
 	}
 	switch adapter.Type {
-	case ifTypePropVirtual, windows.IF_TYPE_TUNNEL, windows.IF_TYPE_ETHERNET_CSMACD: // The last one: TAP adapters.
-		return true
+	case ifTypePropVirtual, windows.IF_TYPE_TUNNEL:
+		return true // Some name a router, but it only exists inside the tunnel.
+	case windows.IF_TYPE_ETHERNET_CSMACD:
+		// A TAP adapter. With a router it can be a Hyper-V switch too, which the
+		// real network card sits on, and then that router is the one at home.
+		return !hasRouter
 	}
 	return false
 }

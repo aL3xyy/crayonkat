@@ -87,20 +87,26 @@ func TestBeneathTunnel(t *testing.T) {
 
 func TestIsTunnel(t *testing.T) {
 	tests := []struct {
-		name  string
-		kind  uint32
-		flags uint8
-		want  bool
+		name      string
+		kind      uint32
+		flags     uint8
+		hasRouter bool
+		want      bool
 	}{
-		{"Cloudflare's or WireGuard's", ifTypePropVirtual, 0, true},
-		{"TAP adapter", windows.IF_TYPE_ETHERNET_CSMACD, 4, true},
-		{"tunnel", windows.IF_TYPE_TUNNEL, 0, true},
-		{"network card", windows.IF_TYPE_ETHERNET_CSMACD, 1, false},
-		{"PPPoE or dial-up", windows.IF_TYPE_PPP, 0, false},
-		{"this machine", windows.IF_TYPE_SOFTWARE_LOOPBACK, 0, false},
+		{"WireGuard's", ifTypePropVirtual, 0, false, true},
+		{"Cloudflare's, with a router of its own", ifTypePropVirtual, 0, true, true},
+		{"tunnel", windows.IF_TYPE_TUNNEL, 0, false, true},
+		{"tunnel with a router of its own", windows.IF_TYPE_TUNNEL, 0, true, true},
+		{"TAP adapter", windows.IF_TYPE_ETHERNET_CSMACD, 4, false, true},
+		// It looks like a TAP adapter, but its router is the one at home.
+		{"Hyper-V switch", windows.IF_TYPE_ETHERNET_CSMACD, 0, true, false},
+		{"network card", windows.IF_TYPE_ETHERNET_CSMACD, 1, true, false},
+		{"network card without a router", windows.IF_TYPE_ETHERNET_CSMACD, 1, false, false},
+		{"PPPoE or dial-up", windows.IF_TYPE_PPP, 0, false, false},
+		{"this machine", windows.IF_TYPE_SOFTWARE_LOOPBACK, 0, false, false},
 	}
 	for _, tt := range tests {
-		if got := isTunnel(windows.MibIfRow2{Type: tt.kind, InterfaceAndOperStatusFlags: tt.flags}); got != tt.want {
+		if got := isTunnel(windows.MibIfRow2{Type: tt.kind, InterfaceAndOperStatusFlags: tt.flags}, tt.hasRouter); got != tt.want {
 			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
 		}
 	}

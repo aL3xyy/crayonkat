@@ -22,8 +22,8 @@ type Route struct {
 	// Router is where they go first. It isn't valid if there's none, like
 	// with some VPNs.
 	Router netip.Addr
-	// Tunnel: the traffic goes through a tunnel without a router of its own,
-	// like the Cloudflare 1.1.1.1 app's, and Router is the one it runs over.
+	// Tunnel: the traffic goes through a tunnel, like the Cloudflare 1.1.1.1
+	// app's, and Router is the one it runs over.
 	Tunnel bool
 	Link   Link
 	Speed  uint64 // Of the cable or WiFi, in bits per second. 0 if it isn't known.

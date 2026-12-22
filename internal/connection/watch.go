@@ -111,7 +111,7 @@ type Watch struct {
 	places  []place            // Whoever changes the length calls cancel too, see ping.
 	looked  time.Time          // When the router was last looked up.
 	link    ping.Link
-	tunnel  bool // Through a tunnel without a router, see ping.Route.
+	tunnel  bool // Through a tunnel, see ping.Route.
 	network int  // Counts up with every other network, so a slow check can tell.
 	shown   steady
 
