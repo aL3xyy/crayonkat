@@ -565,6 +565,48 @@ input:focus,select:focus{outline:2px solid transparent;border-radius:var(--r-pil
 .pick:not(:has(img)) .rm{display:none}
 .pick .pic img{transition:opacity calc(.25s*var(--t)),transform calc(.3s*var(--t)) var(--ease)}
 .pick:has(.rm :checked) .pic img{opacity:0;transform:scale(.6)}
+/* A dropdown, see ckDrop. The pill itself grows into the list. */
+.drop{position:relative;z-index:5;flex:none;height:44px}
+.drop-box{position:absolute;inset:0 0 auto;border:1px solid var(--line);border-radius:22px;background:var(--surface);overflow:clip;transition:box-shadow calc(.3s*var(--t)),border-color calc(.2s*var(--t))}
+.drop-box:hover,.drop.open .drop-box{border-color:color-mix(in srgb,var(--edge) 45%,var(--line))}
+.drop.open .drop-box{box-shadow:0 16px 40px rgb(0 0 0/.22)}
+.drop-box:has(:focus-visible){outline:2px solid var(--text);outline-offset:2px}
+.drop-b,.drop-o{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:11px;align-items:center;width:100%;height:42px;padding:0 15px 0 13px;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.drop-b{border:0;background:none;outline:none}
+.drop-b>span,.drop-o>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drop svg{display:block;width:20px;height:20px}
+.drop .ln{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.drop .drop-v{width:16px;height:16px;color:var(--text-3);transition:transform calc(.35s*var(--t)) var(--ease)}
+.drop.open .drop-v{transform:rotate(180deg)}
+.drop-w{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows calc(.35s*var(--t)) var(--ease),visibility calc(.35s*var(--t))}
+.drop.open .drop-w{grid-template-rows:1fr;visibility:visible}
+.drop-l{position:relative;min-height:0;max-height:min(440px,70vh);overflow:hidden;scrollbar-width:thin}
+.drop.long .drop-l{overflow:hidden auto}
+.drop-l::before{content:"";display:block;height:1px;margin:0 14px 5px;background:var(--line)}
+.drop-l::after{content:"";display:block;height:5px}
+.drop-o{position:relative;padding:0 11px 0 13px;opacity:0;transform:translateY(calc(-10px*var(--from,1)));transition:opacity calc(.15s*var(--t)),transform calc(.35s*var(--t)) var(--ease)}
+.drop.open .drop-o{opacity:1;transform:none;transition-delay:calc(var(--n)*.025s*var(--t))}
+.drop-o[aria-selected=true]{font-weight:500}
+.drop-o .num{font-size:14px;font-weight:400}
+/* The outline is only seen with a Windows contrast theme, which drops the background. */
+.drop-m{position:absolute;top:6px;left:5px;right:5px;height:42px;border-radius:17px;background:var(--hover);outline:2px solid transparent;outline-offset:-2px;transform:translateY(calc(var(--at,0)*42px));transition:transform calc(.22s*var(--t)) var(--ease)}
+/* with no room below it grows up */
+.drop.up{--from:-1}
+.drop.up .drop-box{inset:auto 0 0;display:flex;flex-direction:column-reverse}
+.drop.up .drop-l::before{display:none}
+.drop.up .drop-m{top:0}
+.drop.up .drop-l{border-bottom:1px solid var(--line)}
+/* in a form it looks like the other fields */
+.field .drop{height:46px}
+.field .drop.open{z-index:6}
+.field .drop-box{border-color:var(--edge);border-radius:23px;background:var(--tile)}
+.field .drop-b{height:44px;padding:0 17px}
+.field .drop-o{padding:0 17px}
+.field .drop-m{background:light-dark(#fff,var(--chip-2))}
+.field .drop :is(i,.drop-c){color:var(--text-3)}
+.field .drop-o[aria-selected=true] i{color:var(--text)}
+.drop-c{width:16px;height:16px;opacity:0}
+.drop-o[aria-selected=true] .drop-c{opacity:1}
 .hint{margin:0;font-size:13.5px;color:var(--text-3)}
 code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--tile);color:var(--text-2);padding:2px 7px;border-radius:8px}
 .bad input,.bad select{border-color:var(--down-t)}
@@ -966,6 +1008,89 @@ settings-script then sends them without leaving the page. */}}
   </section>
   </div>
 {{end}}
+
+{{/* ckDrop makes a dropdown that's drawn by the page. It has the keys of a real
+one. The focus stays on the button, the list only marks a row. */}}
+{{define "drop-script"}}<script>
+function ckDrop(box,how){
+  var button=box.querySelector(".drop-b"),list=box.querySelector(".drop-l"),items=[],at=0,typed="",typedAt=0,ease="cubic-bezier(.2,.8,.2,1)";
+  function rows(){return Array.from(list.querySelectorAll(".drop-o"))}
+  function isOpen(){return box.classList.contains("open")}
+  function mark(i){
+    at=Math.max(0,Math.min(items.length-1,i));
+    var row=rows()[at];
+    list.style.setProperty("--at",at);
+    button.setAttribute("aria-activedescendant",row.id);
+    return row;
+  }
+  // Only a list that's too long scrolls. Always allowing it shows a scrollbar
+  // while a short one is still opening. Gives the height it will have.
+  function size(){
+    var all=list.scrollHeight,most=Math.min(440,innerHeight*.7);
+    box.classList.toggle("long",all>most);
+    return Math.min(all,most);
+  }
+  function chosen(id){
+    var it=items.find(function(x){return x.id===id});
+    if(!it)return;
+    rows().forEach(function(o){o.setAttribute("aria-selected",o.dataset.id===id)});
+    if(button.dataset.id===id)return;
+    var first=!button.dataset.id,name=button.querySelector("span"),pic=button.querySelector("i");
+    button.dataset.id=id;name.textContent=it.name;pic.innerHTML=how.icon(id);
+    if(!first&&ckMotion.on())[pic,name].forEach(function(el){el.animate({opacity:[0,1],transform:["translateY(8px)","none"]},{duration:ckMotion.ms(300),easing:ease})});
+  }
+  function fill(all){
+    items=all;
+    list.replaceChildren(Object.assign(document.createElement("i"),{className:"drop-m"}));
+    all.forEach(function(it,i){
+      var o=document.createElement("div"),pic=document.createElement("i"),name=document.createElement("span"),end=document.createElement("span");
+      o.className="drop-o";o.id=box.id+"-o"+i;o.dataset.id=it.id;o.setAttribute("role","option");o.style.setProperty("--n",i);
+      pic.innerHTML=how.icon(it.id);name.textContent=it.name;end.innerHTML=how.end||"";
+      o.append(pic,name,end);list.append(o);
+    });
+    if(how.opens)how.opens();
+    if(isOpen()){size();mark(at)}
+  }
+  function open(yes){
+    if(yes===isOpen()||yes&&!items.length)return;
+    if(yes){
+      if(how.opens)how.opens();
+      // Up when it only fits there. The top bar covers the first 80 pixels.
+      var r=box.getBoundingClientRect(),h=size();
+      box.classList.toggle("up",r.bottom+h>innerHeight&&r.top-80>h);
+    }
+    box.classList.toggle("open",yes);button.setAttribute("aria-expanded",yes);
+    if(!yes){button.removeAttribute("aria-activedescendant");return}
+    var row=mark(items.findIndex(function(it){return it.id===button.dataset.id}));
+    list.scrollTop=row.offsetTop-innerHeight*.35; // Does nothing to a list that fits.
+  }
+  function pick(i){var id=items[i].id;chosen(id);open(false);how.pick(id)}
+  button.addEventListener("click",function(){open(!isOpen())});
+  button.addEventListener("blur",function(){open(false)});
+  list.addEventListener("pointermove",function(e){var o=e.target.closest(".drop-o"),i=rows().indexOf(o);if(o&&i!==at)mark(i)});
+  list.addEventListener("mousedown",function(e){e.preventDefault()}); // Or the button loses the focus.
+  list.addEventListener("click",function(e){var o=e.target.closest(".drop-o");if(o)pick(rows().indexOf(o))});
+  document.addEventListener("pointerdown",function(e){if(!box.contains(e.target))open(false)});
+  button.addEventListener("keydown",function(e){
+    var k=e.key,typing=typed&&Date.now()-typedAt<800,to={ArrowDown:at+1,ArrowUp:at-1,Home:0,End:items.length-1}[k];
+    if(e.ctrlKey||e.altKey||e.metaKey)return;
+    if(k==="Escape"&&isOpen())open(false);
+    else if((k==="Enter"||k===" "&&!typing)&&isOpen())pick(at);
+    else if(to!==undefined){if(isOpen())mark(to).scrollIntoView({block:"nearest"});else open(true)}
+    else if(k.length===1&&(k!==" "||typing)){ // The first letters of a name.
+      typed=(typing?typed:"")+k.toLowerCase();typedAt=Date.now();
+      var hit=items.findIndex(function(it){return it.name.toLowerCase().indexOf(typed)===0});
+      open(true);if(hit>=0)mark(hit).scrollIntoView({block:"nearest"});
+    }else return;
+    e.preventDefault();
+  });
+  return {
+    rows:rows,isOpen:isOpen,fill:fill,chosen:chosen,
+    // The icons that weren't there yet.
+    icons:function(){rows().concat(button).forEach(function(o){var pic=o.querySelector("i");if(!pic.firstChild)pic.innerHTML=how.icon(o.dataset.id)})}
+  };
+}
+</script>{{end}}
 
 {{/* Retracting the sidebar, and pinning pages to the top. Without scripts the
 pins still work as plain forms. */}}

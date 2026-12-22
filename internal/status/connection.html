@@ -95,29 +95,8 @@ asks for "connection-live" every second and copies what changed. */}}
 .cx .toast{z-index:2}
 .pc-h{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:14px}
 .pc-h>div:first-child{flex:1 1 180px}
-/* What the chart shows. The pill itself grows into the list. */
-.pick{position:relative;z-index:5;flex:none;width:248px;height:44px}
-.pick-box{position:absolute;inset:0 0 auto;border:1px solid var(--line);border-radius:22px;background:var(--surface);overflow:clip;transition:box-shadow calc(.3s*var(--t)),border-color calc(.2s*var(--t))}
-.pick-box:hover,.pick.open .pick-box{border-color:color-mix(in srgb,var(--edge) 45%,var(--line))}
-.pick.open .pick-box{box-shadow:0 16px 40px rgb(0 0 0/.22)}
-.pick-box:has(:focus-visible){outline:2px solid var(--text);outline-offset:2px}
-.pick-b,.pick-o{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:11px;align-items:center;width:100%;height:42px;padding:0 15px 0 13px;color:var(--text);font:inherit;text-align:left;cursor:pointer}
-.pick-b{border:0;background:none;outline:none}
-.pick-b>span,.pick-o>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pick svg{display:block;width:20px;height:20px}
-.pick .ln{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.pick .pick-v{width:16px;height:16px;color:var(--text-3);transition:transform calc(.35s*var(--t)) var(--ease)}
-.pick.open .pick-v{transform:rotate(180deg)}
-.pick-w{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows calc(.35s*var(--t)) var(--ease),visibility calc(.35s*var(--t))}
-.pick.open .pick-w{grid-template-rows:1fr;visibility:visible}
-.pick-l{position:relative;min-height:0;max-height:min(440px,70vh);overflow:hidden auto;scrollbar-width:thin}
-.pick-l::before{content:"";display:block;height:1px;margin:0 14px 5px;background:var(--line)}
-.pick-l::after{content:"";display:block;height:5px}
-.pick-o{position:relative;padding:0 11px 0 13px;opacity:0;transform:translateY(-10px);transition:opacity calc(.15s*var(--t)),transform calc(.35s*var(--t)) var(--ease)}
-.pick.open .pick-o{opacity:1;transform:none;transition-delay:calc(var(--n)*.025s*var(--t))}
-.pick-o[aria-selected=true]{font-weight:500}
-.pick-o .num{font-size:14px;font-weight:400}
-.pick-m{position:absolute;top:6px;left:5px;right:5px;height:42px;border-radius:17px;background:var(--hover);transform:translateY(calc(var(--at,0)*42px));transition:transform calc(.22s*var(--t)) var(--ease)}
+/* What the chart shows. */
+.pc .drop{width:248px}
 .legend{display:flex;flex-wrap:wrap;gap:4px 22px;min-height:24px;margin-bottom:12px;color:var(--text-3);font-size:13.5px}
 .legend b{color:var(--text);font-size:15px;font-weight:500}
 .k-w::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:3px;background:light-dark(rgb(0 0 0/.22),rgb(255 255 255/.22))}
@@ -384,7 +363,7 @@ asks for "connection-live" every second and copies what changed. */}}
 </main>
 {{template "enter-script"}}
 {{template "theme-script"}}
-{{if .On}}{{template "connection-script" .}}{{end}}
+{{if .On}}{{template "drop-script"}}{{template "connection-script" .}}{{end}}
 </body>
 </html>{{end}}
 
@@ -426,9 +405,9 @@ asks for "connection-live" every second and copies what changed. */}}
 
 {{define "connection-chart"}}<section class="card pc js-only" id="pc" aria-labelledby="pc-t">
     <div class="pc-h"><div><h2 id="pc-t">Ping chart</h2><span class="dim" id="pc-sub"></span></div>
-      <div class="pick" id="pc-place"><div class="pick-box">
-        <button type="button" class="pick-b" role="combobox" aria-label="Ping to" aria-haspopup="listbox" aria-expanded="false" aria-controls="pc-list"><i></i><span></span><svg class="ln pick-v" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
-        <div class="pick-w"><div class="pick-l" id="pc-list" role="listbox" aria-label="Ping to"></div></div>
+      <div class="drop" id="pc-place"><div class="drop-box">
+        <button type="button" class="drop-b" role="combobox" aria-label="Ping to" aria-haspopup="listbox" aria-expanded="false" aria-controls="pc-list"><i></i><span></span><svg class="ln drop-v" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
+        <div class="drop-w"><div class="drop-l" id="pc-list" role="listbox" aria-label="Ping to"></div></div>
       </div></div>
       <div class="seg" id="pc-range" role="radiogroup" aria-label="How far back"><i aria-hidden="true"></i><button type="button" role="radio" data-range="live" aria-checked="true">10 min</button><button type="button" role="radio" data-range="day" aria-checked="false">24 hours</button><button type="button" role="radio" data-range="month" aria-checked="false">30 days</button></div></div>
     <div class="legend" id="pc-legend"></div>
@@ -835,75 +814,32 @@ asks for "connection-live" every second and copies what changed. */}}
     tip.innerHTML=time+": "+(!x?"not measured":x.avg===null?"no answer":range==="live"?inColor(x.avg):inColor(x.avg)+", worst "+inColor(x.worst)+(x.lost?", "+x.lost+"% packet loss":""));
   }
   // What to show. The focus stays on the button, the list only marks a row.
-  var pick=byId("pc-place"),places=[],at=0,typed="",typedAt=0;
-  function part(q){return pick.querySelector(q)}
-  function rows(){return Array.from(pick.querySelectorAll(".pick-o"))}
+  var drop=byId("pc")&&ckDrop(byId("pc-place"),{icon:icon,opens:levels,pick:function(id){place=id;look()}}),places="";
   function icon(id){
     var lines={router:'<rect x="2.5" y="10.5" width="15" height="6" rx="2"/><path d="M6 13.5h.01M9 13.5h.01M14 10.5v-3M11 5.5a4.2 4.2 0 0 1 6 0"/>',internet:'<circle cx="10" cy="10" r="7.5"/><path d="M2.5 10h15M10 2.5c5 5 5 10 0 15M10 2.5c-5 5-5 10 0 15"/>'}[id];
     if(lines)return '<svg class="ln" viewBox="0 0 20 20" aria-hidden="true">'+lines+"</svg>";
     var row=byId("pick-"+id);
     return row?row.querySelector(".pic").innerHTML:"";
   }
-  function mark(i){
-    at=Math.max(0,Math.min(places.length-1,i));
-    var row=rows()[at];
-    part(".pick-l").style.setProperty("--at",at);
-    part(".pick-b").setAttribute("aria-activedescendant",row.id);
-    return row;
-  }
-  function chosen(id){
-    var p=places.find(function(x){return x.id===id}),b=part(".pick-b");
-    if(!p)return;
-    rows().forEach(function(o){o.setAttribute("aria-selected",o.dataset.id===id)});
-    if(b.dataset.id===id)return;
-    var first=!b.dataset.id,name=b.querySelector("span"),pic=b.querySelector("i");
-    b.dataset.id=id;name.textContent=p.name;pic.innerHTML=icon(id);
-    if(!first)[pic,name].forEach(function(el){move(el,{opacity:[0,1],transform:["translateY(8px)","none"]},300)});
-  }
-  function fill(list){
-    places=list;
-    part(".pick-l").replaceChildren(Object.assign(document.createElement("i"),{className:"pick-m"}));
-    list.forEach(function(p,i){
-      var o=document.createElement("div"),pic=document.createElement("i"),name=document.createElement("span"),ping=document.createElement("span");
-      o.className="pick-o";o.id="pc-o"+i;o.dataset.id=p.id;o.setAttribute("role","option");o.style.setProperty("--n",i);
-      pic.innerHTML=icon(p.id);name.textContent=p.name;
-      o.append(pic,name,ping);part(".pick-l").append(o);
-    });
-    levels();if(isOpen())mark(at);
-  }
   // The pings are on the page already, a bit further up or down.
   function levels(){
-    rows().forEach(function(o){
+    drop.rows().forEach(function(o){
       var from=byId(o.dataset.id+"-ping"),to=o.lastChild;
       if(!from)return;
       to.className="num "+(from.className.match(/ms-\w+/)||[""])[0];to.textContent=from.textContent;
     });
   }
-  // A new server can be in here before its row with the logo is on the page.
-  function pics(){
-    rows().concat(part(".pick-b")).forEach(function(o){var pic=o.querySelector("i");if(!pic.firstChild)pic.innerHTML=icon(o.dataset.id)});
-  }
-  function isOpen(){return pick.classList.contains("open")}
-  function open(yes){
-    if(yes===isOpen()||yes&&!places.length)return;
-    pick.classList.toggle("open",yes);part(".pick-b").setAttribute("aria-expanded",yes);
-    if(!yes){part(".pick-b").removeAttribute("aria-activedescendant");return}
-    levels();
-    var now=places.findIndex(function(p){return p.id===part(".pick-b").dataset.id});
-    var row=mark(now),l=part(".pick-l");
-    l.scrollTop=l.scrollHeight>innerHeight*.7?row.offsetTop-innerHeight*.35:0; // Only a low window has to scroll.
-  }
-  function choosePlace(i){place=places[i].id;chosen(place);open(false);look()}
   function look(){
     if(document.hidden)return;
     var mine=++turn;asked=Date.now();
     fetch("/admin/connection/chart?"+new URLSearchParams({place:place,range:range}),{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){
       if(mine!==turn)return; // Something else was picked meanwhile.
       data=d;
-      if(JSON.stringify(d.places)!==JSON.stringify(places))fill(d.places);
-      chosen(d.place);
-      pics();
-      if(isOpen())levels();
+      if(JSON.stringify(d.places)!==places){places=JSON.stringify(d.places);drop.fill(d.places)}
+      drop.chosen(d.place);
+      // A new server can be in here before its row with the logo is on the page.
+      drop.icons();
+      if(drop.isOpen())levels();
       draw();
     }).catch(function(){}); // The headline says when CrayonKat is gone.
   }
@@ -914,25 +850,6 @@ asks for "connection-live" every second and copies what changed. */}}
   }
   if(byId("pc")){ // Not there if this computer can't ping.
     byId("pc-range").addEventListener("click",function(e){var b=e.target.closest("button");if(b)pickRange(b)});
-    part(".pick-b").addEventListener("click",function(){open(!isOpen())});
-    part(".pick-l").addEventListener("pointermove",function(e){var o=e.target.closest(".pick-o");if(o&&rows().indexOf(o)!==at)mark(rows().indexOf(o))});
-    part(".pick-l").addEventListener("mousedown",function(e){e.preventDefault()}); // Or the button loses the focus.
-    part(".pick-l").addEventListener("click",function(e){var o=e.target.closest(".pick-o");if(o)choosePlace(rows().indexOf(o))});
-    part(".pick-b").addEventListener("blur",function(){open(false)});
-    document.addEventListener("pointerdown",function(e){if(!pick.contains(e.target))open(false)});
-    part(".pick-b").addEventListener("keydown",function(e){
-      var k=e.key,typing=typed&&Date.now()-typedAt<800,to={ArrowDown:at+1,ArrowUp:at-1,Home:0,End:places.length-1}[k];
-      if(e.ctrlKey||e.altKey||e.metaKey)return;
-      if(k==="Escape"&&isOpen())open(false);
-      else if((k==="Enter"||k===" "&&!typing)&&isOpen())choosePlace(at);
-      else if(to!==undefined){if(isOpen())mark(to).scrollIntoView({block:"nearest"});else open(true)}
-      else if(k.length===1&&(k!==" "||typing)){ // The first letters of a name.
-        typed=(typing?typed:"")+k.toLowerCase();typedAt=Date.now();
-        var hit=places.findIndex(function(p){return p.name.toLowerCase().indexOf(typed)===0});
-        open(true);if(hit>=0)mark(hit).scrollIntoView({block:"nearest"});
-      }else return;
-      e.preventDefault();
-    });
     // A click on a box shows its pings.
     live.addEventListener("click",function(e){
       var hop=e.target.closest(".hop");

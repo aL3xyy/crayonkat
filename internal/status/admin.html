@@ -177,7 +177,7 @@ glides into its place from wherever it was let go. */}}
     </div>
     <div class="field">
       <label for="kind">Type</label>
-      <select id="kind" name="kind">{{range .Kinds}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+      <select id="kind" name="kind" data-drop>{{range .Kinds}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
     </div>
     {{if .Games}}<div class="field game-only{{if .AddressErr}} bad{{end}}">
       <label for="server">Server</label>
@@ -205,7 +205,7 @@ glides into its place from wherever it was let go. */}}
     </div>
     <div class="field{{if .IntervalErr}} bad{{end}}">
       <label for="interval">Check every</label>
-      <select id="interval" name="interval">{{range .Intervals}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+      <select id="interval" name="interval" data-drop>{{range .Intervals}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
       {{with .IntervalErr}}<p class="err" id="interval-err">{{.}}</p>{{end}}
     </div>
     <div class="actions">
@@ -229,7 +229,41 @@ glides into its place from wherever it was let go. */}}
 </main>
 {{template "enter-script"}}
 {{template "theme-script"}}
+{{template "drop-script"}}
 <script>
+// Draws the short lists over their selects. Those stay in the page: they hold
+// the value, and without scripts they're what there is.
+(function(){
+  var icons={
+    website:'<circle cx="10" cy="10" r="7.5"/><path d="M2.5 10h15M10 2.5c5 5 5 10 0 15M10 2.5c-5 5-5 10 0 15"/>',
+    port:'<rect x="2.5" y="3" width="15" height="14" rx="2.5"/><path d="M6 13.5v-5h2v-2h4v2h2v5zM8.7 13.500v-2M11.3 13.500v-2"/>',
+    dns:'<path d="M5 4h8.500l2.5 2-2.5 2H5zM15 10.500H6.500L4 12.500l2.5 2H15zM10 2v2M10 8v2.500M10 14.500V18"/>',
+    cert:'<rect x="3.5" y="8.5" width="13" height="9" rx="2.5"/><path d="M6.5 8.500V6a3.5 3.5 0 0 1 7 0v2.500M10 12v2"/>',
+    game:'<path d="M6 5.500h8a4 4 0 0 1 3.9 3.200l.8 4a2.2 2.2 0 0 1-3.9 1.900L13.2 12.500H6.800l-1.6 2.100a2.2 2.2 0 0 1-3.9-1.900l.8-4A4 4 0 0 1 6 5.500zM6.5 7.500v3M5 9h3M12.5 9.800h.01M14.5 8.200h.01"/>'
+  };
+  document.querySelectorAll("select[data-drop]").forEach(function(select){
+    var box=document.createElement("div"),label=document.querySelector('label[for="'+select.id+'"]'),options=Array.from(select.options);
+    box.className="drop";box.id=select.id+"-drop";label.id=select.id+"-label";
+    box.innerHTML='<div class="drop-box"><button type="button" class="drop-b" role="combobox" aria-haspopup="listbox" aria-expanded="false"><i></i><span></span><svg class="ln drop-v" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button><div class="drop-w"><div class="drop-l" role="listbox"></div></div></div>';
+    var button=box.querySelector(".drop-b"),list=box.querySelector(".drop-l");
+    button.id=select.id+"-button";list.id=select.id+"-list";
+    button.setAttribute("aria-controls",list.id);button.setAttribute("aria-labelledby",label.id);list.setAttribute("aria-labelledby",label.id);
+    label.htmlFor=button.id;select.hidden=true;select.after(box);
+    var drop=ckDrop(box,{
+      end:'<svg class="ln drop-c" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.500l3.5 3.500L13 4.5"/></svg>',
+      // A time has no icon, so it's a clock whose hand moves on with every row.
+      icon:function(id){
+        var turn=360/options.length*options.findIndex(function(o){return o.value===id});
+        return '<svg class="ln" viewBox="0 0 20 20" aria-hidden="true">'+(icons[id]||'<circle cx="10" cy="10" r="7.5"/><path d="M10 10V5" transform="rotate('+turn+' 10 10)"/><path d="M10 10h.01"/>')+"</svg>";
+      },
+      pick:function(id){select.value=id;select.dispatchEvent(new Event("change",{bubbles:true}))}
+    });
+    drop.fill(options.map(function(o){return {id:o.value,name:o.text}}));
+    drop.chosen(select.value);
+    // Going back in the browser can bring back what was picked before.
+    addEventListener("pageshow",function(){drop.chosen(select.value)});
+  });
+})();
 // Cuts the picked picture to a small square right here, so any size and any
 // type the browser can show works, and it's seen before saving.
 (function(){
