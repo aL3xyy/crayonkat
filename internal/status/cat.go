@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"maps"
 	"slices"
+	"strings"
 )
 
 // The cat SVGs are drawn by a generator outside this repo and committed as
@@ -34,9 +35,13 @@ func loadCats() map[string]template.HTML {
 		if err != nil {
 			panic(err)
 		}
+		// One group around all of it, for the page to move the cat as a whole.
+		svg := string(b)
+		start, end := strings.Index(svg, "<g"), strings.LastIndex(svg, "</svg>")
+		svg = svg[:start] + `<g class="rise">` + svg[start:end] + "</g></svg>"
 		// Safe to mark as HTML: these are this package's own files, never
 		// anything a visitor or a monitor name can put there.
-		out[mood] = template.HTML(b)
+		out[mood] = template.HTML(svg)
 	}
 	return out
 }

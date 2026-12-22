@@ -47,6 +47,13 @@ func TestDNSSection(t *testing.T) {
 	if d.picked != "quad9" || d.compared != 1 {
 		t.Errorf("picked %q, compared %d times", d.picked, d.compared)
 	}
+	if !strings.Contains(do(h, "GET", "/admin/dns", nil).Body.String(), `data-pick="reset" disabled`) {
+		t.Error("something to reset, though nothing was changed")
+	}
+	d.status.Changed, d.status.Before = true, "Automatic"
+	if body := do(h, "GET", "/admin/dns", nil).Body.String(); strings.Contains(body, `data-pick="reset" disabled`) || !strings.Contains(body, "Back to what this PC had: Automatic") {
+		t.Errorf("no way back: %s", body)
+	}
 	d.err = errors.New("it went wrong")
 	if body := do(h, "POST", "/admin/dns", url.Values{"pick": {"auto"}}).Body.String(); !strings.Contains(body, "It went wrong.") {
 		t.Errorf("the reason is missing: %s", body)

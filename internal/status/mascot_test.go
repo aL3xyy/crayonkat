@@ -94,3 +94,17 @@ func TestMascotSaved(t *testing.T) {
 		t.Errorf("%q on top", got)
 	}
 }
+
+// Every cat rises into its box as one piece, so its layers stay free for their
+// own animations.
+func TestCatsRise(t *testing.T) {
+	for name, svg := range cats {
+		s := string(svg)
+		if strings.Count(s, `<g class="rise">`) != 1 || !strings.HasSuffix(strings.TrimSpace(s), "</g></svg>") {
+			t.Errorf("%s doesn't rise", name)
+		}
+		if strings.Index(s, `<g class="rise">`) > strings.Index(s, "<path") {
+			t.Errorf("%s: a part of it stays behind", name)
+		}
+	}
+}

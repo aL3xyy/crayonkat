@@ -322,3 +322,139 @@ func TestPickCompletesHalf(t *testing.T) {
 		t.Errorf("without IPv6: %q", got)
 	}
 }
+
+// Reset goes back to what the PC had before the first change, not the last.
+func TestReset(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		had   []netip.Addr
+		fixed bool
+		on    string
+		was   string
+	}{
+		{"automatic", nil, false, Auto, "Automatic"},
+		{"one set by hand", addrs("94.140.14.14"), false, Own, "94.140.14.14"},
+		{"Google", addrs("8.8.8.8", "8.8.4.4"), false, "google", "Google"},
+		{"none on a fixed address", nil, true, Auto, "None"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				path := filepath.Join(t.TempDir(), "dns.json")
+				now := cable()
+				now.set, now.fixed = c.had, c.fixed
+				f := &fake{now: now}
+				s := newSwitch(path, f, nil)
+				if st := s.Status(); st.Changed {
+					t.Error("changed before anything was picked")
+				}
+				pick(t, s, "cloudflare")
+				s = newSwitch(path, f, nil) // Also after a restart.
+				pick(t, s, "quad9")
+				if st := s.Status(); !st.Changed || st.Before != c.was {
+					t.Errorf("changed %v, before %q, want %q", st.Changed, st.Before, c.was)
+				}
+				pick(t, s, Reset)
+				if st := s.Status(); !slices.Equal(f.now.set, c.had) || on(st) != c.on || st.Changed || st.Err != nil {
+					t.Errorf("after the reset: %v, %+v", f.now.set, st)
+				}
+				if err := s.Pick(Reset); err != nil || s.Status().Busy {
+					t.Errorf("a second reset: %v", err)
+				}
+			})
+		})
+	}
+}
+
+// Clicking No changes nothing, so what to go back to stays too.
+func TestResetAfterNo(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fake{now: cable()}
+		s := newSwitch("", f, nil)
+		no := func(id string) {
+			f.mu.Lock()
+			f.err = elevate.ErrDeclined
+			f.mu.Unlock()
+			pick(t, s, id)
+			f.mu.Lock()
+			f.err = nil
+			f.mu.Unlock()
+		}
+		no("google")
+		if s.Status().Changed {
+			t.Error("changed by a No")
+		}
+		pick(t, s, "google")
+		no("quad9")
+		pick(t, s, "quad9")
+		if st := s.Status(); st.Before != "Automatic" {
+			t.Errorf("before: %q", st.Before)
+		}
+	})
+}
+
+// Someone changes it in the Windows settings later. That's what counts then.
+func TestResetAfterWindowsChange(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fake{now: cable()}
+		s := newSwitch("", f, nil)
+		pick(t, s, "google")
+		f.set(addrs("192.168.1.9"))
+		if s.Status().Changed {
+			t.Error("the change in Windows wasn't ours")
+		}
+		pick(t, s, "quad9")
+		if st := s.Status(); st.Before != "192.168.1.9" {
+			t.Errorf("before: %q", st.Before)
+		}
+	})
+}
+
+// However a change ends, what the PC had at first isn't lost.
+func TestResetAfterTrouble(t *testing.T) {
+	before := addrs("1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001")
+	full := append(addrs("8.8.8.8", "8.8.4.4"), addrs("2001:4860:4860::8888", "2001:4860:4860::8844")...)
+	for _, c := range []struct {
+		name string
+		// What Windows has in the end, and if CrayonKat was closed meanwhile.
+		ends    []netip.Addr
+		restart bool
+	}{
+		{"taken, but too late to see it", full, false},
+		{"only IPv4 was taken", slices.Concat(only4(full), only6(before)), false},
+		{"closed before the answer, not taken", before, true},
+		{"closed before the answer, taken", full, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				path := filepath.Join(t.TempDir(), "dns.json")
+				now := cable()
+				now.ipv6 = true
+				f := &fake{now: now}
+				s := newSwitch(path, f, nil)
+				pick(t, s, "cloudflare")
+				f.mu.Lock()
+				f.stuck = true
+				f.mu.Unlock()
+				if err := s.Pick("google"); err != nil {
+					t.Fatal(err)
+				}
+				if c.restart {
+					s = newSwitch(path, f, nil)
+				}
+				time.Sleep(time.Minute)
+				f.set(c.ends)
+				f.mu.Lock()
+				f.stuck = false
+				f.mu.Unlock()
+				if st := s.Status(); !st.Changed || st.Before != "Automatic" {
+					t.Errorf("changed %v, before %q", st.Changed, st.Before)
+				}
+				pick(t, s, "quad9")
+				pick(t, s, Reset)
+				if f.now.set != nil {
+					t.Errorf("reset to %v", f.now.set)
+				}
+			})
+		})
+	}
+}

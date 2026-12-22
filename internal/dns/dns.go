@@ -23,18 +23,17 @@ import (
 // HelperFlag comes before the helper's one argument.
 const HelperFlag = "-dns-helper"
 
-// IDs of the two choices that aren't a service.
+// IDs of the choices that aren't a service.
 const (
-	Auto = "auto" // What the router hands out.
-	Own  = "own"  // What someone had set by hand before.
+	Reset = "reset" // Back to what was there before CrayonKat changed it.
+	Auto  = "auto"  // What the router hands out.
+	Own   = "own"   // What someone had set by hand before.
 )
 
 var (
 	// ErrDeclined means someone clicked No when Windows asked.
 	ErrDeclined = errors.New("windows needs your OK to change the DNS. Pick it again and click Yes")
 	ErrTunnel   = errors.New("your VPN picks the DNS while it's on. Turn it off to change it here")
-	errDialed   = errors.New("a VPN or dial-up connection picks the DNS itself")
-	errNetwork  = errors.New("this WiFi network has its own DNS in the Windows settings. Change it there")
 	ErrBusy     = errors.New("windows is still asking about the last change")
 	ErrUnknown  = errors.New("no such DNS")
 	errNoAuto   = errors.New("this PC has a fixed IP address, so your router gives it no DNS")
@@ -94,9 +93,26 @@ type Choice struct {
 type Status struct {
 	Card    string // What Windows calls the adapter.
 	Choices []Choice
-	Busy    bool  // Windows is asking, or it isn't done yet.
-	Locked  error // Why it can't be changed from here.
+	Busy    bool   // Windows is asking, or it isn't done yet.
+	Changed bool   // By CrayonKat, so Reset can put it back.
+	Before  string // What the PC had, in words.
+	Locked  error  // Why it can't be changed from here.
 	Err     error
+}
+
+// change is what CrayonKat did to an adapter. It's saved, to go back after a
+// restart too. No servers means automatic.
+type change struct {
+	Before []netip.Addr `json:"before"` // Before the first one.
+	Was    []netip.Addr `json:"was"`    // Right before the latest one.
+	Set    []netip.Addr `json:"set"`    // The latest one.
+}
+
+// left is true for servers this change can have left behind. It's written before
+// Windows asks, and nobody may be there anymore to see how it ended. So it can
+// be the old ones, the new ones, or the new ones for IPv4 only.
+func (c change) left(set []netip.Addr) bool {
+	return slices.Equal(set, c.Set) || slices.Equal(set, c.Was) || slices.Equal(set, slices.Concat(only4(c.Set), only6(c.Was)))
 }
 
 // Switch changes the DNS. Make one with New.
@@ -109,7 +125,7 @@ type Switch struct {
 	mu    sync.Mutex
 	busy  bool
 	err   error
-	own   map[string][]netip.Addr // By adapter. Never changed in place.
+	saved map[string]change // By adapter. Never changed in place.
 	times map[netip.Addr]time.Duration
 }
 
@@ -120,10 +136,10 @@ func newSwitch(path string, sys system, lookUp func(context.Context, string) (ti
 	}
 	data, err := os.ReadFile(path)
 	if err == nil {
-		err = json.Unmarshal(data, &s.own)
+		err = json.Unmarshal(data, &s.saved)
 	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		s.own = nil
+		s.saved = nil
 		slog.Warn("saved DNS unreadable", "file", path, "err", err)
 	}
 	return s
@@ -136,10 +152,39 @@ func (s *Switch) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := Status{Card: c.name, Busy: s.busy, Locked: c.locked, Err: s.err, Choices: s.choices(c)}
+	if last, ok := s.last(c); ok {
+		st.Changed, st.Before = true, words(c, last.Before)
+	}
 	if err != nil {
 		st.Err, st.Choices = err, nil
 	}
 	return st
+}
+
+// last is what CrayonKat did to this adapter. It doesn't count anymore once
+// someone changed it in the Windows settings. Needs s.mu.
+func (s *Switch) last(c card) (change, bool) {
+	last, ok := s.saved[c.id]
+	if !ok || !last.left(c.set) || slices.Equal(last.Before, c.set) {
+		return change{}, false
+	}
+	return last, true
+}
+
+// words says which DNS these servers are.
+func words(c card, servers []netip.Addr) string {
+	c.set = servers
+	switch id := chosen(c); id {
+	case Auto:
+		if c.fixed {
+			return "None"
+		}
+		return "Automatic"
+	case Own:
+		return servers[0].String()
+	default:
+		return services[slices.IndexFunc(services, func(v service) bool { return v.id == id })].name
+	}
 }
 
 // choices are all DNS to pick on this adapter. Needs s.mu.
@@ -155,11 +200,7 @@ func (s *Switch) choices(c card) []Choice {
 	for _, v := range services {
 		list = append(list, Choice{ID: v.id, Name: v.name, About: v.about, Addrs: v.v4})
 	}
-	own := s.own[c.id]
-	if now == Own {
-		own = c.set
-	}
-	if len(own) > 0 {
+	if own := s.own(c); len(own) > 0 {
 		list = append(list, Choice{ID: Own, Name: "Your own", About: "Set by hand before", Addrs: own})
 	}
 	for i := range list {
@@ -170,6 +211,20 @@ func (s *Switch) choices(c card) []Choice {
 	}
 	markFastest(list)
 	return list
+}
+
+// own are the servers someone had set by hand, none if there weren't any.
+// Needs s.mu.
+func (s *Switch) own(c card) []netip.Addr {
+	if chosen(c) == Own {
+		return c.set
+	}
+	was := c
+	was.set = s.saved[c.id].Before
+	if chosen(was) == Own {
+		return was.set
+	}
+	return nil
 }
 
 // chosen is the ID of the DNS that's set on an adapter.
@@ -231,18 +286,21 @@ func (s *Switch) Pick(id string) error {
 		return c.locked
 	}
 	s.err = nil
-	now := chosen(c)
-	if id == now {
+	if id == chosen(c) || slices.Equal(servers, c.set) {
 		return nil
 	}
-	if now == Own {
-		if err := s.keep(c); err != nil {
-			return err
-		}
+	last, ok := s.last(c)
+	if !ok {
+		last.Before = c.set
+	}
+	last.Was, last.Set = c.set, servers
+	// Before the change: without it there'd be no way back.
+	if err := s.keep(c.id, last); err != nil {
+		return err
 	}
 	s.busy = true
 	go func() {
-		err := s.change(c.id, servers)
+		err := s.apply(c.id, servers)
 		if err != nil {
 			slog.Warn("change the DNS", "adapter", c.name, "to", id, "err", err)
 		}
@@ -262,9 +320,14 @@ func (s *Switch) servers(c card, id string) ([]netip.Addr, error) {
 		}
 		return nil, nil
 	case Own:
-		if own := s.own[c.id]; len(own) > 0 || chosen(c) == Own {
+		if own := s.own(c); len(own) > 0 {
 			return own, nil
 		}
+	case Reset:
+		if last, ok := s.last(c); ok {
+			return last.Before, nil
+		}
+		return c.set, nil // Nothing to go back to.
 	}
 	for _, v := range services {
 		if v.id != id {
@@ -278,29 +341,29 @@ func (s *Switch) servers(c card, id string) ([]netip.Addr, error) {
 	return nil, ErrUnknown
 }
 
-// keep saves what someone set by hand, before it's replaced. Needs s.mu.
-func (s *Switch) keep(c card) error {
-	next := maps.Clone(s.own)
+// keep saves the change of one adapter, unless it can't be written. Needs s.mu.
+func (s *Switch) keep(card string, last change) error {
+	next := maps.Clone(s.saved)
 	if next == nil {
-		next = map[string][]netip.Addr{}
+		next = map[string]change{}
 	}
-	next[c.id] = c.set
+	next[card] = last
 	if s.path != "" {
 		data, err := json.Marshal(next)
 		if err == nil {
 			err = files.Replace(s.path, data)
 		}
 		if err != nil {
-			return fmt.Errorf("save your own DNS: %w", err)
+			return fmt.Errorf("remember your old DNS: %w", err)
 		}
 	}
-	s.own = next
+	s.saved = next
 	return nil
 }
 
-// change asks for it and waits until Windows has it. The helper can't say if it
+// apply asks for it and waits until Windows has it. The helper can't say if it
 // worked, so the setting itself is what counts.
-func (s *Switch) change(id string, servers []netip.Addr) error {
+func (s *Switch) apply(id string, servers []netip.Addr) error {
 	err := s.sys.ask(id, servers)
 	if errors.Is(err, elevate.ErrDeclined) {
 		return ErrDeclined

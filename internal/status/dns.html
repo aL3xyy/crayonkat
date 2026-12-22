@@ -5,5 +5,7 @@
 </div>
 <div class="set-row"><span class="dim">{{if .Locked}}{{.Locked}}{{else if .Timed}}The usual time for one lookup. Your router remembers sites it was asked for, so it's often the fastest.{{else}}Asks each of them for five well-known sites{{end}}</span>
   <button type="button" class="btn btn-ghost btn-sm" id="dns-compare"{{if or .Busy .Locked}} disabled{{end}}>{{if .Timed}}Compare again{{else}}Compare speeds{{end}}</button></div>{{end}}
+{{if .Rows}}<div class="set-row"><span><b>Reset</b><span class="dim">{{if .Changed}}Back to what this PC had: {{.Before}}{{else}}Nothing to undo, CrayonKat hasn't changed it{{end}}</span></span>
+  <button type="button" class="btn btn-ghost btn-sm" id="dns-reset" data-pick="reset"{{if or .Busy .Locked (not .Changed)}} disabled{{end}}>Reset</button></div>{{end}}
 <p class="dns-said" role="status">{{if .Busy}}Click Yes in the window that opened. Windows needs your OK to change it.{{else}}{{.Said}}{{end}}</p>
 {{if and .Rows (not .Locked)}}<p class="dim check-by">Only for {{.Card}}, the connection you use now.</p>{{end}}{{end}}

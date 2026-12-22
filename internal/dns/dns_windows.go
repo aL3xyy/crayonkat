@@ -26,6 +26,12 @@ var (
 	freeSettings = iphlpapi.NewProc("FreeInterfaceDnsSettings")
 )
 
+// Why the DNS of an adapter can't be changed, besides ErrTunnel.
+var (
+	errDialed  = errors.New("a VPN or dial-up connection picks the DNS itself")
+	errNetwork = errors.New("this WiFi network has its own DNS in the Windows settings. Change it there")
+)
+
 // Supported is false on a Windows 10 from before 2020, which can't do this.
 func Supported() bool { return getSettings.Find() == nil && setSettings.Find() == nil }
 

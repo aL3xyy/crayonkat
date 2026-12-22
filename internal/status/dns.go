@@ -11,12 +11,14 @@ import (
 
 // dnsView is the DNS section of the settings.
 type dnsView struct {
-	Rows   []dnsRowView
-	Card   string
-	Busy   bool
-	Locked string // Why it can't be changed here.
-	Said   string // What went wrong.
-	Timed  bool
+	Rows    []dnsRowView
+	Card    string
+	Busy    bool
+	Locked  string // Why it can't be changed here.
+	Changed bool
+	Before  string // What Reset goes back to.
+	Said    string // What went wrong.
+	Timed   bool
 }
 
 type dnsRowView struct {
@@ -26,7 +28,7 @@ type dnsRowView struct {
 }
 
 func toDNSView(s dns.Status, err error) dnsView {
-	v := dnsView{Card: s.Card, Busy: s.Busy, Locked: fusionSays(s.Locked)}
+	v := dnsView{Card: s.Card, Busy: s.Busy, Changed: s.Changed, Before: s.Before, Locked: fusionSays(s.Locked)}
 	if err == nil {
 		err = s.Err
 	}

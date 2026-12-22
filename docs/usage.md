@@ -225,6 +225,7 @@ DNS turns names like `example.com` into addresses. **Settings > DNS** switches b
 
 - **What it changes:** the setting in Windows, for the connection you use now. WiFi and cable each have their own. It stays after you close or uninstall CrayonKat, and **Automatic** puts the usual one back.
 - **Windows asks each time,** because it needs admin rights. A small helper gets them, sets the DNS and ends.
+- **Reset** puts back what the PC had before CrayonKat's first change, also after a restart. If you change the DNS in the Windows settings in between, that counts as the new start.
 - **If you had set one by hand,** it's saved and shows up as "Your own", so you can go back to it.
 - **Compare speeds** asks each of them for five well-known sites, like `www.wikipedia.org`. Nothing is sent before you click it. Your router remembers sites it was asked for, so it's often the fastest.
 - **It doesn't change the ping in games.**
