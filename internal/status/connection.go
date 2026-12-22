@@ -97,7 +97,7 @@ func (a *admin) connectionView(ctx context.Context) connectionPage {
 	}
 	p.Riot = a.riotNotices(s.Servers)
 	p.State = placeState(s.Verdict.State)
-	p.Cat = cats[moodOf[p.State]]
+	p.Cat = cats[gaming]
 	p.Lead, p.Word, p.Tail, p.Note = verdictText(s)
 	router := toHop("router", "Your router", s.Router)
 	router.Link = s.Link

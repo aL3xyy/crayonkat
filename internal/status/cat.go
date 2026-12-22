@@ -3,6 +3,8 @@ package status
 import (
 	"embed"
 	"html/template"
+	"maps"
+	"slices"
 )
 
 // The cat SVGs are drawn by a generator outside this repo and committed as
@@ -12,6 +14,10 @@ import (
 //go:embed cat/*.svg
 var catFiles embed.FS
 
+// gaming is the cat on the Connection page. It's one drawing for every state:
+// what's on its screen follows the class of the section around it.
+const gaming = "play"
+
 // cats maps each mood to its SVG, read once at startup.
 var cats = loadCats()
 
@@ -19,8 +25,8 @@ var cats = loadCats()
 // build mistake, not something to handle at runtime, so it panics at startup
 // the same way template.Must does.
 func loadCats() map[string]template.HTML {
-	out := make(map[string]template.HTML, len(moodOf))
-	for _, mood := range moodOf {
+	out := make(map[string]template.HTML, len(moodOf)+1)
+	for _, mood := range append(slices.Collect(maps.Values(moodOf)), gaming) {
 		b, err := catFiles.ReadFile("cat/" + mood + ".svg")
 		if err != nil {
 			panic(err)

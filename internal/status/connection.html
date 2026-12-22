@@ -4,11 +4,11 @@ asks for "connection-live" every second and copies what changed. */}}
 <html lang="en">
 <head>{{template "head" "Connection"}}
 <style>
-/* Lime is only for the main buttons here. With this many numbers and tags in
-   it, nothing would stand out. */
+/* Lime is only for the main buttons here, and the light that runs between the
+   boxes. With this many numbers and tags in it, nothing would stand out. */
 .cx{--calm:light-dark(#2f7350,#86cfa0)}
 .cx .kw-up{margin:0;background:none;box-shadow:none;color:var(--calm)}
-.cx .st-up{background:light-dark(#dfe2e6,#3d424a);color:var(--text)}
+.cx .st-up{background:var(--chip);color:var(--text)}
 .cx .st-up i{background:var(--calm)}
 .cx .sum-t{flex:1;min-width:0}
 .cx .sum-t .sub{min-height:3em;max-width:62ch}
@@ -18,7 +18,7 @@ asks for "connection-live" every second and copies what changed. */}}
 /* router, internet, game: one line from you to the server */
 .path{--g:40px;--T:3s;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--g);padding:14px}
 .path:has(.h-degraded){--T:6s}
-.hop{--c:var(--text-3);position:relative;display:grid;align-content:start;gap:10px;min-width:0;padding:16px 18px;border-radius:var(--r-tile);background:var(--tile)}
+.hop{--c:light-dark(#86c51d,var(--up));position:relative;display:grid;align-content:start;gap:10px;min-width:0;padding:16px 18px;border-radius:var(--r-tile);background:var(--tile)}
 .h-degraded{--c:var(--slow-b)}
 .h-down{--c:var(--down-b)}
 .h-waiting,.h-none{--c:var(--unknown)}
@@ -75,8 +75,8 @@ asks for "connection-live" every second and copies what changed. */}}
 .ms-degraded{color:var(--slow-t)}
 .ms-down{color:var(--down-t)}
 .srv-s{justify-self:center}
-.mini{display:flex;align-items:flex-end;gap:1px;height:38px;padding-top:5px;border-radius:12px;background:light-dark(#d9dce1,#15171a);overflow:hidden}
-.srv:not(.on):hover .mini,.srv.on .mini{background:light-dark(#fff,#15171a)}
+.mini{display:flex;align-items:flex-end;gap:1px;height:38px;padding-top:5px;border-radius:12px;background:var(--well);overflow:hidden}
+.srv:not(.on):hover .mini,.srv.on .mini{background:light-dark(#fff,var(--well))}
 .mini i{flex:1;min-width:0;background:var(--calm)}
 .mini .w{background:var(--slow-b)}
 .mini .x{background:var(--down-b)}

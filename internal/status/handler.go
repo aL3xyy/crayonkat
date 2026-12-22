@@ -33,7 +33,8 @@ var fontFiles embed.FS
 // the "ms" of "140 ms" small. "initial" stands in for a missing picture.
 // "logo" is the one of a game.
 var templates = template.Must(template.New("").
-	Funcs(template.FuncMap{"path": url.PathEscape, "units": units, "initial": initial, "logo": logo, "label": update.Label}).
+	Funcs(template.FuncMap{"path": url.PathEscape, "units": units, "initial": initial, "logo": logo, "label": update.Label,
+		"looks": func() []look { return looks }, "colors": func() []swatch { return colors }}).
 	ParseFS(templateFiles, "*.html"))
 
 // Options changes what the pages offer.
