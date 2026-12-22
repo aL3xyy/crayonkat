@@ -37,6 +37,9 @@ func (d *DB) clean(ctx context.Context, now time.Time, listed map[int64]bool, af
 		if err := cleanNetOutages(ctx, tx, now); err != nil {
 			return 0, err
 		}
+		if err := cleanNetMinutes(ctx, tx, now); err != nil {
+			return 0, err
+		}
 	}
 	ids, err := monitorIDs(ctx, tx, after)
 	if err != nil {

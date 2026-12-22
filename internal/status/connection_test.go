@@ -26,6 +26,11 @@ type fakeConnection struct {
 	slow   time.Duration // How long Try takes.
 
 	cantPing bool
+	recent   map[string][]connection.Ping
+}
+
+func (f *fakeConnection) Recent(id string) ([]connection.Ping, int64) {
+	return f.recent[id], time.Now().Unix()
 }
 
 func (f *fakeConnection) CanPing() bool { return !f.cantPing }

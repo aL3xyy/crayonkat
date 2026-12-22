@@ -76,6 +76,7 @@ func (a *admin) handler() http.Handler {
 	if a.connection != nil {
 		mux.HandleFunc("GET /admin/connection", a.connectionPage)
 		mux.HandleFunc("GET /admin/connection/live", a.connectionLive)
+		mux.HandleFunc("GET /admin/connection/chart", a.connectionChart)
 		mux.HandleFunc("POST /admin/connection", a.switchConnection)
 		mux.HandleFunc("POST /admin/connection/servers", a.changeServers)
 		// A POST, because it sends pings. A GET could be started by any website.

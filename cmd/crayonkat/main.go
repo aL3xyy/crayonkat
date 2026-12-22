@@ -238,6 +238,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 	if local {
 		opts.Alerts = control
 		watch.OnOutage(writer.NetOutage)
+		watch.OnMinute(writer.NetMinute)
 		go func() { defer close(watched); watch.Run(ctx) }()
 		opts.Connection, opts.Servers, opts.Riot = watch, known, riot.New(ctx)
 		opts.Monitors = status.NewMonitors(file, monitors, func(list []scheduler.Monitor, renamed scheduler.Rename) error {

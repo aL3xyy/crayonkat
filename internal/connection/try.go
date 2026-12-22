@@ -115,7 +115,7 @@ func (w *Watch) Try(ctx context.Context, list []servers.Server) ([]Trial, error)
 				pings = append(pings, one)
 				wait = tryEvery - time.Since(sent)
 			}
-			trials[i] = Trial{Server: s, Numbers: sum(pings), Play: rate(pings)}
+			trials[i] = Trial{Server: s, Numbers: Sum(pings), Play: rate(pings)}
 		})
 	}
 	wg.Wait()
@@ -155,7 +155,7 @@ func (w *Watch) whoAnswers(ctx context.Context, list []servers.Server) (map[stri
 // rate puts the ping on top of what the boxes look at. A steady connection
 // to the other side of the world is still a slow one.
 func rate(pings []Ping) Play {
-	n, state := sum(pings), judge(pings, true)
+	n, state := Sum(pings), judge(pings, true)
 	average := n.Average.Round(time.Millisecond) // What the page shows.
 	switch {
 	case n.Average == 0, state == Bad, state == Offline, average >= PlayableUnder:

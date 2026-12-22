@@ -46,7 +46,8 @@ type Numbers struct {
 	Jitter   time.Duration // How much the ping changes from one to the next, on average.
 }
 
-func sum(pings []Ping) Numbers {
+// Sum sums up pings that came one after the other.
+func Sum(pings []Ping) Numbers {
 	var n Numbers
 	var total, changes, before time.Duration // before is 0 when there's nothing to compare with.
 	answers, pairs := 0, 0
@@ -114,7 +115,7 @@ const (
 
 // judge looks at the last pings of a place. answered says if it ever did.
 func judge(pings []Ping, answered bool) State {
-	n := sum(pings)
+	n := Sum(pings)
 	latest := NotMeasured
 	for _, p := range pings {
 		if p != NotMeasured {

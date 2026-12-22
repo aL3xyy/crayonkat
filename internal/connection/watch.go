@@ -100,6 +100,9 @@ type Watch struct {
 	log    outages
 	online func(context.Context) bool // Can it reach the internet without a ping?
 	report func(Outage)
+	minute func(Minute)
+	noted  int64 // Every minute before this one was handed over.
+	seen   int64 // When note last ran.
 	err    error // Why it can't ping at all.
 }
 
@@ -139,6 +142,7 @@ func New(path string, known Catalog) *Watch {
 		once:   make(chan struct{}, 1),
 		trying: make(chan struct{}, 1),
 		report: func(Outage) {},
+		minute: func(Minute) {},
 		online: canConnect,
 	}
 	data, err := os.ReadFile(path)
@@ -176,6 +180,7 @@ func (s *settings) fixPick() {
 
 // forget starts over with nothing measured. mu must be held.
 func (w *Watch) forget() {
+	w.noteAll(everyone)
 	w.tell(w.log.stop())
 	w.looked, w.link, w.shown, w.err = time.Time{}, "", steady{}, nil
 	w.places = []place{
@@ -215,6 +220,7 @@ func (w *Watch) Run(ctx context.Context) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		w.tell(w.log.stop())
+		w.noteAll(everyone)
 	}()
 	for ctx.Err() == nil {
 		w.mu.Lock()
@@ -282,6 +288,7 @@ func (w *Watch) measure(ctx context.Context) error {
 			defer w.mu.Unlock()
 			if ctx.Err() == nil {
 				w.shown.next(w.verdict(second))
+				w.note(w.now().Unix())
 			}
 		})
 	})
@@ -404,6 +411,7 @@ func (w *Watch) ping(ctx context.Context, i int, p pinger, second int64) {
 		slog.Warn("ping failed", "address", addr, "err", err)
 	}
 	pl.err = err
+	w.note(w.now().Unix())
 	pl.track.put(second, result)
 	if _, ok := result.RTT(); ok {
 		pl.answered = true
@@ -484,6 +492,9 @@ func (w *Watch) findRouter(ctx context.Context) error {
 	// Without a router there's nothing to keep, not even the seconds without
 	// a network before it.
 	before := w.places[router].hosts.addr()
+	if before != route.Router {
+		w.noteAll(everyone) // The rest is forgotten below.
+	}
 	if !route.Router.IsValid() {
 		w.places[router] = place{}
 	} else if before != route.Router {
@@ -530,15 +541,9 @@ func (w *Watch) Status() Status {
 	now := w.now().Unix()
 	box := func(i int) Box {
 		pl := &w.places[i]
-		b := Box{Server: pl.server, Address: pl.hosts.addr(), State: w.state(i, now), Numbers: sum(pl.track.upTo(now, window)), Err: pl.err}
+		b := Box{Server: pl.server, Address: pl.hosts.addr(), State: w.state(i, now), Numbers: Sum(pl.track.upTo(now, window)), Err: pl.err}
 		if i >= firstServer {
-			// The newest ping is often still out. Up to the one before then, or
-			// the bars would stop short of the edge.
-			to := now
-			if behind := now - pl.track.last; behind > 0 && behind <= 2 {
-				to = pl.track.last
-			}
-			b.Picked, b.Minute = i == w.picked(), pl.track.upTo(to, 60)
+			b.Picked, b.Minute = i == w.picked(), pl.track.upTo(w.newest(i, now), 60)
 		}
 		return b
 	}
@@ -621,7 +626,12 @@ func (w *Watch) Remove(id string) error {
 	}
 	next := w.saved
 	next.Servers = slices.Delete(slices.Clone(next.Servers), at, at+1)
-	return w.change(next, func() { w.places = slices.Delete(w.places, firstServer+at, firstServer+at+1) })
+	return w.change(next, func() {
+		// Only this one. The others go on, and a lost ping of theirs can still
+		// turn out to be the host's fault.
+		w.noteAll(firstServer + at)
+		w.places = slices.Delete(w.places, firstServer+at, firstServer+at+1)
+	})
 }
 
 // change saves another list of servers. The pings start over with it, and

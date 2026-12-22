@@ -45,7 +45,7 @@ func TestSum(t *testing.T) {
 		{"no network is lost too", []Ping{NoNetwork, Lost}, Numbers{Measured: 2, Lost: 2}},
 	}
 	for _, tt := range tests {
-		got := sum(tt.pings)
+		got := Sum(tt.pings)
 		got.Average = got.Average.Round(time.Microsecond)
 		tt.want.Average = tt.want.Average.Round(time.Microsecond)
 		if got != tt.want {

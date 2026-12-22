@@ -18,7 +18,6 @@ The [internet check](../usage.md) only runs when a site doesn't answer, to tell 
 
 **Out, each gets its own step later:**
 
-- The long charts
 - Finding games by themselves, match records, and the reason behind a spike (weak WiFi, a download)
 - IPv6. Everything is reached over IPv4
 
@@ -196,10 +195,7 @@ The last 10 minutes stay in memory, second by second. The database gets one save
 -- A router, an internet host or a game server that was measured.
 CREATE TABLE net_places (
     id      INTEGER PRIMARY KEY,
-    kind    TEXT NOT NULL,     -- 'router', 'internet' or 'game'
-    name    TEXT NOT NULL,     -- 'CS2 Mumbai', empty for the router
-    address TEXT NOT NULL,
-    UNIQUE (kind, name, address)
+    name    TEXT NOT NULL UNIQUE  -- 'router', 'internet' or the ID of a game server
 ) STRICT;
 
 -- One minute of one place, summed up.
@@ -223,6 +219,8 @@ CREATE TABLE net_seconds (
 ) STRICT, WITHOUT ROWID;
 ```
 
+The address isn't saved. A game server that moves to a new one is still the same place, and its chart goes on.
+
 Three of the 2-byte numbers have a meaning of their own: lost, not measured, and no network at all.
 
 **Why keep the seconds?** Because what counts as a spike isn't decided yet. With only sums, a better rule later couldn't be used on old data. Packed into one value per minute, they cost little. The price: SQL can't look inside, so Go has to unpack them.
@@ -230,11 +228,22 @@ Three of the 2-byte numbers have a meaning of their own: lost, not measured, and
 | What | Kept for | Rows | Size |
 |---|---|---|---|
 | Seconds | 7 days | 30,240 | 3.6 MB of pings |
-| Minutes | 90 days | 388,800 | gets measured |
+| Minutes | 90 days | 388,800 | 27 MB with the seconds |
 
-Calculated for three places around the clock. A minute isn't in the file until it's over, so a crash loses up to a minute.
+For three places around the clock, measured with a file full of made-up pings. A minute isn't in the file until it's over, so a crash loses up to a minute.
 
-The one goroutine that already writes the database ([006](006-history.md)) does this too. If its queue is full, the minute is dropped and counted in the log. The ping loop never waits for the disk.
+The one goroutine that already writes the database ([006](006-history.md)) does this too. If the disk doesn't work, up to 1,000 changes wait. After that minutes are dropped and counted in the log. The ping loop never waits for the disk.
+
+Stop, taking off a server and another WiFi all forget what's in memory, so the minute that's running is saved right before. Sleep and a clock that was changed do the same. Started again in the same minute, the second part is added to the first.
+
+### The chart
+
+One place at a time: the router, the internet or a game server, the picked one at first. The list to pick from is our own and not a `<select>`, because that one can't show logos, pings or an animation. The keyboard works the same: arrows, Enter, Escape and the first letters of a name. 10 minutes come from memory with a point per second, 24 hours and 30 days from the minutes, with a point per 10 minutes and per 4 hours.
+
+- **Long points show the average and the worst ping.** An average alone hides every spike.
+- **A spike** is more than 50 ms over the usual ping, and usual is the one in the middle (the median). An average would be pulled up by the spikes it should find.
+- **Red** means at least 1% lost in that part. One lost ping in 10 minutes is normal, and the numbers under the mouse still say it.
+- **A gap** means nobody measured, like at night. It's never drawn as 0 or as a loss.
 
 ## Effect while playing
 
@@ -263,7 +272,7 @@ A tool that looks for lag must not cause any.
 2. ✅ Numbers and blame as pure functions.
 3. ✅ The loop, the three places, Start and Stop.
 4. ✅ The page with the three boxes and the headline.
-5. Saving and cleanup. Measure the file size over a day.
+5. ✅ Saving, cleanup and the chart.
 6. ✅ The server list, the picker and Test a game.
 7. Linux, macOS and Docker.
 8. The measurement during a real match.

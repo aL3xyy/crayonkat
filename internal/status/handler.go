@@ -90,6 +90,7 @@ type Connection interface {
 	Add(id string) error
 	Remove(id string) error
 	Pick(id string) error
+	Recent(id string) (pings []connection.Ping, last int64)
 	CanPing() bool
 	Once(ctx context.Context, list []servers.Server) (map[string]time.Duration, error)
 	Try(ctx context.Context, list []servers.Server) ([]connection.Trial, error)
