@@ -183,7 +183,7 @@ func New(path string, known Catalog) *Watch {
 		minute:  func(Minute) {},
 		online:  canConnect,
 		fill:    traffic.Fill,
-		lookUp:  lookUpTime,
+		lookUp:  LookUpTime,
 		games:   game.Running,
 		session: func(Session) {},
 		running: map[string]int64{},

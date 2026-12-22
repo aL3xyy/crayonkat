@@ -1,0 +1,9 @@
+{{/* The DNS section of the settings. Takes a dnsView. */}}
+{{define "dns-part"}}<p class="dim check-by">Turns names like example.com into addresses. With a faster one, websites open a bit quicker. It doesn't change the ping in games.</p>
+{{if .Rows}}<div role="radiogroup" aria-label="DNS"{{if .Busy}} data-busy{{end}}>{{$v := .}}{{range .Rows}}
+  <button type="button" class="dns-row" role="radio" id="dns-{{.ID}}" data-pick="{{.ID}}" aria-checked="{{.On}}"{{if or $v.Busy $v.Locked}} disabled{{end}}><i aria-hidden="true"></i><span><b>{{.Name}}</b><span class="dim">{{.About}}</span></span><span>{{if .Fastest}}<span class="st"><i></i>Fastest</span>{{end}}</span><span>{{.Time}}</span></button>{{end}}
+</div>
+<div class="set-row"><span class="dim">{{if .Locked}}{{.Locked}}{{else if .Timed}}The usual time for one lookup. Your router remembers sites it was asked for, so it's often the fastest.{{else}}Asks each of them for five well-known sites{{end}}</span>
+  <button type="button" class="btn btn-ghost btn-sm" id="dns-compare"{{if or .Busy .Locked}} disabled{{end}}>{{if .Timed}}Compare again{{else}}Compare speeds{{end}}</button></div>{{end}}
+<p class="dns-said" role="status">{{if .Busy}}Click Yes in the window that opened. Windows needs your OK to change it.{{else}}{{.Said}}{{end}}</p>
+{{if and .Rows (not .Locked)}}<p class="dim check-by">Only for {{.Card}}, the connection you use now.</p>{{end}}{{end}}

@@ -15,8 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"golang.org/x/sys/windows"
-
+	"github.com/aL3xyy/crayonkat/internal/elevate"
 	"github.com/aL3xyy/crayonkat/internal/game"
 	"github.com/aL3xyy/crayonkat/internal/netmerge/engine"
 	"github.com/aL3xyy/crayonkat/internal/netmerge/nics"
@@ -207,7 +206,11 @@ func startHelper(ctx context.Context, heard func(report), gone func()) (helper, 
 	if err != nil {
 		return nil, err
 	}
-	if err := runAsAdmin(exe, HelperFlag+" "+ln.Addr().String()+"/"+token); err != nil {
+	err = elevate.Run(exe, HelperFlag+" "+ln.Addr().String()+"/"+token)
+	if errors.Is(err, elevate.ErrDeclined) {
+		return nil, ErrDeclined
+	}
+	if err != nil {
 		return nil, err
 	}
 	deadline := time.Now().Add(20 * time.Second)
@@ -241,23 +244,4 @@ func startHelper(ctx context.Context, heard func(report), gone func()) (helper, 
 		}()
 		return p, nil
 	}
-}
-
-// runAsAdmin starts exe after Windows asked. It returns when that's answered.
-func runAsAdmin(exe, args string) error {
-	folder, err := windows.GetSystemDirectory() // Not ours: Windows looks for DLLs there too.
-	if err != nil {
-		return err
-	}
-	var p [4]*uint16
-	for i, s := range []string{"runas", exe, args, folder} {
-		if p[i], err = windows.UTF16PtrFromString(s); err != nil {
-			return err
-		}
-	}
-	err = windows.ShellExecute(0, p[0], p[1], p[2], p[3], windows.SW_HIDE)
-	if errors.Is(err, windows.ERROR_CANCELLED) || errors.Is(err, windows.ERROR_ACCESS_DENIED) {
-		return ErrDeclined
-	}
-	return err
 }

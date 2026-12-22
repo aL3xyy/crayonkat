@@ -207,10 +207,10 @@ func (w *Watch) checkDNS(ctx context.Context) (mine, other time.Duration) {
 // about the way to the server, not about how well it searches.
 var lookUpNames = []string{"www.google.com.", "www.wikipedia.org.", "github.com.", "www.cloudflare.com.", "www.microsoft.com."}
 
-// lookUpTime is the usual time for a name. Without a server it asks the one
+// LookUpTime is the usual time for a name. Without a server it asks the one
 // this computer uses. Go's own resolver goes there every time, while Windows
 // would answer from its memory.
-func lookUpTime(ctx context.Context, server string) (time.Duration, error) {
+func LookUpTime(ctx context.Context, server string) (time.Duration, error) {
 	r := &net.Resolver{PreferGo: true}
 	if server != "" {
 		r.Dial = func(ctx context.Context, network, _ string) (net.Conn, error) {

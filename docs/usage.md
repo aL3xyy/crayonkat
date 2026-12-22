@@ -219,6 +219,19 @@ The **Net Fusion** page uses all your internet connections at once, like your ho
 - **Starting and stopping** cuts open downloads for a moment. Closing CrayonKat puts everything back.
 - **After uninstalling,** the folder `CrayonKat Net Fusion` stays in Program Files. You can delete it.
 
+## DNS
+
+DNS turns names like `example.com` into addresses. **Settings > DNS** switches between the one your router gives you, Cloudflare, Google and Quad9. It works on Windows only.
+
+- **What it changes:** the setting in Windows, for the connection you use now. WiFi and cable each have their own. It stays after you close or uninstall CrayonKat, and **Automatic** puts the usual one back.
+- **Windows asks each time,** because it needs admin rights. A small helper gets them, sets the DNS and ends.
+- **If you had set one by hand,** it's saved and shows up as "Your own", so you can go back to it.
+- **Compare speeds** asks each of them for five well-known sites, like `www.wikipedia.org`. Nothing is sent before you click it. Your router remembers sites it was asked for, so it's often the fastest.
+- **It doesn't change the ping in games.**
+- **It can't be switched** with a VPN on, which picks the DNS itself, or on a WiFi network that has its own DNS in the Windows settings. On a PC with a fixed IP address there's no Automatic, because no router gives it a DNS.
+- **A login page of a hotel or train WiFi doesn't open?** Go back to Automatic, those often need it.
+- **Browsers** can use a DNS of their own. Look for "secure DNS" in their settings.
+
 ## Updates
 
 When it starts and then every 6 hours, CrayonKat looks for a newer version on GitHub. If there is one, a popup shows what's new in it once, with a **Download** button. A dot on Settings leads there after that, and the log says so too. **Check now** in Settings looks right away. Your monitors and history stay where they are.

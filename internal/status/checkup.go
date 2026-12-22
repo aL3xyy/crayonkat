@@ -144,10 +144,10 @@ func dnsRow(c connection.Checkup) checkRow {
 		r.State, r.Word, r.Value = "waiting", "No answer", ""
 	case c.DNS == 0:
 		r.State, r.Word, r.Value = "down", "No answer", ""
-		r.Tip = "Your DNS server doesn't answer, Cloudflare's does. Restart the router, or set 1.1.1.1 as DNS in Windows."
+		r.Tip = "Your DNS server doesn't answer, Cloudflare's does. Restart the router, or pick another one under DNS."
 	case c.DNS >= slowDNS && c.OtherDNS > 0 && c.DNS >= c.OtherDNS+dnsWorse:
 		r.State, r.Word = "degraded", "Slow"
-		r.Tip = "Cloudflare's DNS (1.1.1.1) took " + shortTime(c.OtherDNS) + ". Websites would open a bit faster with it. It doesn't change the ping in games."
+		r.Tip = "Cloudflare's DNS (1.1.1.1) took " + shortTime(c.OtherDNS) + ". You can switch to it under DNS, and websites open a bit faster. It doesn't change the ping in games."
 	}
 	return r
 }

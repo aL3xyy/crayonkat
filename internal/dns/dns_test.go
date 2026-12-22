@@ -1,0 +1,324 @@
+package dns
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/aL3xyy/crayonkat/internal/elevate"
+)
+
+// fake is a Windows that takes every change, unless told otherwise.
+type fake struct {
+	mu    sync.Mutex
+	now   card
+	asked [][]netip.Addr
+	err   error
+	stuck bool // The change never shows up.
+}
+
+func (f *fake) card() (card, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.now, nil
+}
+
+func (f *fake) ask(id string, servers []netip.Addr) error {
+	time.Sleep(3 * time.Second) // Someone reads the question.
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked = append(f.asked, servers)
+	if f.err == nil && !f.stuck && id == f.now.id {
+		// The helper only starts now, and does IPv4 first.
+		go func() {
+			time.Sleep(time.Second)
+			f.set(slices.Concat(only4(servers), only6(f.now.set)))
+			time.Sleep(time.Second)
+			f.set(servers)
+		}()
+	}
+	return f.err
+}
+
+func (f *fake) set(servers []netip.Addr) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.now.set = servers
+}
+
+func on(s Status) string {
+	for _, c := range s.Choices {
+		if c.On {
+			return c.ID
+		}
+	}
+	return ""
+}
+
+func ids(s Status) string {
+	var out []string
+	for _, c := range s.Choices {
+		out = append(out, c.ID)
+	}
+	return strings.Join(out, " ")
+}
+
+func pick(t *testing.T, s *Switch, id string) {
+	t.Helper()
+	if err := s.Pick(id); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Status().Busy {
+		t.Error("not busy while Windows asks")
+	}
+	time.Sleep(time.Minute)
+	if s.Status().Busy {
+		t.Error("still busy")
+	}
+}
+
+func cable() card { return card{id: "{A}", name: "Ethernet", given: addrs("192.168.1.1")} }
+
+func TestPick(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fake{now: cable()}
+		s := newSwitch("", f, nil)
+		if st := s.Status(); on(st) != Auto || st.Card != "Ethernet" || ids(st) != "auto cloudflare google quad9" {
+			t.Fatalf("at first: %+v", st)
+		}
+		pick(t, s, "cloudflare")
+		if st := s.Status(); on(st) != "cloudflare" || st.Err != nil {
+			t.Fatalf("picked: %q on, %v", on(st), st.Err)
+		}
+		if want := addrs("1.1.1.1", "1.0.0.1"); !slices.Equal(f.asked[0], want) {
+			t.Errorf("asked for %v, want %v", f.asked[0], want)
+		}
+		// Nothing to change, so nothing to ask.
+		if err := s.Pick("cloudflare"); err != nil || s.Status().Busy {
+			t.Errorf("the same again: %v", err)
+		}
+		pick(t, s, Auto)
+		if on(s.Status()) != Auto || len(f.asked) != 2 || len(f.asked[1]) != 0 {
+			t.Errorf("back to automatic: %q on, asked %v", on(s.Status()), f.asked)
+		}
+		if err := s.Pick("nope"); !errors.Is(err, ErrUnknown) {
+			t.Errorf("unknown one: %v", err)
+		}
+	})
+}
+
+// Windows asks the IPv6 servers too, so a router's would still get half of it.
+func TestPickIPv6(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := cable()
+		c.ipv6 = true
+		f := &fake{now: c}
+		s := newSwitch("", f, nil)
+		pick(t, s, "google")
+		if want := addrs("8.8.8.8", "8.8.4.4", "2001:4860:4860::8888", "2001:4860:4860::8844"); !slices.Equal(f.asked[0], want) {
+			t.Errorf("asked for %v", f.asked[0])
+		}
+		if on(s.Status()) != "google" {
+			t.Errorf("%q on", on(s.Status()))
+		}
+	})
+}
+
+// What someone had set by hand can be picked again, also after a restart.
+func TestPickOwnBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "dns.json")
+		c := cable()
+		c.set = addrs("94.140.14.14")
+		f := &fake{now: c}
+		s := newSwitch(path, f, nil)
+		if st := s.Status(); on(st) != Own || ids(st) != "auto cloudflare google quad9 own" {
+			t.Fatalf("set by hand: %q on of %s", on(st), ids(st))
+		}
+		pick(t, s, "quad9")
+		s = newSwitch(path, f, nil)
+		if st := s.Status(); on(st) != "quad9" || ids(st) != "auto cloudflare google quad9 own" {
+			t.Fatalf("after a restart: %q on of %s", on(st), ids(st))
+		}
+		pick(t, s, Own)
+		if !slices.Equal(f.now.set, addrs("94.140.14.14")) || on(s.Status()) != Own {
+			t.Errorf("back: %v", f.now.set)
+		}
+		// It belongs to that adapter.
+		f.now = card{id: "{B}", name: "WiFi"}
+		if st := s.Status(); ids(st) != "auto cloudflare google quad9" {
+			t.Errorf("on another adapter: %s", ids(st))
+		}
+	})
+}
+
+func TestPickRefused(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		err   error
+		stuck bool
+		want  error
+	}{
+		{"clicked No", elevate.ErrDeclined, false, ErrDeclined},
+		{"not taken", nil, true, errNotTaken},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := &fake{now: cable(), err: c.err, stuck: c.stuck}
+				s := newSwitch("", f, nil)
+				pick(t, s, "google")
+				if st := s.Status(); on(st) != Auto || !errors.Is(st.Err, c.want) {
+					t.Errorf("%q on, %v", on(st), st.Err)
+				}
+				f.mu.Lock()
+				f.err, f.stuck = nil, false
+				f.mu.Unlock()
+				pick(t, s, "google")
+				if st := s.Status(); st.Err != nil {
+					t.Errorf("the old error stays: %v", st.Err)
+				}
+			})
+		})
+	}
+}
+
+func TestPickOneAtATime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fake{now: cable()}
+		s := newSwitch("", f, nil)
+		if err := s.Pick("google"); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Pick("quad9"); !errors.Is(err, ErrBusy) {
+			t.Errorf("second one: %v", err)
+		}
+		time.Sleep(time.Minute)
+	})
+}
+
+// It's done once IPv6 is right too, not when Windows' question is answered.
+func TestPickOnlyIPv6Changes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := cable()
+		c.ipv6, c.set = true, addrs("2a10:50c0::1")
+		s := newSwitch("", &fake{now: c}, nil)
+		if err := s.Pick(Auto); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(3*time.Second + 500*time.Millisecond)
+		if !s.Status().Busy {
+			t.Error("done before the helper was")
+		}
+		time.Sleep(time.Minute)
+		if st := s.Status(); st.Busy || on(st) != Auto || st.Err != nil {
+			t.Errorf("in the end: %+v", st)
+		}
+	})
+}
+
+// With a fixed IP address no router hands out a DNS, so automatic would be none.
+func TestPickFixedAddress(t *testing.T) {
+	c := cable()
+	c.fixed, c.set = true, addrs("192.168.1.5")
+	s := newSwitch("", &fake{now: c}, nil)
+	if st := s.Status(); ids(st) != "cloudflare google quad9 own" || on(st) != Own {
+		t.Errorf("%q on of %s", on(st), ids(st))
+	}
+	if err := s.Pick(Auto); !errors.Is(err, errNoAuto) || s.Status().Busy {
+		t.Errorf("automatic: %v", err)
+	}
+}
+
+func TestPickLocked(t *testing.T) {
+	c := cable()
+	c.locked = ErrTunnel
+	s := newSwitch("", &fake{now: c}, nil)
+	if err := s.Pick("google"); !errors.Is(err, ErrTunnel) || !errors.Is(s.Status().Locked, ErrTunnel) {
+		t.Errorf("with a VPN: %v", err)
+	}
+}
+
+func TestCompare(t *testing.T) {
+	const ms = time.Millisecond
+	times := map[string]time.Duration{"192.168.1.1:53": 30 * ms, "1.1.1.1:53": 9 * ms, "8.8.8.8:53": 20 * ms}
+	s := newSwitch("", &fake{now: cable()}, func(_ context.Context, server string) (time.Duration, error) {
+		if d, ok := times[server]; ok {
+			return d, nil
+		}
+		return 0, errors.New("no answer")
+	})
+	if err := s.Compare(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]Choice{}
+	for _, c := range s.Status().Choices {
+		got[c.ID] = c
+	}
+	if a, q := got[Auto], got["quad9"]; a.Time != 30*ms || !a.Timed || q.Time != 0 || !q.Timed {
+		t.Errorf("auto %+v, quad9 %+v", a, q)
+	}
+	if !got["cloudflare"].Fastest || got["google"].Fastest || got["quad9"].Fastest {
+		t.Error("Cloudflare is the fastest")
+	}
+	// A millisecond is luck.
+	times["8.8.8.8:53"] = 10 * ms
+	if err := s.Compare(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range s.Status().Choices {
+		if c.Fastest {
+			t.Errorf("%s is the fastest by 1 ms", c.ID)
+		}
+	}
+}
+
+// The helper runs with admin rights, so it takes nothing but this.
+func TestParseOrder(t *testing.T) {
+	const id = "{4F219115-5BB4-402F-A08A-5E9BD352B2A4}"
+	if got, servers, err := parseOrder(id + "/1.1.1.1,2606:4700:4700::1111"); err != nil || got != id || len(servers) != 2 {
+		t.Errorf("%q %v %v", got, servers, err)
+	}
+	if _, servers, err := parseOrder(id + "/"); err != nil || len(servers) != 0 {
+		t.Errorf("automatic: %v %v", servers, err)
+	}
+	if order(id, addrs("1.1.1.1")) != id+"/1.1.1.1" {
+		t.Error(order(id, addrs("1.1.1.1")))
+	}
+	for _, bad := range []string{"", id, "{A}/1.1.1.1", id + "/example.com", id + "/1.1.1.1 & calc", id + "/fe80::1%eth0", id + "/1.1.1.1,", id + "/0.0.0.0", id + "/" + strings.Repeat("1.1.1.1,", 20) + "1.1.1.1"} {
+		if _, _, err := parseOrder(bad); err == nil {
+			t.Errorf("took %q", bad)
+		}
+	}
+}
+
+// Cloudflare for IPv4 alone isn't all of it: the router still gets asked over
+// IPv6. So it can be picked to set the rest.
+func TestPickCompletesHalf(t *testing.T) {
+	for _, half := range [][]netip.Addr{addrs("1.1.1.1"), addrs("2606:4700:4700::1111")} {
+		synctest.Test(t, func(t *testing.T) {
+			c := cable()
+			c.ipv6, c.set = true, half
+			s := newSwitch("", &fake{now: c}, nil)
+			if st := s.Status(); on(st) != Own {
+				t.Fatalf("only %v: %q on", half, on(st))
+			}
+			pick(t, s, "cloudflare")
+			if st := s.Status(); on(st) != "cloudflare" || st.Err != nil {
+				t.Errorf("%q on, %v", on(st), st.Err)
+			}
+		})
+	}
+	// Without IPv6 one address is enough.
+	c := cable()
+	c.set = addrs("1.1.1.1")
+	if got := chosen(c); got != "cloudflare" {
+		t.Errorf("without IPv6: %q", got)
+	}
+}

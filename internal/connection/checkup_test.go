@@ -248,11 +248,11 @@ func dnsServer(t *testing.T, silent int) string {
 
 // One lost packet doesn't mean the server is down.
 func TestLookUpTime(t *testing.T) {
-	if took, err := lookUpTime(t.Context(), dnsServer(t, 1)); err != nil || took <= 0 || took > 500*time.Millisecond {
+	if took, err := LookUpTime(t.Context(), dnsServer(t, 1)); err != nil || took <= 0 || took > 500*time.Millisecond {
 		t.Errorf("one lost packet: %v, %v", took, err)
 	}
 	start := time.Now()
-	if took, err := lookUpTime(t.Context(), dnsServer(t, 1000)); err == nil {
+	if took, err := LookUpTime(t.Context(), dnsServer(t, 1000)); err == nil {
 		t.Errorf("a silent server: %v", took)
 	}
 	if took := time.Since(start); took > 5*time.Second {

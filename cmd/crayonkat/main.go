@@ -23,6 +23,7 @@ import (
 
 	"github.com/aL3xyy/crayonkat/internal/alert"
 	"github.com/aL3xyy/crayonkat/internal/connection"
+	"github.com/aL3xyy/crayonkat/internal/dns"
 	"github.com/aL3xyy/crayonkat/internal/fusion"
 	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/online"
@@ -40,6 +41,14 @@ func main() {
 	// The copy that Net Fusion starts with admin rights. It does nothing else.
 	if len(os.Args) == 3 && os.Args[1] == fusion.HelperFlag {
 		if err := fusion.RunHelper(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	// And the one that changes the DNS.
+	if len(os.Args) == 3 && os.Args[1] == dns.HelperFlag {
+		if err := dns.RunHelper(os.Args[2]); err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			os.Exit(1)
 		}
@@ -262,6 +271,9 @@ func run(how start, updated update.Started) (next func() error, err error) {
 		// something below fails.
 		defer mixed.Close()
 		opts.Fusion = mixed
+		if dns.Supported() {
+			opts.DNS = dns.New(filepath.Join(filepath.Dir(file), "crayonkat-dns.json"), connection.LookUpTime)
+		}
 		watch.OnOutage(writer.NetOutage)
 		watch.OnMinute(writer.NetMinute)
 		watch.OnSession(writer.NetGame)

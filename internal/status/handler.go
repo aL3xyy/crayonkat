@@ -12,6 +12,7 @@ import (
 
 	"github.com/aL3xyy/crayonkat/internal/alert"
 	"github.com/aL3xyy/crayonkat/internal/connection"
+	"github.com/aL3xyy/crayonkat/internal/dns"
 	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/online"
 	"github.com/aL3xyy/crayonkat/internal/riot"
@@ -68,6 +69,8 @@ type Options struct {
 	// to the dashboard while this machine is offline. Nil when there are no
 	// hosts to test.
 	Internet Internet
+	// DNS adds the DNS section to the settings. Nil where it can't be changed.
+	DNS DNS
 	// Background adds the switch for running on without the window. Nil where
 	// there's no window.
 	Background Background
@@ -124,6 +127,13 @@ type Provider interface {
 type Servers interface {
 	List() []servers.Server
 	Refresh(ctx context.Context) error
+}
+
+// DNS is what the dashboard needs from dns.Switch.
+type DNS interface {
+	Status() dns.Status
+	Pick(id string) error
+	Compare(ctx context.Context) error
 }
 
 // Riot is what the dashboard needs from riot.Status.

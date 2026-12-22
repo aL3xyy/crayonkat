@@ -228,7 +228,7 @@ main.wrap{padding-top:36px;padding-bottom:64px;container-type:inline-size}
 .set-tab .gear-dot{position:static;margin-left:auto}
 .set-main{position:relative;overflow-y:auto;scrollbar-gutter:stable;padding:24px 28px}
 .set-main h3{margin:0 0 16px;font-size:16px;font-weight:500}
-.settings:has([value=general]:checked) [data-pane]:not([data-pane=general]),.settings:has([value=looks]:checked) [data-pane]:not([data-pane=looks]),.settings:has([value=checkup]:checked) [data-pane]:not([data-pane=checkup]),.settings:has([value=updates]:checked) [data-pane]:not([data-pane=updates]){display:none}
+.settings:has([value=general]:checked) [data-pane]:not([data-pane=general]),.settings:has([value=looks]:checked) [data-pane]:not([data-pane=looks]),.settings:has([value=checkup]:checked) [data-pane]:not([data-pane=checkup]),.settings:has([value=dns]:checked) [data-pane]:not([data-pane=dns]),.settings:has([value=updates]:checked) [data-pane]:not([data-pane=updates]){display:none}
 .set-x{position:absolute;z-index:1;top:16px;right:18px;width:36px;height:36px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--text-3);cursor:pointer}
 .set-x:hover{background:var(--tile);color:var(--text)}
 .set-x svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round}
@@ -273,6 +273,21 @@ main.wrap{padding-top:36px;padding-bottom:64px;container-type:inline-size}
 .chk .dim,.chk p{grid-column:1/-1;margin:0;font-size:14px}
 .chk p{padding:10px 14px;margin-top:5px;border-radius:14px;background:var(--tile);color:var(--text-2)}
 .chk .st{animation:none}
+/* the DNS to pick */
+.dns-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto auto;gap:14px;align-items:center;width:100%;min-height:58px;padding:8px 0;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.dns-row:disabled{cursor:default}
+.dns-row>i{display:grid;place-items:center;width:20px;height:20px;border:1px solid var(--edge);border-radius:50%;transition:background calc(.2s*var(--t))}
+.dns-row>i::before{content:"";width:8px;height:8px;border-radius:50%}
+.dns-row:not(:disabled):hover>i{background:var(--tile)}
+.dns-row[aria-checked=true]>i{background:var(--accent)!important;border-color:var(--accent-edge)}
+.dns-row[aria-checked=true]>i::before{background:var(--on-accent)}
+.dns-row b{font-weight:500}
+.dns-row .dim{display:block;font-size:14px}
+.dns-row>:last-child{color:var(--text-2);font-variant-numeric:tabular-nums}
+.dns-row .st{animation:none;background:var(--chip);color:var(--text)}
+.dns-row .st i{background:var(--calm)}
+.dns-said:empty{display:none}
+.dns-said{margin:0 0 10px;padding:12px 16px;border-radius:14px;background:var(--tile)}
 /* theme cards: a tiny window in the colours of the theme */
 .set-block{padding:14px 0;border-top:1px solid var(--line)}
 .set-block>b{display:block;font-weight:500}
@@ -869,6 +884,7 @@ settings-script then sends them without leaving the page. */}}
       <label class="set-tab"><input type="radio" name="section" value="general"{{if not .Newer}} checked{{end}}>{{template "gear-icon"}}General</label>
       <label class="set-tab js-only"><input type="radio" name="section" value="looks"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 0 0 12c1.2 0 1.6-.8 1.2-1.7-.5-1.1.2-2.1 1.3-2.1h1.3A2.2 2.2 0 0 0 14 8c0-3.300-2.700-6-6-6z"/><path d="M5 8.300h.01M6.600 5.300h.01M9.900 5.300h.01"/></svg>Appearance</label>
       {{if .Checkup}}<label class="set-tab js-only"><input type="radio" name="section" value="checkup"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8.500h3l2-5 3 9 2-4h3"/></svg>Checkup</label>{{end}}
+      {{if .DNS}}<label class="set-tab js-only"><input type="radio" name="section" value="dns"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM2 8h12M8 2c2 1.700 2.600 3.800 2.600 6S10 12.300 8 14M8 2C6 3.700 5.400 5.800 5.400 8S6 12.300 8 14"/></svg>DNS</label>{{end}}
       <label class="set-tab"><input type="radio" name="section" value="updates"{{if .Newer}} checked{{end}}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 13.5h11"/></svg>Updates{{if .Newer}}<span class="gear-dot" aria-hidden="true"></span>{{end}}</label>
     </div>
   </div>
@@ -917,6 +933,10 @@ settings-script then sends them without leaving the page. */}}
     <div class="set-row"><span class="dim" id="check-time">Takes about half a minute</span><button type="button" class="btn btn-primary btn-sm" id="check-run">Start</button></div>
     <div class="check-out" id="check-out" role="status"></div>
   </div>
+  </section>{{end}}
+  {{if .DNS}}<section data-pane="dns">
+  <h3>DNS</h3>
+  <div id="dns" data-local="dns"></div>
   </section>{{end}}
   <section data-pane="updates">
   <h3>Updates</h3>
@@ -1165,6 +1185,37 @@ Also opens the popup once for each new version. */}}
     });
   }
   checkups();
+  // The DNS section: the server draws it, and every answer is the whole of it.
+  function dnsPart(){
+    var box=document.getElementById("dns"),asked=0;
+    if(!box)return;
+    function ask(path,body){
+      var mine=++asked;
+      fetch(path,body?{method:"POST",body:new URLSearchParams(body)}:{cache:"no-store"}).then(function(r){
+        if(!r.ok)throw 0;
+        return r.text();
+      }).then(function(html){
+        if(mine!==asked)return;
+        var on=document.activeElement,was=box.contains(on)&&on.id;
+        box.innerHTML=html;
+        if(was&&document.getElementById(was))document.getElementById(was).focus();
+        // Windows is asking. It's done once the answer has no such mark.
+        if(box.querySelector("[data-busy]"))setTimeout(function(){if(mine===asked)ask("/admin/dns")},500);
+      }).catch(function(){
+        if(mine===asked)box.textContent="CrayonKat isn't running.";
+      });
+    }
+    box.addEventListener("click",function(e){
+      var b=e.target.closest("button");
+      if(!b||b.getAttribute("aria-checked")==="true")return;
+      if(b.dataset.pick)return ask("/admin/dns",{pick:b.dataset.pick});
+      b.disabled=true;b.textContent="Comparing…";ask("/admin/dns/compare",{now:1});
+    });
+    function look(){if(menu.matches(":popover-open")&&menu.querySelector("[name=section][value=dns]").checked)ask("/admin/dns")}
+    menu.addEventListener("change",function(e){if(e.target.name==="section")look()});
+    menu.addEventListener("toggle",look);
+  }
+  dnsPart();
   // Installing: the click starts it, then the page asks how far it is. When
   // CrayonKat restarts nobody answers for a moment, and the first answer after
   // that comes from the new version, or from the old one that came back.
