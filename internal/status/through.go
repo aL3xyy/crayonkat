@@ -23,6 +23,7 @@ func toThrough(s connection.Status) through {
 // one that fits counts.
 var vpns = []struct{ part, name string }{
 	{"cloudflare", "Cloudflare WARP"},
+	{"crayonkat warp", "Cloudflare WARP"}, // Our own tunnel to it.
 	{"nordlynx", "NordVPN"},
 	{"nordvpn", "NordVPN"},
 	{"proton", "Proton VPN"},

@@ -125,7 +125,6 @@ type speed struct {
 
 // report comes from the helper, a line of JSON.
 type report struct {
-	Token string `json:"token,omitempty"` // Only in the first one.
 	On    bool   `json:"on"`
 	Links []Link `json:"links,omitempty"`
 	Err   string `json:"err,omitempty"`

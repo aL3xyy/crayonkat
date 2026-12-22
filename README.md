@@ -96,9 +96,15 @@ Uptime over 24 hours, 7 days and 30 days, every outage with its length and reaso
   <img src="docs/assets/screens/details.png" width="900" alt="A monitor's own page in light and dark: uptime for 24 hours, 7 days and 30 days, a 24-hour chart, the last 60 checks and its response times">
 </p>
 
+#### Encrypted DNS
+
+On Windows, the **DNS** page switches to Cloudflare, Google or Quad9, and can encrypt your lookups over HTTPS or TLS. It compares how fast they answer, and one click puts back what you had ([how](docs/usage.md#dns)).
+
+It can also send all your traffic through Cloudflare's free WARP network, or only the programs you choose over a local proxy. You don't need their app for that ([how](docs/usage.md#traffic-through-cloudflare)).
+
 #### A dashboard to manage your sites
 
-Add, edit and remove sites from the browser. Changes apply right away, no restart. The sidebar has every page, and the pin next to a page puts it at the top too. **Settings** has themes and your own color, a checkup of your line, and switches for the internet check, the update check, the animations and the cat. On Windows it also changes your DNS to Cloudflare, Google or Quad9, compares how fast they answer, and puts back what you had ([how](docs/usage.md#dns)).
+Add, edit and remove sites from the browser. Changes apply right away, no restart. The sidebar has every page, and the pin next to a page puts it at the top too. **Settings** has themes and your own color, a checkup of your line, and switches for the internet check, the update check, the animations and the cat.
 
 <p align="center">
   <img src="docs/assets/screens/admin.png" width="900" alt="The dashboard in light and dark, listing nine monitors with their target, interval, status and an Edit button">
@@ -146,5 +152,7 @@ CrayonKat is early, but it works today. Coming next:
 The names and logos of games belong to their owners. They only show which game a server is for, and CrayonKat has nothing to do with the companies behind them.
 
 Net Fusion, the page that uses all your internet connections at once, runs on the engine of [net-merge](https://github.com/net-merge/net-merge) by Rohit Mahto. Thank you! It's MIT licensed too, and its driver is [Wintun](https://www.wintun.net) from the WireGuard project.
+
+The tunnel on the DNS page is [WireGuard](https://www.wireguard.com)'s own Go code, and [tailscale/wf](https://github.com/tailscale/wf) keeps the DNS in it. How to get an account for it was found out by [wgcf](https://github.com/ViRb3/wgcf). CrayonKat has nothing to do with Cloudflare.
 
 CrayonKat is [MIT licensed](LICENSE). It's a solo project, so pull requests aren't accepted. The [development guide](docs/development.md) covers building, tests and the design notes.

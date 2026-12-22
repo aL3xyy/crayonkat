@@ -1,16 +1,12 @@
 package fusion
 
 import (
-	"bufio"
 	"context"
-	"crypto/rand"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"net/netip"
-	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -168,80 +164,23 @@ func engineSpeeds(speeds map[string]speed) map[string]engine.Speed {
 }
 
 // process is the running helper.
-type process struct {
-	conn  net.Conn
-	mu    sync.Mutex // For writing.
-	ended chan struct{}
-}
+type process struct{ *elevate.Helper }
 
-func (p *process) Send(o order) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	_ = p.conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
-	return json.NewEncoder(p.conn).Encode(o)
-}
+func (p process) Send(o order) error { return p.Helper.Send(o) }
+func (p process) Close()             { p.Helper.Close(order{Quit: true}) }
 
-// Close lets the helper put everything back. If it hangs, closing the
-// connection is the last thing that can be done from here.
-func (p *process) Close() {
-	_ = p.Send(order{Quit: true})
-	select {
-	case <-p.ended:
-	case <-time.After(8 * time.Second):
-	}
-	_ = p.conn.Close()
-	<-p.ended
-}
-
-// startHelper opens a port only this machine can reach, starts the helper with
-// admin rights and waits until it calls. The token shows it's the right one.
 func startHelper(ctx context.Context, heard func(report), gone func()) (helper, error) {
-	ln, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		return nil, err
-	}
-	defer ln.Close()
-	token := rand.Text()
-	exe, err := os.Executable()
-	if err != nil {
-		return nil, err
-	}
-	err = elevate.Run(exe, HelperFlag+" "+ln.Addr().String()+"/"+token)
+	h, err := elevate.Start(ctx, HelperFlag, func(line []byte) {
+		var r report
+		if json.Unmarshal(line, &r) == nil {
+			heard(r)
+		}
+	}, gone)
 	if errors.Is(err, elevate.ErrDeclined) {
 		return nil, ErrDeclined
 	}
 	if err != nil {
 		return nil, err
 	}
-	deadline := time.Now().Add(20 * time.Second)
-	_ = ln.(*net.TCPListener).SetDeadline(deadline)
-	stop := context.AfterFunc(ctx, func() { _ = ln.Close() })
-	defer stop()
-	for {
-		conn, err := ln.Accept()
-		if err != nil {
-			return nil, fmt.Errorf("the helper didn't answer: %w", err)
-		}
-		_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
-		lines := bufio.NewScanner(conn)
-		var first report
-		if !lines.Scan() || json.Unmarshal(lines.Bytes(), &first) != nil || subtle.ConstantTimeCompare([]byte(first.Token), []byte(token)) != 1 {
-			_ = conn.Close() // Some other program.
-			continue
-		}
-		_ = conn.SetReadDeadline(time.Time{})
-		p := &process{conn: conn, ended: make(chan struct{})}
-		go func() {
-			for lines.Scan() {
-				var r report
-				if json.Unmarshal(lines.Bytes(), &r) == nil {
-					heard(r)
-				}
-			}
-			_ = conn.Close()
-			close(p.ended)
-			gone()
-		}()
-		return p, nil
-	}
+	return process{h}, nil
 }

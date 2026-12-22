@@ -90,7 +90,7 @@ func TestMascotSaved(t *testing.T) {
 	if again.HasCat() {
 		t.Error("the cat is back after a restart")
 	}
-	if got := top(again); got != "connection fusion status admin" {
+	if got := top(again); got != "connection fusion dns status admin" {
 		t.Errorf("%q on top", got)
 	}
 }

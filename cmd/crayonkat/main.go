@@ -34,6 +34,7 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
 	"github.com/aL3xyy/crayonkat/internal/servers"
 	"github.com/aL3xyy/crayonkat/internal/status"
+	"github.com/aL3xyy/crayonkat/internal/tunnel"
 	"github.com/aL3xyy/crayonkat/internal/update"
 )
 
@@ -49,6 +50,14 @@ func main() {
 	// And the one that changes the DNS.
 	if len(os.Args) == 3 && os.Args[1] == dns.HelperFlag {
 		if err := dns.RunHelper(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	// And the one with the tunnel.
+	if len(os.Args) == 3 && os.Args[1] == tunnel.HelperFlag {
+		if err := tunnel.RunHelper(os.Args[2]); err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			os.Exit(1)
 		}
@@ -273,6 +282,18 @@ func run(how start, updated update.Started) (next func() error, err error) {
 		opts.Fusion = mixed
 		if dns.Supported() {
 			opts.DNS = dns.New(filepath.Join(filepath.Dir(file), "crayonkat-dns.json"), connection.LookUpTime)
+		}
+		if tunnel.Supported() {
+			warp := tunnel.New(ctx, filepath.Join(filepath.Dir(file), "crayonkat-tunnel.json"))
+			warp.OnSwitch(watch.Switching)
+			warp.Refuse(func() error {
+				if mixed.Status().State != fusion.Off {
+					return errors.New("turn off Net Fusion first. Only one of them can send your traffic")
+				}
+				return nil
+			})
+			defer warp.Close() // Like Net Fusion, before anything else ends.
+			opts.Tunnel = warp
 		}
 		watch.OnOutage(writer.NetOutage)
 		watch.OnMinute(writer.NetMinute)

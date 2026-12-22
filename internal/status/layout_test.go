@@ -53,7 +53,7 @@ func TestLayoutIsSaved(t *testing.T) {
 	if got := joinLayout(m.layout()); got != usualLayout {
 		t.Errorf("after a reset: %s", got)
 	}
-	if got := top(NewMenu(path)); got != "connection fusion status admin" {
+	if got := top(NewMenu(path)); got != "connection fusion dns status admin" {
 		t.Errorf("the pins changed: %q", got)
 	}
 	// The usual order isn't saved, so a later version can change it.

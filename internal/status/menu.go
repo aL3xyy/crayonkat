@@ -19,6 +19,7 @@ import (
 var pages = []navPage{
 	{ID: "connection", Name: "Connection", Path: "/admin/connection", Pinned: true},
 	{ID: "fusion", Name: "Net Fusion", Path: "/admin/fusion", Pinned: true},
+	{ID: "dns", Name: "DNS", Path: "/admin/dns", Pinned: true},
 	{ID: "status", Name: "Status", Path: "/", Pinned: true},
 	{ID: "admin", Name: "Dashboard", Path: "/admin", Pinned: true},
 	{ID: "alerts", Name: "Alerts", Path: "/admin/alerts", Pinned: true},

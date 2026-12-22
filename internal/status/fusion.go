@@ -191,7 +191,12 @@ func (a *admin) fusionLive(w http.ResponseWriter, _ *http.Request) {
 
 // switchFusion and testFusion answer with the words of a refusal, for the page.
 func (a *admin) switchFusion(w http.ResponseWriter, r *http.Request) {
-	a.fusionDid(w, r, a.fusion.SetOn(r.PostFormValue("on") == "1"))
+	on := r.PostFormValue("on") == "1"
+	if on && a.tunnelOn() {
+		http.Error(w, "Turn off the mode on the DNS page first. Only one of them can send your traffic.", http.StatusConflict)
+		return
+	}
+	a.fusionDid(w, r, a.fusion.SetOn(on))
 }
 
 func (a *admin) testFusion(w http.ResponseWriter, r *http.Request) {

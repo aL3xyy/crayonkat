@@ -35,6 +35,7 @@ type admin struct {
 	internet   Internet
 	background Background
 	dns        DNS
+	tunnel     Tunnel
 	menu       *Menu
 	// connection is nil when there's no Connection page.
 	connection Connection
@@ -53,7 +54,7 @@ type admin struct {
 }
 
 func newAdmin(store *Store, opts Options) *admin {
-	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, background: opts.Background, dns: opts.DNS, connection: opts.Connection, servers: opts.Servers, menu: opts.Menu, history: opts.History, riot: opts.Riot, provider: opts.Provider, fusion: opts.Fusion, version: opts.Version, folder: opts.Folder}
+	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, background: opts.Background, dns: opts.DNS, tunnel: opts.Tunnel, connection: opts.Connection, servers: opts.Servers, menu: opts.Menu, history: opts.History, riot: opts.Riot, provider: opts.Provider, fusion: opts.Fusion, version: opts.Version, folder: opts.Folder}
 }
 
 func (a *admin) handler() http.Handler {
@@ -79,8 +80,9 @@ func (a *admin) handler() http.Handler {
 	mux.HandleFunc("POST /admin/background", a.switchBackground)
 	mux.HandleFunc("POST /admin/menu", a.pinPage)
 	mux.HandleFunc("POST /admin/mascot", a.switchCat)
+	mux.HandleFunc("GET /admin/dns", a.dnsPage)
 	if a.dns != nil {
-		mux.HandleFunc("GET /admin/dns", a.dnsPart)
+		mux.HandleFunc("GET /admin/dns/part", a.dnsPart)
 		mux.HandleFunc("POST /admin/dns", a.pickDNS)
 		// A POST, because it asks servers on the internet.
 		mux.HandleFunc("POST /admin/dns/compare", a.compareDNS)

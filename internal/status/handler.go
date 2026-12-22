@@ -17,6 +17,7 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/online"
 	"github.com/aL3xyy/crayonkat/internal/riot"
 	"github.com/aL3xyy/crayonkat/internal/servers"
+	"github.com/aL3xyy/crayonkat/internal/tunnel"
 	"github.com/aL3xyy/crayonkat/internal/update"
 )
 
@@ -69,8 +70,11 @@ type Options struct {
 	// to the dashboard while this machine is offline. Nil when there are no
 	// hosts to test.
 	Internet Internet
-	// DNS adds the DNS section to the settings. Nil where it can't be changed.
+	// DNS switches it on the DNS page. Nil where it can't be changed.
 	DNS DNS
+	// Tunnel has the modes there that send all traffic another way. Nil where
+	// that doesn't work.
+	Tunnel Tunnel
 	// Background adds the switch for running on without the window. Nil where
 	// there's no window.
 	Background Background
@@ -133,7 +137,17 @@ type Servers interface {
 type DNS interface {
 	Status() dns.Status
 	Pick(id string) error
+	SetMode(m dns.Mode) error
 	Compare(ctx context.Context) error
+	Forget()
+}
+
+// Tunnel is what the dashboard needs from tunnel.Switch.
+type Tunnel interface {
+	Status() tunnel.Status
+	SetMode(m tunnel.Mode, accept bool) error
+	Stop(then func() error)
+	Forget()
 }
 
 // Riot is what the dashboard needs from riot.Status.

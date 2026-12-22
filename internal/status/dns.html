@@ -1,11 +1,128 @@
-{{/* The DNS section of the settings. Takes a dnsView. */}}
-{{define "dns-part"}}<p class="dim check-by">Turns names like example.com into addresses. With a faster one, websites open a bit quicker. It doesn't change the ping in games.</p>
-{{if .Rows}}<div role="radiogroup" aria-label="DNS"{{if .Busy}} data-busy{{end}}>{{$v := .}}{{range .Rows}}
-  <button type="button" class="dns-row" role="radio" id="dns-{{.ID}}" data-pick="{{.ID}}" aria-checked="{{.On}}"{{if or $v.Busy $v.Locked}} disabled{{end}}><i aria-hidden="true"></i><span><b>{{.Name}}</b><span class="dim">{{.About}}</span></span><span>{{if .Fastest}}<span class="st"><i></i>Fastest</span>{{end}}</span><span>{{.Time}}</span></button>{{end}}
+{{/* The DNS page: if it's encrypted, and which one is asked. The server
+draws everything below the headline again after each click. */}}
+{{define "dns"}}<!DOCTYPE html>
+<html lang="en">
+<head>{{template "head" "DNS"}}
+<style>
+/* the DNS to pick */
+.dns-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto auto;gap:14px;align-items:center;width:100%;min-height:58px;padding:8px 0;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.dns-row:disabled{cursor:default}
+.dns-row>i{display:grid;place-items:center;width:20px;height:20px;border:1px solid var(--edge);border-radius:50%;transition:background calc(.2s*var(--t))}
+.dns-row>i::before{content:"";width:8px;height:8px;border-radius:50%}
+.dns-row:not(:disabled):hover>i{background:var(--tile)}
+.dns-row[aria-checked=true]>i{background:var(--accent)!important;border-color:var(--accent-edge)}
+.dns-row[aria-checked=true]>i::before{background:var(--on-accent)}
+.dns-row b{font-weight:500}
+.dns-row .dim{display:block;font-size:14px}
+.dns-row>:last-child{color:var(--text-2);font-variant-numeric:tabular-nums}
+.dns-row .st{animation:none;background:var(--chip);color:var(--text)}
+.dns-row .st i{background:var(--calm)}
+.dns-said:empty{display:none}
+.dns-said{margin:0 0 10px;padding:12px 16px;border-radius:14px;background:var(--tile)}
+.dns-card{padding:24px 28px 14px;margin-bottom:24px}
+.dns-card h2{margin:0 0 4px;font-size:18px}
+.dns-card>.dim{margin:0 0 14px}
+.dns-row{grid-template-columns:20px minmax(0,1fr) auto}
+.dns-row.by{grid-template-columns:20px minmax(0,1fr) auto auto}
+.dns-row:disabled:not([aria-checked=true]){opacity:.5}
+.dns-said{margin:-8px 0 24px}
+.dns-ask{padding-bottom:24px;outline:0}
+.dns-ask a{color:inherit}
+.dns-do{display:flex;gap:10px}
+</style></head>
+<body>
+{{template "top" .Nav}}
+<main class="wrap">
+  <section class="sum s-up" data-cat>{{.Cat}}<div class="sum-t"><h1 id="dns-head">{{.Part.Head}}</h1><p class="sub" id="dns-sub">{{.Part.Sub}}</p></div></section>
+  {{if .Supported}}<div id="dns">{{template "dns-part" .Part}}</div>
+  <section class="card dns-card">
+    <h2>Good to know</h2>
+    <ul class="dim">
+      <li><b>DNS only</b> hides which sites you look up. The addresses you then connect to can still be seen. It doesn't change your ping in games, and stays on when you close CrayonKat.</li>
+      <li><b>Traffic</b> hides those too, on the way to Cloudflare. Your ping in games can get better or worse, because the way there is another one. It ends when you close CrayonKat, and your normal connection comes back.</li>
+      <li>Traffic and Net Fusion can't be on at the same time.</li>
+      <li>A login page of a hotel or train WiFi doesn't open? Pick Off and Automatic, those often need it.</li>
+    </ul>
+  </section>{{end}}
+  {{template "version" .Nav}}
+</main>
+{{template "enter-script"}}
+{{template "theme-script"}}
+{{if .Supported}}{{template "dns-script"}}{{end}}
+</body>
+</html>{{end}}
+
+{{/* Takes a dnsView. */}}
+{{define "dns-part"}}<div id="dns-now" data-head="{{.Head}}" data-sub="{{.Sub}}"{{if .Busy}} data-busy{{end}} hidden></div>
+{{$v := .}}<p class="dns-said" role="status">{{with .Doing}}{{.}}{{else}}{{.Said}}{{end}}</p>
+{{with .Ask}}<section class="card dns-card dns-ask" id="dns-ask" tabindex="-1">
+<h2>Before you turn this on</h2>
+<ul class="dim">
+  <li>Your traffic goes through Cloudflare's free WARP network. Cloudflare then sees what your provider sees now: which sites you connect to.</li>
+  <li>CrayonKat makes a free account there for this PC. It needs no name and no email.</li>
+  <li>CrayonKat isn't made by Cloudflare, and Cloudflare can block or limit this at any time.</li>
+</ul>
+<p>By turning it on you agree to Cloudflare's <a href="https://www.cloudflare.com/application/terms/" target="_blank" rel="noreferrer">terms</a> and <a href="https://www.cloudflare.com/application/privacypolicy/" target="_blank" rel="noreferrer">privacy policy</a>.</p>
+<div class="dns-do"><button type="button" class="btn btn-primary btn-sm" id="dns-yes" data-accept="{{.}}">Agree and turn on</button><button type="button" class="btn btn-ghost btn-sm" id="dns-no" data-cancel>Cancel</button></div>
+</section>{{end}}
+<section class="card dns-card">
+<h2 id="dns-m">Mode</h2>
+<p class="dim">What's encrypted, and what goes through Cloudflare</p>
+<div role="radiogroup" aria-labelledby="dns-m">{{range .Modes}}
+  <button type="button" class="dns-row" role="radio" id="dns-m-{{.ID}}" data-mode="{{.ID}}" aria-checked="{{.On}}"{{if or $v.Busy .Locked}} disabled{{end}}><i aria-hidden="true"></i><span><b>{{.Name}}</b><span class="dim">{{.About}}</span></span></button>{{end}}
+</div>
+</section>
+{{if .Rows}}<section class="card dns-card">
+<h2 id="dns-s">DNS server</h2>
+<p class="dim">Turns names like example.com into addresses. With a faster one, websites open a bit quicker.</p>
+<div role="radiogroup" aria-labelledby="dns-s">{{range .Rows}}
+  <button type="button" class="dns-row by" role="radio" id="dns-{{.ID}}" data-pick="{{.ID}}" aria-checked="{{.On}}"{{if or $v.Busy $v.Locked}} disabled{{end}}><i aria-hidden="true"></i><span><b>{{.Name}}</b><span class="dim">{{.About}}</span></span><span>{{if .Fastest}}<span class="st"><i></i>Fastest</span>{{end}}</span><span>{{.Time}}</span></button>{{end}}
 </div>
 <div class="set-row"><span class="dim">{{if .Locked}}{{.Locked}}{{else if .Timed}}The usual time for one lookup. Your router remembers sites it was asked for, so it's often the fastest.{{else}}Asks each of them for five well-known sites{{end}}</span>
-  <button type="button" class="btn btn-ghost btn-sm" id="dns-compare"{{if or .Busy .Locked}} disabled{{end}}>{{if .Timed}}Compare again{{else}}Compare speeds{{end}}</button></div>{{end}}
-{{if .Rows}}<div class="set-row"><span><b>Reset</b><span class="dim">{{if .Changed}}Back to what this PC had: {{.Before}}{{else}}Nothing to undo, CrayonKat hasn't changed it{{end}}</span></span>
-  <button type="button" class="btn btn-ghost btn-sm" id="dns-reset" data-pick="reset"{{if or .Busy .Locked (not .Changed)}} disabled{{end}}>Reset</button></div>{{end}}
-<p class="dns-said" role="status">{{if .Busy}}Click Yes in the window that opened. Windows needs your OK to change it.{{else}}{{.Said}}{{end}}</p>
-{{if and .Rows (not .Locked)}}<p class="dim check-by">Only for {{.Card}}, the connection you use now.</p>{{end}}{{end}}
+  <button type="button" class="btn btn-ghost btn-sm" id="dns-compare"{{if or .Busy .Locked}} disabled{{end}}>{{if .Timed}}Compare again{{else}}Compare speeds{{end}}</button></div>
+<div class="set-row"><span><b>Reset</b><span class="dim">{{if .Changed}}Back to what this PC had: {{.Before}}{{else}}Nothing to undo, CrayonKat hasn't changed it{{end}}</span></span>
+  <button type="button" class="btn btn-ghost btn-sm" id="dns-reset" data-pick="reset"{{if or .Busy .Locked (not .Changed)}} disabled{{end}}>Reset</button></div>
+{{if not .Locked}}<div class="set-row"><span class="dim">Only for {{.Card}}, the connection you use now</span></div>{{end}}
+</section>{{end}}{{end}}
+
+{{define "dns-script"}}<script>
+(function(){
+  var box=document.getElementById("dns"),asked=0;
+  function ask(path,body){
+    var mine=++asked;
+    fetch(path,body?{method:"POST",body:new URLSearchParams(body)}:{cache:"no-store"}).then(function(r){
+      if(!r.ok)throw 0;
+      return r.text();
+    }).then(function(html){
+      if(mine!==asked)return;
+      var on=document.activeElement,was=box.contains(on)&&on.id;
+      box.innerHTML=html;
+      var terms=document.getElementById("dns-ask");
+      if(terms){terms.focus();terms.scrollIntoView({block:"nearest"});}
+      else if(was&&document.getElementById(was))document.getElementById(was).focus();
+      show(mine);
+    }).catch(function(){
+      if(mine===asked)box.querySelector(".dns-said").textContent="CrayonKat isn't running.";
+    });
+  }
+  // The headline is outside, so the cat next to it doesn't start over.
+  function show(mine){
+    var now=document.getElementById("dns-now");
+    document.getElementById("dns-head").textContent=now.dataset.head;
+    document.getElementById("dns-sub").textContent=now.dataset.sub;
+    if(now.hasAttribute("data-busy"))setTimeout(function(){if(mine===asked)ask("/admin/dns/part")},500);
+  }
+  box.addEventListener("click",function(e){
+    var b=e.target.closest("button");
+    if(!b||b.getAttribute("aria-checked")==="true")return;
+    if(b.dataset.accept)return ask("/admin/dns",{mode:b.dataset.accept,accept:1});
+    if("cancel" in b.dataset)return ask("/admin/dns/part");
+    if(b.dataset.mode)return ask("/admin/dns",{mode:b.dataset.mode});
+    if(b.dataset.pick)return ask("/admin/dns",{pick:b.dataset.pick});
+    b.disabled=true;b.textContent="Comparing…";ask("/admin/dns/compare",{now:1});
+  });
+  // It can be changed in Windows or the WARP app meanwhile.
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)ask("/admin/dns/part")});
+  show(asked);
+})();
+</script>{{end}}

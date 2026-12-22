@@ -22,5 +22,6 @@ func RunHelper(string) error { return errors.ErrUnsupported }
 
 type nowhere struct{}
 
-func (nowhere) card() (card, error)            { return card{}, errors.ErrUnsupported }
-func (nowhere) ask(string, []netip.Addr) error { return errors.ErrUnsupported }
+func (nowhere) card() (card, error)                      { return card{}, errors.ErrUnsupported }
+func (nowhere) listed(netip.Addr) bool                   { return false }
+func (nowhere) ask(string, []server, []netip.Addr) error { return errors.ErrUnsupported }

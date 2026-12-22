@@ -208,7 +208,7 @@ The **Connection** page in the dashboard shows if a lag is your WiFi, your provi
 The **Net Fusion** page uses all your internet connections at once, like your home line and a phone. It works on Windows only for now, and only on the computer CrayonKat runs on.
 
 1. Connect a second line. For a phone, turn on USB tethering or its hotspot, and use mobile data.
-2. Press **Test my speed**. Net Fusion uses the result to keep uploads off a slow line.
+2. Press **Test my speed**. Net Fusion uses the result to give each line what it can carry. Without it, only the line Windows would use anyway gets a full share. Test again when you connect something else.
 3. Press **Start**, and click **Yes** when Windows asks. CrayonKat needs that to change where your traffic goes, and only a small helper gets those rights.
 
 - **What gets faster:** everything that opens many connections, like Steam, game updates, browsers and torrents. A single connection stays on one line.
@@ -221,17 +221,43 @@ The **Net Fusion** page uses all your internet connections at once, like your ho
 
 ## DNS
 
-DNS turns names like `example.com` into addresses. **Settings > DNS** switches between the one your router gives you, Cloudflare, Google and Quad9. It works on Windows only.
+DNS turns names like `example.com` into addresses. The **DNS** page switches between the one your router gives you, Cloudflare, Google and Quad9, and can encrypt what you look up. It works on Windows only.
 
 - **What it changes:** the setting in Windows, for the connection you use now. WiFi and cable each have their own. It stays after you close or uninstall CrayonKat, and **Automatic** puts the usual one back.
 - **Windows asks each time,** because it needs admin rights. A small helper gets them, sets the DNS and ends.
 - **Reset** puts back what the PC had before CrayonKat's first change, also after a restart. If you change the DNS in the Windows settings in between, that counts as the new start.
 - **If you had set one by hand,** it's saved and shows up as "Your own", so you can go back to it.
-- **Compare speeds** asks each of them for five well-known sites, like `www.wikipedia.org`. Nothing is sent before you click it. Your router remembers sites it was asked for, so it's often the fastest.
+- **Off** asks the usual way, over UDP. Your provider and anyone on the same WiFi can see which sites you look up.
+- **DNS only (HTTPS)** and **DNS only (TLS)** encrypt that. They work with Cloudflare, Google and Quad9, and nothing has to be installed. HTTPS needs Windows 11, TLS needs version 24H2. The addresses you then connect to can still be seen.
+- **DNS only stays on** when you close CrayonKat.
+- **CrayonKat tries it first,** because some networks block encrypted DNS, and Windows would then find no website at all. If there's no answer, nothing is changed. If a network you join later blocks it, pick Off or press Reset.
+- **TLS counts for the whole PC.** Windows keeps HTTPS for each connection, but TLS for each server. If WiFi and cable both use Cloudflare, TLS on one means TLS on the other, and Off on one turns it off on both.
+- **Compare speeds** uses UDP and asks each of them for five well-known sites, like `www.wikipedia.org`. Nothing is sent before you click it. Your router remembers sites it was asked for, so it's often the fastest.
 - **It doesn't change the ping in games.**
-- **It can't be switched** with a VPN on, which picks the DNS itself, or on a WiFi network that has its own DNS in the Windows settings. On a PC with a fixed IP address there's no Automatic, because no router gives it a DNS.
+- **The server can't be switched** with a VPN on, which picks the DNS itself, or on a WiFi network that has its own DNS in the Windows settings. On a PC with a fixed IP address there's no Automatic, because no router gives it a DNS.
 - **A login page of a hotel or train WiFi doesn't open?** Go back to Automatic, those often need it.
 - **Browsers** can use a DNS of their own. Look for "secure DNS" in their settings.
+
+### Traffic through Cloudflare
+
+The other modes on the DNS page send your traffic through Cloudflare's free WARP network, encrypted. They have the names of the WARP app, but you don't need that app.
+
+| Mode | What goes through Cloudflare |
+|---|---|
+| **Traffic and DNS (UDP)** | Everything. The usual choice |
+| **Traffic and DNS (TLS)**, **(HTTPS)** | Everything, and your lookups are encrypted once more inside |
+| **Traffic only** | Everything but your DNS, which stays what it was |
+| **Local proxy** | Only programs you set to `127.0.0.1:40000`, over SOCKS5 or HTTP |
+
+- **The first time,** CrayonKat asks if you agree to Cloudflare's [terms](https://www.cloudflare.com/application/terms/) and [privacy policy](https://www.cloudflare.com/application/privacypolicy/). Then it makes a free account for this PC, without a name or email, and saves it in `crayonkat-tunnel.json`. That file has a private key, so don't share it.
+- **What changes:** your provider only sees that you use Cloudflare. Cloudflare sees what your provider saw before. Websites see one of Cloudflare's addresses, but it isn't made to hide where you are.
+- **Windows asks each time** you turn on one of the traffic modes. The local proxy needs no OK.
+- **It ends with CrayonKat.** Your normal connection comes back when you quit it, and also if it crashes. Then your traffic goes the usual way without a warning, so don't rely on it where that would be dangerous.
+- **Your home network** isn't sent through it. Printers and your router's page work as before, by their IP address. Names that only your router knows, like `fritz.box`, need **Traffic only**.
+- **It doesn't connect?** Some networks block it. Then nothing is changed.
+- **Not together** with Net Fusion or another VPN. The local proxy works next to both.
+- **Games:** the way to the server is another one, so your ping can get better or worse. The Connection page shows it.
+- **Cloudflare can change, limit or block this** at any time. CrayonKat isn't made by them.
 
 ## Updates
 

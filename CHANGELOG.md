@@ -2,6 +2,13 @@
 
 The points of a version show up in the update popup, so keep them short, in plain words and without formatting.
 
+## v0.4.1
+
+- DNS has its own page and can be encrypted now, over HTTPS or TLS, with Cloudflare, Google or Quad9
+- Send all your traffic through Cloudflare's free WARP network, or only some programs over a local proxy. Nothing else to install
+- Net Fusion sends much less over a slow second line
+- It says when it needs a speed test to share your traffic well
+
 ## v0.4.0
 
 - Net Fusion uses your WiFi, cable and phone at once for faster downloads, with a speed test for before and after

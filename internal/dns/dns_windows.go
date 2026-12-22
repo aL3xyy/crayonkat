@@ -38,21 +38,35 @@ func Supported() bool { return getSettings.Find() == nil && setSettings.Find() =
 // New is the switch for this computer. path keeps what was set by hand before,
 // and lookUp measures one server.
 func New(path string, lookUp func(ctx context.Context, server string) (time.Duration, error)) *Switch {
-	return newSwitch(path, thisPC{}, lookUp)
+	s := newSwitch(path, thisPC{}, lookUp)
+	if canHTTPS() {
+		s.hows = append(s.hows, HTTPS)
+	}
+	if canTLS() {
+		s.hows = append(s.hows, TLS)
+	}
+	return s
 }
 
-// settings is DNS_INTERFACE_SETTINGS, version 1.
+// settings is DNS_INTERFACE_SETTINGS3. Version 1 ends after profileNameServer.
 type settings struct {
 	version                                                    uint32
 	flags                                                      uint64
 	domain, nameServer, searchList                             *uint16
 	registrationEnabled, registerAdapterName, llmnr, queryName uint32
 	profileNameServer                                          *uint16
+	_                                                          uint32
+	_                                                          *uint16
+	propertyCount                                              uint32
+	properties                                                 *property
+	_                                                          uint32
+	_                                                          *property
 }
 
 const (
-	forIPv6       = 1 // DNS_SETTING_IPV6
-	hasNameServer = 2 // DNS_SETTING_NAMESERVER
+	forIPv6       = 1      // DNS_SETTING_IPV6
+	hasNameServer = 2      // DNS_SETTING_NAMESERVER
+	hasHTTPS      = 0x1000 // DNS_SETTING_DOH
 )
 
 type thisPC struct{}
@@ -105,8 +119,11 @@ func noNetwork(err error) error {
 
 // byHand are the servers someone set on an adapter, none for automatic. network
 // is true if they're only for the WiFi network it's on.
-func byHand(id windows.GUID, flags uint64) (set []netip.Addr, network bool, err error) {
+func byHand(id windows.GUID, flags uint64) (set []server, network bool, err error) {
 	s := settings{version: 1, flags: flags}
+	if canHTTPS() {
+		s.version = 3
+	}
 	// A GUID is bigger than a register, so Windows gets a pointer to a copy.
 	code, _, _ := getSettings.Call(uintptr(unsafe.Pointer(&id)), uintptr(unsafe.Pointer(&s)))
 	if code != 0 {
@@ -115,9 +132,14 @@ func byHand(id windows.GUID, flags uint64) (set []netip.Addr, network bool, err 
 	defer func() { _, _, _ = freeSettings.Call(uintptr(unsafe.Pointer(&s))) }()
 	// The settings of one WiFi network win over the adapter's.
 	if own := parseList(windows.UTF16PtrToString(s.profileNameServer)); len(own) > 0 {
-		return own, true, nil
+		return unsafely(own), true, nil
 	}
-	return parseList(windows.UTF16PtrToString(s.nameServer)), false, nil
+	set = unsafely(parseList(windows.UTF16PtrToString(s.nameServer)))
+	if s.version == 3 {
+		readHTTPS(set, unsafe.Slice(s.properties, s.propertyCount))
+	}
+	readTLS(set)
+	return set, false, nil
 }
 
 // dhcp is the DNS the router hands out. It's in the registry also while another
@@ -162,18 +184,23 @@ func hasIPv6(index int) bool {
 	})
 }
 
-func (thisPC) ask(id string, servers []netip.Addr) error {
+func (thisPC) listed(a netip.Addr) bool {
+	_, ok := tlsEntry(a)
+	return ok
+}
+
+func (thisPC) ask(id string, servers []server, drop []netip.Addr) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	return elevate.Run(exe, HelperFlag+" "+order(id, servers))
+	return elevate.Run(exe, HelperFlag+" "+order(id, servers, drop))
 }
 
 // RunHelper is the copy of CrayonKat with admin rights. It sets the DNS of one
 // adapter and is done.
 func RunHelper(arg string) error {
-	id, servers, err := parseOrder(arg)
+	id, servers, drop, err := parseOrder(arg)
 	if err != nil {
 		return err
 	}
@@ -181,23 +208,40 @@ func RunHelper(arg string) error {
 	if err != nil {
 		return err
 	}
-	four := only4(servers)
-	six := only6(servers)
-	if err := setByHand(g, 0, four); err != nil {
+	// First, so there's no moment in which they're asked in the open.
+	if err := addTLS(servers); err != nil {
 		return err
 	}
-	if err := setByHand(g, forIPv6, six); err != nil && len(six) > 0 {
+	if err := setByHand(g, 0, only4(servers)); err != nil {
 		return err
 	}
-	return nil
+	if err := setByHand(g, forIPv6, only6(servers)); err != nil && len(only6(servers)) > 0 {
+		return err
+	}
+	return dropTLS(servers, drop)
 }
 
-func setByHand(id windows.GUID, flags uint64, servers []netip.Addr) error {
-	list, err := windows.UTF16PtrFromString(join(servers)) // Empty is automatic.
+func setByHand(id windows.GUID, flags uint64, servers []server) error {
+	addrs := make([]string, len(servers))
+	for i, a := range servers {
+		addrs[i] = a.addr.String()
+	}
+	list, err := windows.UTF16PtrFromString(strings.Join(addrs, ",")) // Empty is automatic.
 	if err != nil {
 		return err
 	}
 	s := settings{version: 1, flags: flags | hasNameServer, nameServer: list}
+	if canHTTPS() {
+		// Also without any, to turn off what was there.
+		s.version, s.flags = 3, s.flags|hasHTTPS
+		props, err := httpsProperties(servers)
+		if err != nil {
+			return err
+		}
+		if len(props) > 0 {
+			s.propertyCount, s.properties = uint32(len(props)), &props[0]
+		}
+	}
 	if code, _, _ := setSettings.Call(uintptr(unsafe.Pointer(&id)), uintptr(unsafe.Pointer(&s))); code != 0 {
 		return fmt.Errorf("change the DNS: %w", windows.Errno(code))
 	}
