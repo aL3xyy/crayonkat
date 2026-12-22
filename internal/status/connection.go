@@ -34,6 +34,7 @@ type connectionPage struct {
 	Hops             []hop
 	Servers          []serverRow
 	Games            []gameServers // To add one from.
+	Outages          []outageMonth // Newest first.
 }
 
 // serverRow is a game server in the list.
@@ -86,9 +87,9 @@ type hop struct {
 	Level              string // Of the ping: up, degraded or down, for its color.
 }
 
-func (a *admin) connectionView() connectionPage {
+func (a *admin) connectionView(ctx context.Context) connectionPage {
 	s := a.connection.Status()
-	p := connectionPage{On: s.On, Fail: s.Err != nil, State: "waiting"}
+	p := connectionPage{On: s.On, Fail: s.Err != nil, State: "waiting", Outages: a.outageMonths(ctx, s.On && s.Err == nil)}
 	if !s.On || p.Fail {
 		p.Cat = cats[moodOf[p.State]]
 		return p
@@ -276,7 +277,7 @@ func placeState(s connection.State) string {
 }
 
 func (a *admin) connectionPage(w http.ResponseWriter, r *http.Request) {
-	p := a.connectionView()
+	p := a.connectionView(r.Context())
 	p.Nav = a.nav(r, "connection")
 	if p.On && a.servers != nil {
 		p.Games = a.games()
@@ -372,7 +373,7 @@ func gameMonitor(s servers.Server) scheduler.Monitor {
 // every second.
 func (a *admin) connectionLive(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	render(w, "connection-live", a.connectionView(), http.StatusOK)
+	render(w, "connection-live", a.connectionView(r.Context()), http.StatusOK)
 }
 
 func (a *admin) switchConnection(w http.ResponseWriter, r *http.Request) {

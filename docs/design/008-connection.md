@@ -18,7 +18,7 @@ The [internet check](../usage.md) only runs when a site doesn't answer, to tell 
 
 **Out, each gets its own step later:**
 
-- The internet outage log, the long charts
+- The long charts
 - Finding games by themselves, match records, and the reason behind a spike (weak WiFi, a download)
 - IPv6. Everything is reached over IPv4
 
@@ -126,6 +126,19 @@ None of these is the match server itself. The page names Valve's and Epic's, and
 - **Never two pings to one address at the same time.** One of them gets lost then, seen on Windows 11, and it looks like a bad connection. It happened when Test a game asked a server that was being watched. Now the second one waits and takes the first one's answer.
 - **Up to 8 at once.** One of them is picked: it's the third box and decides the headline. The others only have a row in the table.
 - **The picker is grouped by game.** A click on a game opens its servers, the lowest ping first. For that every address is asked once, 8 at a time, and only when the picker is opened.
+
+### The outage log
+
+Every time the internet was gone, with the start, the length and where it looked to be, and a sum for each month. For the call to the provider. It uses the pings to the internet box that run anyway.
+
+- **5 lost pings in a row** make an outage. If only Cloudflare stops, Google is asked after 3. 3 answers in a row end it, so a line that flickers is one outage and not ten.
+- **Then it tries a normal connection,** before it counts and once a minute after that. Some offices, hotels and VPNs block pings while everything else works. That would be a day-long outage in the log, and wrong. If the connection works, the next pings decide: answered, and it was a short outage that just ended. Still silent, and this network blocks pings. When pings get blocked right after a real outage, its end can be a minute late.
+- **30 seconds after a start or sleep,** until the first answer. WiFi needs a moment then. The price: a short outage right after waking up isn't logged.
+- **Who it was** is decided by most of the silent seconds. The router answered: the provider. It didn't: the router or WiFi. The ping couldn't even leave: this PC, and that doesn't count in the sum. A router that never answers pings: one of the two, nobody can tell.
+- **Saved when it starts, then once a minute, then when it ends.** A power cut in the middle loses a minute at most. An end nobody saw (sleep, Stop, a power cut) is shown as "at least 3 min".
+- **Kept for a year,** in the table `net_outages`. There are few of them.
+
+It only knows about the time CrayonKat was measuring, and the page says so.
 
 ### On the status page
 

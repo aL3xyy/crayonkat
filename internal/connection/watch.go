@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/netip"
 	"os"
 	"slices"
@@ -96,6 +97,9 @@ type Watch struct {
 	looked time.Time          // When the router was last looked up.
 	link   ping.Link
 	shown  steady
+	log    outages
+	online func(context.Context) bool // Can it reach the internet without a ping?
+	report func(Outage)
 	err    error // Why it can't ping at all.
 }
 
@@ -134,6 +138,8 @@ func New(path string, known Catalog) *Watch {
 		wake:   make(chan struct{}, 1),
 		once:   make(chan struct{}, 1),
 		trying: make(chan struct{}, 1),
+		report: func(Outage) {},
+		online: canConnect,
 	}
 	data, err := os.ReadFile(path)
 	if err == nil {
@@ -170,6 +176,7 @@ func (s *settings) fixPick() {
 
 // forget starts over with nothing measured. mu must be held.
 func (w *Watch) forget() {
+	w.tell(w.log.stop())
 	w.looked, w.link, w.shown, w.err = time.Time{}, "", steady{}, nil
 	w.places = []place{
 		router: {},
@@ -187,8 +194,28 @@ func serverPlace(s servers.Server) place {
 	return place{server: s, hosts: hosts{addrs: s.Addresses}}
 }
 
+// OnOutage sets what hears about times without internet, also about one that's
+// still going, once a minute. It mustn't block or call the watch.
+func (w *Watch) OnOutage(fn func(Outage)) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.report = fn
+}
+
+// tell hands over outages. mu must be held.
+func (w *Watch) tell(list []Outage) {
+	for _, o := range list {
+		w.report(o)
+	}
+}
+
 // Run pings while it's on, until ctx is done.
 func (w *Watch) Run(ctx context.Context) {
+	defer func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		w.tell(w.log.stop())
+	}()
 	for ctx.Err() == nil {
 		w.mu.Lock()
 		on := w.saved.On
@@ -362,6 +389,7 @@ func (w *Watch) ping(ctx context.Context, i int, p pinger, second int64) {
 		reply, err = w.asking.ping(p, addr)
 	}
 	result, err := outcome(reply, err)
+	works := i == internet && result == Lost && w.worksAnyway(ctx, second)
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -380,9 +408,57 @@ func (w *Watch) ping(ctx context.Context, i int, p pinger, second int64) {
 	if _, ok := result.RTT(); ok {
 		pl.answered = true
 	}
+	if i == internet {
+		if works {
+			w.tell(w.log.works(second))
+		} else {
+			w.tell(w.log.next(second, result, w.routerPing(second), w.places[router].answered))
+		}
+	}
 	for _, s := range pl.hosts.heard(second, result) {
 		pl.track.erase(s)
 	}
+}
+
+// worksAnyway asks before a lost ping makes an outage. It takes a second or
+// two when the internet is really gone, and those pings are left out.
+func (w *Watch) worksAnyway(ctx context.Context, second int64) bool {
+	w.mu.Lock()
+	due := w.log.due(second)
+	w.mu.Unlock()
+	return due && w.online(ctx)
+}
+
+// canConnect opens a connection to the internet hosts, like a browser would.
+func canConnect(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	answers := make(chan bool, len(internetHosts))
+	for _, a := range internetHosts {
+		go func() {
+			conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", netip.AddrPortFrom(a, 443).String())
+			if err == nil {
+				conn.Close()
+			}
+			answers <- err == nil
+		}()
+	}
+	for range internetHosts {
+		if <-answers {
+			return true
+		}
+	}
+	return false
+}
+
+// routerPing is the newest one that's done. The one of this second can still
+// be on its way. mu must be held.
+func (w *Watch) routerPing(second int64) Ping {
+	last := w.places[router].track.upTo(second, 2)
+	if last[1] != NotMeasured {
+		return last[1]
+	}
+	return last[0]
 }
 
 // findRouter looks up the router every 10 seconds. Another router is another

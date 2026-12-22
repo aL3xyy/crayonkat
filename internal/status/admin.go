@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/alert"
+	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
 	"github.com/aL3xyy/crayonkat/internal/words"
@@ -35,6 +36,9 @@ type admin struct {
 	// connection is nil when there's no Connection page.
 	connection Connection
 	servers    Servers
+	// history is nil without a database.
+	history *history.DB
+	outages outageLog
 
 	version, folder string
 }
@@ -44,7 +48,7 @@ func newAdmin(store *Store, opts Options) *admin {
 	if menu == nil {
 		menu = NewMenu("")
 	}
-	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, connection: opts.Connection, servers: opts.Servers, menu: menu, version: opts.Version, folder: opts.Folder}
+	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, connection: opts.Connection, servers: opts.Servers, menu: menu, history: opts.History, version: opts.Version, folder: opts.Folder}
 }
 
 func (a *admin) handler() http.Handler {

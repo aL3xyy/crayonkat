@@ -233,9 +233,11 @@ func run(how start, updated update.Started) (next func() error, err error) {
 		}
 	}
 	local := ln.Addr().(*net.TCPAddr).IP.IsLoopback()
+	watched := make(chan struct{}) // Closed once the watch is done.
 	if local {
 		opts.Alerts = control
-		go watch.Run(ctx)
+		watch.OnOutage(writer.NetOutage)
+		go func() { defer close(watched); watch.Run(ctx) }()
 		opts.Connection, opts.Servers = watch, known
 		opts.Monitors = status.NewMonitors(file, monitors, func(list []scheduler.Monitor, renamed scheduler.Rename) error {
 			// The history first, so it knows a new monitor before its first
@@ -315,6 +317,9 @@ func run(how start, updated update.Started) (next func() error, err error) {
 	alertCtx, cancelAlerts := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancelAlerts()
 	alerts.Stop(alertCtx)
+	if local {
+		<-watched // It may hand over the end of an outage. Takes a ping at most.
+	}
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	if err := writer.Stop(saveCtx); err != nil {

@@ -33,6 +33,11 @@ func (d *DB) clean(ctx context.Context, now time.Time, listed map[int64]bool, af
 		return 0, err
 	}
 	defer tx.Rollback() // Does nothing after Commit.
+	if after == 0 {
+		if err := cleanNetOutages(ctx, tx, now); err != nil {
+			return 0, err
+		}
+	}
 	ids, err := monitorIDs(ctx, tx, after)
 	if err != nil {
 		return 0, err

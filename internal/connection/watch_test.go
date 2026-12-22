@@ -88,8 +88,9 @@ type fakeNet struct {
 	far       map[netip.Addr]time.Duration // 20 ms if it's not in here.
 	sent      []sent
 	onTheWay  map[netip.Addr]int
-	overlaps  int // Pings to an address that another one was on its way to.
-	open      int // Handles not closed yet.
+	overlaps  int  // Pings to an address that another one was on its way to.
+	open      int  // Handles not closed yet.
+	noPings   bool // The internet works, only without pings.
 }
 
 func (n *fakeNet) set(change func()) {
@@ -171,6 +172,11 @@ func newTestWatch(t *testing.T, n *fakeNet) *Watch {
 	w.open = func() (pinger, error) {
 		n.set(func() { n.open++ })
 		return &fakeHandle{fakeNet: n}, nil
+	}
+	w.online = func(context.Context) bool {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		return n.noPings
 	}
 	w.route = func() (ping.Route, error) {
 		n.mu.Lock()

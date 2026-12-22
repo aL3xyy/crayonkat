@@ -220,7 +220,9 @@ type busyDisk struct {
 
 func (b *busyDisk) saveChanges(_ context.Context, changes []change) error {
 	for _, c := range changes {
-		b.names = append(b.names, c.(siteChanged).site.name)
+		if s, ok := c.(siteChanged); ok { // The start has another one.
+			b.names = append(b.names, s.site.name)
+		}
 	}
 	if b.during != nil {
 		b.during()

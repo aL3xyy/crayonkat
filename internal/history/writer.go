@@ -122,6 +122,7 @@ func (w *Writer) resume(ctx context.Context, monitors []scheduler.Monitor, now t
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.changes = append(w.changes, netLeftOpen{})
 	for _, m := range monitors {
 		r := w.rows[siteOf(m)]
 		r.certs.warned = warned[r.id]
