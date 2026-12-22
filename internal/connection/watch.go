@@ -108,6 +108,10 @@ type Watch struct {
 	looked time.Time          // When the router was last looked up.
 	link   ping.Link
 	shown  steady
+
+	linkBefore ping.Link // The one until linkSince. The game's pings are counted a bit late.
+	linkSince  int64
+
 	log    outages
 	online func(context.Context) bool // Can it reach the internet without a ping?
 	report func(Outage)
@@ -521,10 +525,20 @@ func (w *Watch) findRouter(ctx context.Context) error {
 	// First of all: a game from before a sleep ran on the old network, and the
 	// count below would skip its last seconds.
 	w.stopIfLost(w.now().Unix())
+	before := w.places[router].hosts.addr()
+	// The game's seconds until now belong to the old network, and a spike in
+	// them is compared with the old router.
+	now := w.now().Unix()
+	if before != route.Router {
+		w.count(now)
+		w.playing.sum.newNetwork()
+	}
+	if w.link != route.Link {
+		w.linkBefore, w.linkSince = w.link, now
+	}
 	w.looked, w.link = time.Now(), route.Link
 	// Without a router there's nothing to keep, not even the seconds without
 	// a network before it.
-	before := w.places[router].hosts.addr()
 	if before != route.Router {
 		w.noteAll(everyone) // The rest is forgotten below.
 	}
@@ -537,7 +551,6 @@ func (w *Watch) findRouter(ctx context.Context) error {
 	// without one, says nothing about it. Kept, it would look like the
 	// provider's fault: a new router without a history is good at once.
 	if before != route.Router {
-		w.count(w.now().Unix())
 		for i := internet; i < len(w.places); i++ {
 			w.places[i].track = track{}
 		}

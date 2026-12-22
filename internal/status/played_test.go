@@ -17,7 +17,7 @@ func TestPlayedByMonth(t *testing.T) {
 	now := time.Date(2026, 12, 22, 20, 0, 0, 0, time.FixedZone("IST", 5*3600+1800))
 	ms := time.Millisecond
 	list := []connection.Session{
-		{Start: now.Add(-time.Hour), End: now.Add(-10 * time.Second), State: connection.Going, Game: "CS2", Server: "cs2-bom2", Link: ping.WiFi, Spikes: 4,
+		{Start: now.Add(-time.Hour), End: now.Add(-10 * time.Second), State: connection.Going, Game: "CS2", Server: "cs2-bom2", Link: ping.WiFi, Spikes: 4, Causes: connection.SpikeCauses{WiFi: 3, Provider: 1},
 			Numbers: connection.Numbers{Measured: 3590, Lost: 11, Average: 31 * ms, Highest: 180 * ms}},
 		{Start: now.Add(-25 * time.Hour), End: now.Add(-24 * time.Hour), State: connection.Unseen, Game: "Valorant"},
 		{Start: now.Add(-24 * 30 * time.Hour), End: now.Add(-24*30*time.Hour + 90*time.Second), State: connection.Over, Game: "CS2", Server: "gone",
@@ -29,7 +29,7 @@ func TestPlayedByMonth(t *testing.T) {
 	}
 	want := []playedRow{
 		{ID: got[0].Rows[0].ID, Game: "CS2", Name: "CS2 Mumbai", When: "Today, 7:00 PM · 1 h · WiFi", Going: true,
-			Ping: "31 ms", Worst: "180 ms", Loss: "0.3%", Spikes: "4"},
+			Ping: "31 ms", Worst: "180 ms", Loss: "0.3%", Spikes: "4", Causes: "3 look like your WiFi, 1 like your provider"},
 		{ID: got[0].Rows[1].ID, Game: "Valorant", Name: "Valorant", When: "Yesterday, 7:00 PM · 1 h", Ping: "–", Worst: "–", Loss: "–", Spikes: "–"},
 	}
 	if !slices.Equal(got[0].Rows, want) {
@@ -40,6 +40,22 @@ func TestPlayedByMonth(t *testing.T) {
 	}
 	if playedByMonth(list, now, false)[0].Rows[0].Going {
 		t.Error("still going after Stop")
+	}
+}
+
+func TestCausesText(t *testing.T) {
+	for want, c := range map[string]connection.SpikeCauses{
+		"":                          {},
+		"Looks like your WiFi":      {WiFi: 1},
+		"All look like your WiFi":   {WiFi: 7},
+		"Too short to tell why":     {TooShort: 1},
+		"All too short to tell why": {TooShort: 3},
+		"1 looks like your router or cable, 1 like the way to the server":                   {Home: 1, GameServer: 1},
+		"5 look like your home or your provider, 2 like your provider, 9 too short to tell": {HomeOrProvider: 5, Provider: 2, TooShort: 9},
+	} {
+		if got := causesText(c); got != want {
+			t.Errorf("%+v: %q, want %q", c, got, want)
+		}
 	}
 }
 

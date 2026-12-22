@@ -140,18 +140,27 @@ func TestSessionSleep(t *testing.T) {
 				var ahead atomic.Int64
 				w.now = func() time.Time { return time.Now().Add(time.Duration(ahead.Load())) }
 				h := hearSessions(w)
+				n.set(func() { n.link = ping.WiFi })
 				if err := w.SetOn(true); err != nil {
 					t.Fatal(err)
 				}
 				n.play("CS2")
 				time.Sleep(3 * time.Minute)
 				ahead.Store(int64(jump))
-				time.Sleep(3 * time.Minute)
+				time.Sleep(2 * time.Minute)
+				slow := 150 * time.Millisecond
+				n.set(func() { n.far = map[netip.Addr]time.Duration{homeRouter: slow, first: slow, mumbai: slow} })
+				time.Sleep(3 * time.Second)
+				n.set(func() { n.far = nil })
+				time.Sleep(57 * time.Second)
 				n.play()
 				time.Sleep(20 * time.Second)
 				got := h.ended()
 				if len(got) != 2 || got[0].State != Unseen || got[1].State != Over {
 					t.Fatalf("sessions = %+v", got)
+				}
+				if got[1].Causes != (SpikeCauses{WiFi: 1}) {
+					t.Errorf("a spike after it: %+v", got[1].Causes)
 				}
 				for _, s := range got {
 					if length := s.End.Sub(s.Start); length > 3*time.Minute+10*time.Second || length < 2*time.Minute+45*time.Second {

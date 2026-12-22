@@ -18,7 +18,6 @@ The [internet check](../usage.md) only runs when a site doesn't answer, to tell 
 
 **Out, each gets its own step later:**
 
-- The reason behind a spike (weak WiFi, a download)
 - IPv6. Everything is reached over IPv4
 
 ## How it tells where the problem is
@@ -167,7 +166,26 @@ Most people will never add a server by hand. So when a game from the list starts
 - **Another server starts another session.** Numbers of two servers mixed together say nothing about either.
 - **Under a minute isn't saved.** That's a crash at the start or a wrong click.
 - **Summed up as the pings come in,** because memory only has the last 10 minutes. Saved once a minute in `net_games`, kept for a year.
+- **What the spikes look like** stands under each one: your WiFi, your router or cable, your provider, or the way to the server. See below.
 - **For Valorant and Call of Duty** it's the ping to the stand-in, like everywhere else on the page. And nobody checks that the match really runs in the city that's picked.
+
+### What a spike looks like
+
+The same comparison as for the headline, but only for the seconds of one spike.
+
+| Router | Internet | Looks like |
+|---|---|---|
+| slow | slow | Your WiFi, or your router or cable when it's plugged in |
+| fine | slow | Your provider |
+| ignores pings | slow | Your home or your provider |
+| any | fine | The way to the server |
+
+- **Slow** is 25 ms over that place's own usual ping, or lost, for at least half of the spike. For the server it's 50. With the same limit, a spike of 52 ms at the server and 49 at the router would blame the wrong one.
+- **Too short to tell** is its own answer. The pings of a second leave at different moments, so a spike of a single ping can miss the other two by chance. A place only counts as fine after two good pings during the spike.
+- **One second before and after count too, but only slow ones,** for the same reason.
+- **WiFi or cable is remembered from when the spike started.** Someone who plugs in a cable during a match wants to see that the spikes before it were the WiFi.
+- **No extra pings.** It uses the ones that are sent anyway.
+- **It can't see why** the WiFi was slow. A download at home, a neighbor's router and a thick wall look the same.
 
 ### On the status page
 
@@ -340,8 +358,9 @@ A tool that looks for lag must not cause any.
 6. ✅ The server list, the picker and Test a game.
 7. ✅ Noticing which game runs, and a record of each session.
 8. ✅ Best time to play.
-9. Linux, macOS and Docker.
-10. The measurement during a real match.
+9. ✅ What the spikes look like.
+10. Linux, macOS and Docker.
+11. The measurement during a real match.
 
 ## Risks
 

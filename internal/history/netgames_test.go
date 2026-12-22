@@ -42,9 +42,10 @@ func TestNetGames(t *testing.T) {
 	old := connection.Session{Start: now.Add(-380 * 24 * time.Hour), End: now.Add(-379 * 24 * time.Hour), State: connection.Over, Game: "CS2"}
 	empty := connection.Session{Start: now.Add(-3 * time.Hour), End: now.Add(-2 * time.Hour), State: connection.Over, Game: "Valorant"}
 	going := connection.Session{Start: now.Add(-time.Hour), End: now.Add(-59 * time.Minute), State: connection.Going, Game: "CS2", Server: "cs2-bom2", Link: ping.WiFi,
-		Numbers: connection.Numbers{Measured: 60, Lost: 1, Average: 30 * time.Millisecond, Highest: 41500 * time.Microsecond, Jitter: 1200 * time.Microsecond}, Spikes: 1}
+		Numbers: connection.Numbers{Measured: 60, Lost: 1, Average: 30 * time.Millisecond, Highest: 41500 * time.Microsecond, Jitter: 1200 * time.Microsecond}, Spikes: 1, Causes: connection.SpikeCauses{WiFi: 1}}
 	later := going
 	later.End, later.Measured, later.Lost, later.Spikes, later.Average = now.Add(-58*time.Minute), 120, 2, 3, 35*time.Millisecond
+	later.Causes = connection.SpikeCauses{WiFi: 1, Provider: 1, TooShort: 1}
 
 	if got, want := run(old, empty, going, later), []connection.Session{later, empty}; !slices.Equal(got, want) {
 		t.Fatalf("got  %+v\nwant %+v", got, want)

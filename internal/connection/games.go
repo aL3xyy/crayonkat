@@ -44,6 +44,7 @@ type Session struct {
 	Link   ping.Link // What the computer was connected with.
 	Numbers
 	Spikes int
+	Causes SpikeCauses // Without the one that's still going on.
 }
 
 // playing is the game that's open now. The game is empty if there's none.
@@ -68,19 +69,54 @@ type running struct {
 	total, changes time.Duration
 	before         time.Duration // 0 after a gap.
 	usual          []time.Duration
-	inSpike        bool
+
+	inSpike          bool
+	spikeLen         int       // Seconds so far, also ones with a lost ping.
+	spikeLink        ping.Link // When it started.
+	router, internet nearby
+	causes           SpikeCauses
 }
 
-func (r *running) add(p Ping) {
+// add takes one second: the ping to the server, and the ones to the router
+// and the internet to compare a spike with.
+func (r *running) add(server, router, internet Ping, link ping.Link) {
+	r.router.see(router)
+	r.internet.see(internet)
+	spike, answered := r.addServer(server)
+	switch {
+	case spike && !r.inSpike:
+		r.spikes++ // Three slow ones in a row are one.
+		r.inSpike, r.spikeLen, r.spikeLink = true, 0, link
+		r.router.startSpike()
+		r.internet.startSpike()
+	case answered && !spike && r.inSpike:
+		r.router.count(false)
+		r.internet.count(false)
+		r.endSpike()
+	}
+	if r.inSpike && server != NotMeasured { // Also if this one got lost.
+		r.spikeLen++
+		r.router.count(true)
+		r.internet.count(true)
+	}
+}
+
+// newNetwork forgets what was usual on the old one.
+func (r *running) newNetwork() {
+	r.endSpike()
+	r.router, r.internet, r.usual, r.before = nearby{}, nearby{}, nil, 0
+}
+
+func (r *running) addServer(p Ping) (spike, answered bool) {
 	if p == NotMeasured {
 		r.before = 0
-		return
+		return false, false
 	}
 	r.Measured++
 	rtt, ok := p.RTT()
 	if !ok {
 		r.Lost++
-		return
+		return false, false
 	}
 	if r.answers == 0 || rtt < r.Lowest {
 		r.Lowest = rtt
@@ -96,15 +132,10 @@ func (r *running) add(p Ping) {
 	}
 	r.before = rtt
 	if len(r.usual) >= enough {
-		spike := rtt > median(slices.Clone(r.usual))+spikeOver
-		if spike && !r.inSpike {
-			r.spikes++ // Three slow ones in a row are one.
-		}
-		r.inSpike = spike
+		spike = rtt > median(slices.Clone(r.usual))+spikeOver
 	}
-	if r.usual = append(r.usual, rtt); len(r.usual) > usualOf {
-		r.usual = r.usual[1:]
-	}
+	r.usual = lastOf(append(r.usual, rtt))
+	return spike, true
 }
 
 // OnSession sets what hears about games that were played, also about one
@@ -237,6 +268,7 @@ func (w *Watch) stopIfLost(now int64) {
 }
 
 func (w *Watch) startPlaying(game string, now int64) {
+	w.linkBefore = w.link // Only changes from now on matter. The clock may have been set back.
 	w.playing = playing{game: game, start: now, seen: now, saved: now, counted: now - 1}
 }
 
@@ -245,6 +277,7 @@ func (w *Watch) stopPlaying(how OutageState) {
 	p := &w.playing
 	if p.game != "" && p.seen-p.start >= shortest {
 		w.count(p.seen)
+		p.sum.endSpike()
 		w.session(w.sessionNow(how))
 	}
 	w.playing = playing{}
@@ -252,7 +285,7 @@ func (w *Watch) stopPlaying(how OutageState) {
 
 func (w *Watch) sessionNow(s OutageState) Session {
 	p := &w.playing
-	return Session{Start: time.Unix(p.start, 0), End: time.Unix(p.seen, 0), State: s, Game: p.game, Server: p.server, Link: w.link, Numbers: p.sum.Numbers, Spikes: p.sum.spikes}
+	return Session{Start: time.Unix(p.start, 0), End: time.Unix(p.seen, 0), State: s, Game: p.game, Server: p.server, Link: w.link, Numbers: p.sum.Numbers, Spikes: p.sum.spikes, Causes: p.sum.causes}
 }
 
 // useServer finds out which server the session is about: the picked one, if
@@ -285,9 +318,20 @@ func (w *Watch) count(to int64) {
 	if i < 0 {
 		return
 	}
-	for _, one := range w.places[i].track.upTo(to, int(n)) {
-		p.sum.add(one)
+	pings := func(i int) []Ping { return w.places[i].track.upTo(to, int(n)) }
+	atRouter, atInternet := pings(router), pings(internet)
+	for s, one := range pings(i) {
+		p.sum.add(one, atRouter[s], atInternet[s], w.linkAt(to-n+1+int64(s)))
 	}
+}
+
+// linkAt is what the computer was connected with in a second not long ago. mu
+// must be held.
+func (w *Watch) linkAt(second int64) ping.Link {
+	if second < w.linkSince {
+		return w.linkBefore
+	}
+	return w.link
 }
 
 // serverFor is the server to show for a game: the picked one if it's for this

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,6 +31,7 @@ type playedRow struct {
 	Going    bool
 
 	Ping, Worst, Loss, Spikes string // "–" if nothing was measured.
+	Causes                    string // What the spikes look like, empty without any.
 }
 
 func (a *admin) playedMonths(ctx context.Context, measuring bool) []playedMonth {
@@ -85,8 +87,51 @@ func toPlayedRow(s connection.Session, start, now time.Time, measuring bool) pla
 		row.Ping = shortTime(s.Average)
 		row.Worst = shortTime(s.Highest)
 		row.Spikes = fmt.Sprint(s.Spikes)
+		row.Causes = causesText(s.Causes)
 	}
 	return row
+}
+
+// causesText sums up what the spikes of a game looked like, the most common
+// first.
+func causesText(c connection.SpikeCauses) string {
+	type cause struct {
+		n    int
+		what string
+	}
+	list := []cause{
+		{c.WiFi, "your WiFi"},
+		{c.Home, "your router or cable"},
+		{c.Provider, "your provider"},
+		{c.HomeOrProvider, "your home or your provider"},
+		{c.GameServer, "the way to the server"},
+	}
+	list = slices.DeleteFunc(list, func(c cause) bool { return c.n == 0 })
+	slices.SortStableFunc(list, func(a, b cause) int { return b.n - a.n })
+	var parts []string
+	for i, c := range list {
+		verb := " like "
+		if i == 0 {
+			verb = " look like "
+			if c.n == 1 {
+				verb = " looks like "
+			}
+		}
+		parts = append(parts, fmt.Sprint(c.n, verb, c.what))
+	}
+	switch {
+	case c.TooShort > 0 && len(parts) > 0:
+		parts = append(parts, fmt.Sprint(c.TooShort, " too short to tell"))
+	case c.TooShort == 1:
+		return "Too short to tell why"
+	case c.TooShort > 1:
+		return "All too short to tell why"
+	case len(list) == 1 && list[0].n == 1:
+		return "Looks like " + list[0].what
+	case len(list) == 1:
+		return "All look like " + list[0].what
+	}
+	return strings.Join(parts, ", ")
 }
 
 // lossText has a digit more than the boxes. Over hours, 0.3% are many pings,
