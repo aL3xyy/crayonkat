@@ -27,8 +27,8 @@ func took(rtt time.Duration) Ping {
 	return Ping(min(max(rtt.Round(tenth)/tenth, 1), time.Duration(NoNetwork-1)))
 }
 
-// rtt is how long the answer took, and false if there was none.
-func (p Ping) rtt() (time.Duration, bool) {
+// RTT is how long the answer took, and false if there was none.
+func (p Ping) RTT() (time.Duration, bool) {
 	if p == NotMeasured || p >= NoNetwork {
 		return 0, false
 	}
@@ -58,7 +58,7 @@ func sum(pings []Ping) Numbers {
 			continue
 		}
 		n.Measured++
-		rtt, ok := p.rtt()
+		rtt, ok := p.RTT()
 		if !ok {
 			n.Lost++
 			continue

@@ -33,6 +33,7 @@ type admin struct {
 	menu     *Menu
 	// connection is nil when there's no Connection page.
 	connection Connection
+	servers    Servers
 
 	version, folder string
 }
@@ -42,7 +43,7 @@ func newAdmin(store *Store, opts Options) *admin {
 	if menu == nil {
 		menu = NewMenu("")
 	}
-	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, connection: opts.Connection, menu: menu, version: opts.Version, folder: opts.Folder}
+	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, connection: opts.Connection, servers: opts.Servers, menu: menu, version: opts.Version, folder: opts.Folder}
 }
 
 func (a *admin) handler() http.Handler {
@@ -70,6 +71,9 @@ func (a *admin) handler() http.Handler {
 		mux.HandleFunc("GET /admin/connection", a.connectionPage)
 		mux.HandleFunc("GET /admin/connection/live", a.connectionLive)
 		mux.HandleFunc("POST /admin/connection", a.switchConnection)
+		mux.HandleFunc("POST /admin/connection/servers", a.changeServers)
+		// A POST, because it sends pings. A GET could be started by any website.
+		mux.HandleFunc("POST /admin/connection/pings", a.serverPings)
 	}
 	// Even on localhost, any website open in the browser could post a form
 	// to 127.0.0.1 (cross-site request forgery). CrossOriginProtection

@@ -1,6 +1,7 @@
 package connection
 
 import (
+	"net/netip"
 	"slices"
 	"testing"
 )
@@ -21,7 +22,7 @@ func TestHosts(t *testing.T) {
 		{"no network while checking again", []Ping{Lost, Lost, Lost, 200, NoNetwork}, "111211", nil},
 	}
 	for _, tt := range tests {
-		var h hosts
+		h := hosts{addrs: internetHosts}
 		var fault []int
 		asked := ""
 		for i, p := range append(tt.pings, NotMeasured) {
@@ -33,5 +34,31 @@ func TestHosts(t *testing.T) {
 		if asked != tt.asked || !slices.Equal(fault, tt.fault) {
 			t.Errorf("%s: asked %s, host's fault %v, want %s and %v", tt.name, asked, fault, tt.asked, tt.fault)
 		}
+	}
+}
+
+// Most places have more than two. Every one gets its turn.
+func TestHostsTakeTurns(t *testing.T) {
+	addrs := []netip.Addr{netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("192.0.2.2"), netip.MustParseAddr("192.0.2.3")}
+	h := hosts{addrs: addrs}
+	asked := map[netip.Addr]int{}
+	for i := range 30 {
+		asked[h.addr()]++
+		h.heard(int64(i), Lost)
+	}
+	for _, a := range addrs {
+		if asked[a] < 5 {
+			t.Errorf("%v was asked %d times out of 30", a, asked[a])
+		}
+	}
+	one := hosts{addrs: addrs[:1]}
+	for i := range 10 {
+		if one.heard(int64(i), Lost); one.addr() != addrs[0] {
+			t.Fatal("left the only one there is")
+		}
+	}
+	var none hosts
+	if none.heard(0, NotMeasured); none.addr().IsValid() {
+		t.Error("made up an address")
 	}
 }

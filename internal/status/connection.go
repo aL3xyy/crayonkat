@@ -1,6 +1,9 @@
 package status
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"log/slog"
@@ -10,6 +13,7 @@ import (
 
 	"github.com/aL3xyy/crayonkat/internal/connection"
 	"github.com/aL3xyy/crayonkat/internal/ping"
+	"github.com/aL3xyy/crayonkat/internal/servers"
 )
 
 // connectionPage is what connection.html shows.
@@ -24,6 +28,42 @@ type connectionPage struct {
 	Lead, Word, Tail string // The headline. Word gets the color.
 	Note             string
 	Hops             []hop
+	Servers          []serverRow
+	Games            []gameServers // To add one from.
+}
+
+// serverRow is a game server in the list.
+type serverRow struct {
+	hop
+	Picked bool
+	Bars   []pingBar // The last minute.
+}
+
+// pingBar is one second. Height is in percent, 0 if it wasn't measured.
+type pingBar struct {
+	Height int
+	Lost   bool
+	Slow   bool
+}
+
+// gameServers are all servers of one game.
+type gameServers struct {
+	Game    string
+	Servers []servers.Server
+}
+
+// Set says which boxes and rows there are. When it changes, the page puts in
+// all of them again instead of only the numbers.
+func (p connectionPage) Set() string {
+	var ids []string
+	for _, s := range p.Servers {
+		id := s.ID
+		if s.Picked {
+			id += "*"
+		}
+		ids = append(ids, id)
+	}
+	return strings.Join(ids, " ")
 }
 
 // hop is one box: the router, the internet or the game server.
@@ -60,12 +100,44 @@ func (a *admin) connectionView() connectionPage {
 	// Only a server the player added. Nobody should find one here that they
 	// don't play on.
 	if s.Game.State != connection.None {
-		game := toHop("game", s.Game.Name, s.Game)
-		game.About = "Valve's entry point"
+		game := toHop("game", s.Game.Server.Name(), s.Game)
+		game.About = s.Game.Server.Note()
 		p.Hops = append(p.Hops, game)
+	}
+	for _, b := range s.Servers {
+		row := serverRow{hop: toHop(b.Server.ID, b.Server.Name(), b), Picked: b.Picked, Bars: pingBars(b.Minute, b.Numbers.Average)}
+		row.About = b.Server.Note()
+		p.Servers = append(p.Servers, row)
 	}
 	return p
 }
+
+// pingBars draws a minute of pings. A steady line stays low, so a spike has
+// room to stand out.
+func pingBars(pings []connection.Ping, average time.Duration) []pingBar {
+	top, lowest := average*5/2, time.Duration(0)
+	for _, p := range pings {
+		if rtt, ok := p.RTT(); ok {
+			top = max(top, rtt)
+			if lowest == 0 || rtt < lowest {
+				lowest = rtt
+			}
+		}
+	}
+	bars := make([]pingBar, len(pings))
+	for i, p := range pings {
+		if rtt, ok := p.RTT(); ok {
+			// Under 8% there's nothing to see.
+			bars[i] = pingBar{Height: max(int(100*rtt/top), 8), Slow: rtt >= lowest+slowerBy}
+		} else if p != connection.NotMeasured {
+			bars[i] = pingBar{Height: 100, Lost: true}
+		}
+	}
+	return bars
+}
+
+// slowerBy is how far over the best ping of the minute a bar turns yellow.
+const slowerBy = 50 * time.Millisecond
 
 // verdictText says where the problem looks to be.
 func verdictText(s connection.Status) (lead, word, tail, note string) {
@@ -81,7 +153,7 @@ func verdictText(s connection.Status) (lead, word, tail, note string) {
 	case connection.Provider:
 		return "It looks like ", "your provider", "", "Your router answers fine, the internet behind it doesn't. Another device using up the line looks the same."
 	case connection.GameServer:
-		return "It looks like ", "the way to " + s.Game.Name, "", "Your router and the internet are fine. Another server may be better right now."
+		return "It looks like ", "the way to " + s.Game.Server.Name(), "", "Your router and the internet are fine. Another server may be better right now."
 	}
 	if s.Internet.Err != nil {
 		return "Can't measure right now", "", "", "That's a problem in CrayonKat, not in your connection. The reason is in its log."
@@ -100,7 +172,7 @@ func inTime(s connection.Status) string {
 		names = append(names, "internet")
 	}
 	if s.Game.State == connection.Good {
-		names = append(names, s.Game.Name)
+		names = append(names, s.Game.Server.Name())
 	}
 	switch len(names) {
 	case 0: // The headline is a few seconds behind the boxes.
@@ -178,6 +250,15 @@ func placeState(s connection.State) string {
 func (a *admin) connectionPage(w http.ResponseWriter, r *http.Request) {
 	p := a.connectionView()
 	p.Nav = a.nav(r, "connection")
+	if p.On && a.servers != nil {
+		for _, s := range a.servers.List() {
+			if n := len(p.Games); n == 0 || p.Games[n-1].Game != s.Game {
+				p.Games = append(p.Games, gameServers{Game: s.Game})
+			}
+			g := &p.Games[len(p.Games)-1]
+			g.Servers = append(g.Servers, s)
+		}
+	}
 	render(w, "connection", p, http.StatusOK)
 }
 
@@ -195,4 +276,66 @@ func (a *admin) switchConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/admin/connection", http.StatusSeeOther)
+}
+
+// changeServers adds, removes or picks a game server.
+func (a *admin) changeServers(w http.ResponseWriter, r *http.Request) {
+	var err error
+	switch id := r.PostFormValue("id"); r.PostFormValue("do") {
+	case "add":
+		if err = a.connection.Add(id); errors.Is(err, connection.ErrNoAddress) && a.servers != nil {
+			// Not looked up yet, like right after the first start.
+			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+			defer cancel()
+			if refreshErr := a.servers.Refresh(ctx); refreshErr != nil {
+				slog.Warn("look up game servers", "err", refreshErr)
+			}
+			err = a.connection.Add(id)
+		}
+	case "remove":
+		err = a.connection.Remove(id)
+	case "pick":
+		err = a.connection.Pick(id)
+	default:
+		http.Error(w, "add, remove or pick?", http.StatusBadRequest)
+		return
+	}
+	switch {
+	case errors.Is(err, connection.ErrUnknown), errors.Is(err, connection.ErrFull), errors.Is(err, connection.ErrNoAddress):
+		http.Error(w, upperFirst(err.Error())+".", http.StatusConflict)
+	case err != nil:
+		slog.Error("save game servers", "err", err)
+		http.Error(w, "Couldn't save the change: "+err.Error(), http.StatusInternalServerError)
+	default:
+		http.Redirect(w, r, "/admin/connection", http.StatusSeeOther)
+	}
+}
+
+// serverPings asks every game server once, so people can add the nearest.
+func (a *admin) serverPings(w http.ResponseWriter, r *http.Request) {
+	// Before Start, nothing is sent to anyone.
+	if a.servers == nil || !a.connection.Status().On {
+		http.NotFound(w, r)
+		return
+	}
+	// The server stops waiting for an answer after 10 seconds (WriteTimeout
+	// in cmd/crayonkat).
+	ctx, cancel := context.WithTimeout(r.Context(), 7*time.Second)
+	defer cancel()
+	refresh, done := context.WithTimeout(ctx, 2*time.Second)
+	if err := a.servers.Refresh(refresh); err != nil {
+		slog.Warn("some game server addresses may be old", "err", err)
+	}
+	done()
+	pings, err := a.connection.Once(ctx, a.servers.List())
+	if err != nil {
+		slog.Warn("ping the game servers", "err", err)
+	}
+	ms := make(map[string]int, len(pings))
+	for id, rtt := range pings {
+		ms[id] = int(rtt.Round(time.Millisecond) / time.Millisecond)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(ms)
 }

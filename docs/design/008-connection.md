@@ -12,7 +12,7 @@ The [internet check](../usage.md) only runs when a site doesn't answer, to tell 
 
 **In:**
 
-- A small ping every second to three places: your router, the internet, one game server
+- A small ping every second to your router, the internet and the game servers you add
 - A Connection page with a box for each: ping, jitter, lost pings, and which one looks like the problem
 - Saving the results, so the features after this one have data from day one
 
@@ -20,8 +20,7 @@ The [internet check](../usage.md) only runs when a site doesn't answer, to tell 
 
 - The internet outage log, the long charts, game servers on the status page, alerts
 - Finding games by themselves, match records, and the reason behind a spike (weak WiFi, a download)
-- A list of servers with search. For now you pick one
-- IPv6. All three places are reached over IPv4
+- IPv6. Everything is reached over IPv4
 
 ## How it tells where the problem is
 
@@ -93,17 +92,33 @@ Measured on a Windows 11 laptop on a cable, without admin rights, one ping a sec
 
 ### Its own loop, not the scheduler
 
-The [scheduler](002-scheduler.md) spreads thousands of sites over a pool of workers, with 10 seconds as the shortest interval. Here it's three places, once a second, and an exact rhythm matters because jitter is calculated from it.
+The [scheduler](002-scheduler.md) spreads thousands of sites over a pool of workers, with 10 seconds as the shortest interval. Here it's a handful of places, once a second, and an exact rhythm matters because jitter is calculated from it.
 
 - **One second apart, one second to answer.** A later answer counts as lost, because for a game it's useless. Windows counts this time in half-second steps and gives up after 0.8 to 1.0 seconds. So there's never more than one ping per place on its way.
-- **The three are spread over the second,** so they don't leave as a burst.
+- **The places are spread over the second,** so they don't leave as a burst.
 - **A missed second isn't made up.** After sleep, the loop goes on with the current second and marks the rest as not measured.
 
-### Which three places
+### Which places
 
 - **Router:** the gateway of the network the internet traffic uses. Looked up again every 10 seconds, because laptops change networks. With a VPN on, there may be none, and the box says so.
 - **Internet:** 1.1.1.1, and 8.8.8.8 if that one stops answering. After 3 lost pings in a row the second is asked. If it answers, the first gets one more try. If that's lost too, the first has the problem and not your connection, so its lost pings don't count. It stays with the second until that one stops too: the two are a few milliseconds apart, so every switch adds jitter.
-- **Game server:** one the player adds, or the one for the game that starts (a later step). Until then there's no third box, and nothing is sent to one. This step offers CS2, because Valve publishes its places and no key is needed: 54 of them, 46 with servers that can be pinged. The list is 29 KB, loaded when you open the picker and kept on disk. What answers is Valve's entry point in that city, not the match server, and the page says so.
+- **Game server:** one the player adds, or the one for the game that starts (a later step). Until then there's no third box, and nothing is sent to one.
+
+### The server list
+
+You add servers from a list that comes with CrayonKat: 50 of them, for CS2, Fortnite and Valorant. Nothing can be typed in, so a wrong address can't end up in there, and every entry is known to answer pings.
+
+| Game | What gets pinged | Where the address comes from |
+|---|---|---|
+| CS2 | Valve's entry point in that city | Valve's public list, no key needed |
+| Fortnite | Epic's own test server for the region | A name lookup |
+| Valorant | A cloud server in the same city | A name lookup. Riot's servers can't be pinged from outside |
+
+None of these is the match server itself, and the page says what each one is. The Valorant one only shows the way to that city. It must never be used to say that Valorant is down.
+
+- **Addresses change,** so they're looked up again after 12 hours and kept on disk. If that fails, the old ones stay in use. Only public IPv4 addresses are accepted.
+- **Up to 8 at once.** One of them is picked: it's the third box and decides the headline. The others only have a row in the table.
+- **The picker shows the ping to each server,** nearest first. For that every server is asked once, 8 at a time, and only when the picker is opened.
 
 ### Off until you press Start
 
@@ -167,7 +182,7 @@ The one goroutine that already writes the database ([006](006-history.md)) does 
 
 A tool that looks for lag must not cause any.
 
-- **Network:** three packets a second, 60 bytes each. That's about 1.4 kbit/s in each direction.
+- **Network:** one packet a second for each place, 60 bytes each. With one game server that's about 1.4 kbit/s in each direction, with the most you can add (8) about 4.8.
 - **CPU:** the test above used about 16 ms in 26 seconds with four places, which is the smallest step Windows counts in.
 - **Disk:** one small save a minute.
 - **The game:** never touched. CrayonKat doesn't open its process, read its memory or look at its traffic.
@@ -191,7 +206,7 @@ A tool that looks for lag must not cause any.
 3. ✅ The loop, the three places, Start and Stop.
 4. ✅ The page with the three boxes and the headline.
 5. Saving and cleanup. Measure the file size over a day.
-6. The CS2 picker.
+6. ✅ The server list and the picker.
 7. Linux, macOS and Docker.
 8. The measurement during a real match.
 
@@ -201,4 +216,4 @@ A tool that looks for lag must not cause any.
 - **1.1.1.1 and 8.8.8.8 are close to most people.** A provider with a bad line to other countries still looks good in the internet box, and the game server gets the blame.
 - **Another device at home** that downloads looks like a provider problem. That's why the page names both.
 - **A minimized window** must keep measuring. The loop is in the program and not in the page, so it should. It gets tested, because Windows slows down programs in the background.
-- **Valve can change or close its list.** The copy on disk keeps working until the addresses change.
+- **Valve or Epic can change or close what we ask.** The last known addresses keep working until the servers move.

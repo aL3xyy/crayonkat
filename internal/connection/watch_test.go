@@ -3,6 +3,7 @@ package connection
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/ping"
+	"github.com/aL3xyy/crayonkat/internal/servers"
 )
 
 var (
@@ -20,7 +22,46 @@ var (
 	first      = netip.MustParseAddr("1.1.1.1")
 	second     = netip.MustParseAddr("8.8.8.8")
 	mumbai     = netip.MustParseAddr("203.0.113.7")
+	mumbai2    = netip.MustParseAddr("203.0.113.8")
+	singapore  = netip.MustParseAddr("203.0.113.9")
 )
+
+// fakeCatalog has three servers, one address each.
+type fakeCatalog struct {
+	mu   sync.Mutex
+	list []servers.Server
+}
+
+func newFakeCatalog() *fakeCatalog {
+	return &fakeCatalog{list: []servers.Server{
+		{ID: "cs2-mumbai", Game: "CS2", City: "Mumbai", Addresses: []netip.Addr{mumbai}},
+		{ID: "cs2-singapore", Game: "CS2", City: "Singapore", Addresses: []netip.Addr{singapore}},
+		{ID: "no-address", Game: "Other", City: "Nowhere"},
+	}}
+}
+
+func (c *fakeCatalog) Find(id string) (servers.Server, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, s := range c.list {
+		if s.ID == id {
+			return s, true
+		}
+	}
+	return servers.Server{}, false
+}
+
+func (c *fakeCatalog) Refresh(context.Context) error { return nil }
+
+func (c *fakeCatalog) move(id string, to ...netip.Addr) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i := range c.list {
+		if c.list[i].ID == id {
+			c.list[i].Addresses = to
+		}
+	}
+}
 
 type sent struct {
 	addr netip.Addr
@@ -105,7 +146,7 @@ func (n *fakeNet) count(addr netip.Addr) (c int) {
 
 func newTestWatch(t *testing.T, n *fakeNet) *Watch {
 	t.Helper()
-	w := New(filepath.Join(t.TempDir(), "connection.json"))
+	w := New(filepath.Join(t.TempDir(), "connection.json"), newFakeCatalog())
 	w.open = func() (pinger, error) {
 		n.set(func() { n.open++ })
 		return &fakeHandle{fakeNet: n}, nil
@@ -124,7 +165,7 @@ func onFakeTime(t *testing.T, test func(t *testing.T, w *Watch, n *fakeNet)) {
 	synctest.Test(t, func(t *testing.T) {
 		n := &fakeNet{router: homeRouter, dead: map[netip.Addr]bool{}}
 		w := newTestWatch(t, n)
-		if err := w.SetGame("CS2 Mumbai", mumbai); err != nil {
+		if err := w.Add("cs2-mumbai"); err != nil {
 			t.Fatal(err)
 		}
 		if err := w.SetOn(true); err != nil {
@@ -157,8 +198,8 @@ func TestWatchOneEachSecond(t *testing.T) {
 				t.Errorf("%s got %d pings in a minute", name, c)
 			}
 		}
-		if s.Game.Name != "CS2 Mumbai" {
-			t.Errorf("game = %q", s.Game.Name)
+		if s.Game.Server.Name() != "CS2 Mumbai" || len(s.Servers) != 1 || len(s.Game.Minute) != 60 {
+			t.Errorf("game = %+v, %d servers", s.Game, len(s.Servers))
 		}
 		// Spread out, never two at once.
 		n.set(func() {
@@ -235,7 +276,7 @@ func TestWatchSecondInternetHost(t *testing.T) {
 		if n.count(second) != 0 {
 			t.Error("asked the second host while the first one answers")
 		}
-		if err := w.SetGame("", netip.Addr{}); err != nil { // So only the internet box counts.
+		if err := w.Remove("cs2-mumbai"); err != nil { // So only the internet box counts.
 			t.Fatal(err)
 		}
 		n.set(func() { n.dead[first] = true })
@@ -338,7 +379,7 @@ func TestWatchNoNetworkThenNoRouter(t *testing.T) {
 func TestWatchJoinsAnotherNetwork(t *testing.T) {
 	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
 		// A game server that answers would clear the internet of any blame.
-		if err := w.SetGame("", netip.Addr{}); err != nil {
+		if err := w.Remove("cs2-mumbai"); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(time.Minute)
@@ -451,11 +492,11 @@ func TestWatchStoppedJustBefore(t *testing.T) {
 	w := newTestWatch(t, n)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	for i := range places {
+	for i := range w.places {
 		w.ping(ctx, i, &fakeHandle{fakeNet: n}, 100)
 	}
-	if len(n.sent) != 0 || w.places[router].addr.IsValid() {
-		t.Errorf("sent %d pings, router %v", len(n.sent), w.places[router].addr)
+	if len(n.sent) != 0 || w.places[router].hosts.addr().IsValid() {
+		t.Errorf("sent %d pings, router %v", len(n.sent), w.places[router].hosts.addr())
 	}
 }
 
@@ -477,33 +518,111 @@ func TestEachSecondClockSetBack(t *testing.T) {
 	})
 }
 
-func TestWatchGameChanges(t *testing.T) {
+func TestWatchServers(t *testing.T) {
 	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
-		n.set(func() { n.dead[mumbai] = true })
+		must := func(err error) {
+			t.Helper()
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
 		time.Sleep(time.Minute)
-		if err := w.SetGame("CS2 Singapore", cafeRouter); err != nil {
-			t.Fatal(err)
+		n.set(func() { n.dead[singapore] = true })
+		must(w.Add("cs2-singapore"))
+		must(w.Add("cs2-singapore")) // Twice is still once.
+		time.Sleep(20 * time.Second)
+		s := w.Status()
+		if len(s.Servers) != 2 || !s.Servers[0].Picked || s.Servers[1].Picked || s.Servers[1].State != Silent {
+			t.Fatalf("servers = %+v", s.Servers)
 		}
-		// Right away, not when the next ping is back: the old server's
-		// numbers must never show under the new name.
-		if b := w.Status().Game; b.Name != "CS2 Singapore" || b.Numbers.Measured != 0 {
-			t.Errorf("just picked: %+v", b)
+		// The others go on where they were, but for a second or two.
+		if b := s.Servers[0]; b.State != Good || b.Numbers.Lost != 0 || b.Numbers.Measured < 27 {
+			t.Errorf("Mumbai after adding another one: %+v", b)
 		}
+		n.set(func() { clear(n.dead) })
+		time.Sleep(time.Minute)
+		n.set(func() { n.dead[singapore] = true })
+		time.Sleep(20 * time.Second)
+		if v := w.Status().Verdict; v.Cause != Fine {
+			t.Errorf("Mumbai is picked and fine: %+v", v)
+		}
+		// Right away: the headline mustn't be about the other one.
+		must(w.Pick("cs2-singapore"))
+		if s := w.Status(); s.Game.Server.ID != "cs2-singapore" || s.Verdict.Cause != GameServer {
+			t.Errorf("just picked: %+v, verdict %+v", s.Game.Server, s.Verdict)
+		}
+		// Its last ping is still out when it goes, and it will be lost. It
+		// mustn't land on whoever has its place in the list then.
+		time.Sleep(900 * time.Millisecond)
+		must(w.Remove("cs2-singapore"))
+		if s := w.Status(); len(s.Servers) != 1 || s.Game.Server.ID != "cs2-mumbai" || s.Verdict.Cause != Fine {
+			t.Errorf("removed the picked one: %+v", s)
+		}
+		must(w.Add("cs2-singapore"))
+		n.set(func() { clear(n.dead) })
 		time.Sleep(10 * time.Second)
-		if b := w.Status().Game; b.Address != cafeRouter || b.State != Good || b.Numbers.Lost != 0 {
-			t.Errorf("after 10 seconds: %+v", b)
+		if b := w.Status().Servers[1]; b.State != Good || b.Numbers.Lost != 0 {
+			t.Errorf("added again: %+v", b)
 		}
-		if err := w.SetGame("", netip.Addr{}); err != nil {
-			t.Fatal(err)
-		}
+		must(w.Remove("cs2-mumbai"))
+		must(w.Remove("cs2-singapore"))
+		n.set(func() { n.sent = nil })
 		time.Sleep(10 * time.Second)
-		if s := w.Status(); s.Game.State != None || s.Verdict != (Verdict{Fine, Good}) {
-			t.Errorf("no game: %+v", s)
+		if s := w.Status(); s.Game.State != None || s.Verdict != (Verdict{Fine, Good}) || n.count(mumbai)+n.count(singapore) > 0 {
+			t.Errorf("no servers: %+v", s)
 		}
-		if err := w.SetGame("over IPv6", netip.MustParseAddr("::1")); err == nil {
-			t.Error("took an IPv6 address")
+		for id, want := range map[string]error{"nope": ErrUnknown, "no-address": ErrNoAddress} {
+			if err := w.Add(id); !errors.Is(err, want) {
+				t.Errorf("Add(%s) = %v", id, err)
+			}
+		}
+		if err := w.Pick("cs2-mumbai"); !errors.Is(err, ErrUnknown) {
+			t.Errorf("picked one that isn't in the list: %v", err)
 		}
 	})
+}
+
+// Valve gives a place new addresses while it's watched.
+func TestWatchServerMoves(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		time.Sleep(10 * time.Minute)
+		w.known.(*fakeCatalog).move("cs2-mumbai", mumbai2)
+		n.set(func() { n.dead[mumbai] = true })
+		time.Sleep(time.Hour)
+		if b := w.Status().Game; b.Address != mumbai2 || b.State != Good {
+			t.Errorf("moved: %+v", b)
+		}
+		// Another address more, the one in use stays.
+		w.known.(*fakeCatalog).move("cs2-mumbai", mumbai, mumbai2)
+		time.Sleep(time.Hour)
+		if b := w.Status().Game; b.Address != mumbai2 || b.Numbers.Lost != 0 {
+			t.Errorf("one more: %+v", b)
+		}
+	})
+}
+
+func TestTooManyServers(t *testing.T) {
+	c := newFakeCatalog()
+	for i := range MaxServers + 1 {
+		c.list = append(c.list, servers.Server{ID: fmt.Sprint("x-", i), Addresses: []netip.Addr{mumbai}})
+	}
+	path := filepath.Join(t.TempDir(), "connection.json")
+	w := New(path, c)
+	for i := range MaxServers {
+		if err := w.Add(fmt.Sprint("x-", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Add(fmt.Sprint("x-", MaxServers)); !errors.Is(err, ErrFull) {
+		t.Errorf("one too many: %v", err)
+	}
+	// Someone edited the file.
+	if err := os.WriteFile(path, []byte(`{"servers":["x-1","x-1","gone","x-2"],"picked":"gone"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s := New(path, c).Status(); len(s.Servers) != 2 || s.Game.Server.ID != "x-1" {
+		t.Errorf("odd file: %+v", s)
+	}
 }
 
 // Without a way to ping, like on Linux for now, the page has to say so.
@@ -514,7 +633,7 @@ func TestWatchCantPing(t *testing.T) {
 		works := w.open
 		opened := 0
 		w.open = func() (pinger, error) {
-			if opened++; opened == 3 { // The two before it have to be closed.
+			if opened++; opened == 2 { // The one before it has to be closed.
 				return nil, errors.ErrUnsupported
 			}
 			return works()
@@ -576,25 +695,26 @@ func TestWatchStartWhileFailing(t *testing.T) {
 
 func TestSettings(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "connection.json")
-	if s := New(path).Status(); s.On {
-		t.Error("on before anyone pressed Start")
+	known := newFakeCatalog()
+	if s := New(path, known).Status(); s.On || len(s.Servers) != 0 {
+		t.Error("on, or with a server, before anyone asked for it")
 	}
-	w := New(path)
-	if err := errors.Join(w.SetGame("CS2 Mumbai", mumbai), w.SetOn(true)); err != nil {
+	w := New(path, known)
+	if err := errors.Join(w.Add("cs2-mumbai"), w.Add("cs2-singapore"), w.Pick("cs2-singapore"), w.SetOn(true)); err != nil {
 		t.Fatal(err)
 	}
-	if s := New(path).Status(); !s.On || s.Game.Name != "CS2 Mumbai" || s.Game.Address != mumbai {
+	if s := New(path, known).Status(); !s.On || len(s.Servers) != 2 || s.Game.Server.ID != "cs2-singapore" || s.Game.Address != singapore {
 		t.Errorf("after a restart: %+v", s)
 	}
 	// Nobody agreed to anything in a file that can't be read.
 	if err := os.WriteFile(path, []byte(`{"on":true,"game":`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if s := New(path).Status(); s.On {
+	if s := New(path, known).Status(); s.On {
 		t.Error("a broken file turned it on")
 	}
 	// A save that fails changes nothing.
-	w = New(filepath.Join(t.TempDir(), "gone", "connection.json"))
+	w = New(filepath.Join(t.TempDir(), "gone", "connection.json"), known)
 	if err := w.SetOn(true); err == nil || w.Status().On {
 		t.Errorf("err = %v, on = %v", err, w.Status().On)
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/connection"
 	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/online"
+	"github.com/aL3xyy/crayonkat/internal/servers"
 	"github.com/aL3xyy/crayonkat/internal/update"
 )
 
@@ -64,6 +65,8 @@ type Options struct {
 	Internet Internet
 	// Connection fills the Connection page. Nil means there's none.
 	Connection Connection
+	// Servers are the game servers that page offers.
+	Servers Servers
 	// Menu has the pages pinned to the top. Nil means the usual ones, and
 	// changes last until CrayonKat stops.
 	Menu *Menu
@@ -79,6 +82,16 @@ type Internet interface {
 type Connection interface {
 	Status() connection.Status
 	SetOn(on bool) error
+	Add(id string) error
+	Remove(id string) error
+	Pick(id string) error
+	Once(ctx context.Context, list []servers.Server) (map[string]time.Duration, error)
+}
+
+// Servers is what the dashboard needs from servers.Catalog.
+type Servers interface {
+	List() []servers.Server
+	Refresh(ctx context.Context) error
 }
 
 // Updates is what the dashboard needs from update.Watcher.

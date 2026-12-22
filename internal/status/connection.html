@@ -38,7 +38,44 @@ asks for "connection-live" every second and copies what changed. */}}
 .hop-n .unit{font-size:.45em;letter-spacing:0}
 .hop-k{display:flex;flex-wrap:wrap;gap:2px 20px;min-height:24px;color:var(--text-3);font-size:13.5px}
 .hop-k b{color:var(--text);font-size:15px;font-weight:400}
+/* One grid for all rows: the names set their own width, the bars take what is
+   left, and every heading sits in the middle of what is under it. */
+.gs{margin-top:16px}
+.gs .block-h{flex-wrap:wrap;margin:0;padding:14px 12px 4px}
+.gs .block-h .dim,.srv .kind{font-size:13.5px}
+.gs .none{margin:0;padding:18px 12px 20px;color:var(--text-2)}
+.srvs{display:grid;grid-template-columns:fit-content(270px) minmax(90px,1fr) repeat(3,56px) 100px 22px;column-gap:24px}
+.srv{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center;min-height:68px;padding:0 12px;border-radius:20px}
+.srv-h{min-height:40px;color:var(--text-3);font-size:13.5px;text-align:center}
+.srv-h>:first-child{text-align:left}
+.srv:not(.srv-h):hover{background:var(--hover)}
+.srv.on{background:var(--inset)}
+.srv form{display:contents}
+.srv-n{display:flex;align-items:center;gap:12px;min-width:0;min-height:56px;padding:0 14px 0 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.srv.on .pic{background:var(--accent);color:var(--on-accent)}
+.srv .num{font-size:16px;text-align:center;white-space:nowrap}
+.srv-s{justify-self:center}
+.mini{display:flex;align-items:flex-end;gap:1px;height:38px;padding-top:5px;border-radius:12px;background:light-dark(#d9dce1,#15171a);overflow:hidden}
+.srv:not(.on):hover .mini,.srv.on .mini{background:light-dark(#fff,#15171a)}
+.mini i{flex:1;min-width:0;background:var(--up-edge)}
+.mini .w{background:var(--slow-b)}
+.mini .x{background:var(--down-b)}
+.srv-x{display:grid;place-items:center;width:36px;height:36px;margin-left:-14px;padding:0;border:0;border-radius:50%;background:none;color:var(--text-3);cursor:pointer;transition:background calc(.15s*var(--t)),color calc(.15s*var(--t))}
+.srv-x:hover{background:var(--tile);color:var(--text)}
+.srv-x svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+.addp{width:520px}
+.addp input{width:100%;margin-top:18px;font-size:16px}
+.addp .result{margin:12px 0 0}
+.opts{height:min(46vh,360px);overflow:auto;margin-top:14px;padding-right:8px}
+.opts h3{margin:14px 0 4px;color:var(--text-3);font-size:13.5px;font-weight:500}
+.opt{display:grid;grid-template-columns:minmax(0,1fr) auto 84px;gap:14px;align-items:center;min-height:52px;border-top:1px solid var(--line)}
+.opts [hidden]{display:none}
+.opt b{font-weight:500}
+.opt span .dim{display:block;font-size:13px}
+.opt .btn{justify-content:center}
 @container (max-width:860px){
+  .srvs{grid-template-columns:minmax(0,1fr) repeat(3,56px) 100px 22px}
+  .srv .mini,.srv-h>:nth-child(2){display:none}
   .path{--g:36px}
   .hop{padding:14px 12px}
   .hop-h{flex-direction:column}
@@ -51,6 +88,14 @@ asks for "connection-live" every second and copies what changed. */}}
   .hop-h{flex-direction:row}
   .hop+.hop::before,.hop+.hop::after{--to:180deg;--a:0 -20px;--b:0 var(--g);right:auto;left:28px;top:calc(-1*var(--g));width:3px;height:var(--g)}
   .hop+.hop::after{--to:0deg;left:35px}
+  .srvs{display:block}
+  .srvs .srv-h{display:none}
+  .srvs .srv{position:relative;grid-template-columns:repeat(3,auto) 1fr;gap:4px 16px;padding:10px 12px}
+  .srv-n{grid-column:1/-1;padding-right:44px}
+  .srv .num{text-align:left}
+  .srv .num::before{content:attr(data-l);display:block;color:var(--text-3);font-size:13px}
+  .srv-s{justify-self:end}
+  .srv-x{position:absolute;right:8px;top:18px;margin:0}
 }
 </style></head>
 <body>
@@ -61,7 +106,7 @@ asks for "connection-live" every second and copies what changed. */}}
   <form class="card start" method="post" action="/admin/connection">
     <h2>What Start does</h2>
     <ul>
-      <li>Sends a tiny ping every second to your router and to Cloudflare or Google.</li>
+      <li>Sends a tiny ping every second to your router, to Cloudflare or Google, and to the game servers you add.</li>
       <li>Keeps going while CrayonKat runs, until you press Stop. It remembers that after a restart.</li>
       <li>Never touches your games. The results stay on this computer.</li>
     </ul>
@@ -69,6 +114,16 @@ asks for "connection-live" every second and copies what changed. */}}
   </form>
 {{else}}
   <div id="live">{{template "connection-live" .}}</div>
+  <dialog class="card popup addp" id="servers-add" aria-labelledby="add-h">
+    <h2 id="add-h">Add a game server</h2>
+    <input type="search" id="add-q" placeholder="Search a game or a city" aria-label="Search a game or a city" autocomplete="off" spellcheck="false">
+    <p class="result" id="add-said" role="alert" hidden></p>
+    <div class="opts" id="add-list">{{range .Games}}<div data-game><h3>{{.Game}}</h3>{{range .Servers}}
+      <div class="opt" data-id="{{.ID}}" data-name="{{.Name}}"><span><b>{{.City}}</b>{{if ne .Game "CS2"}}<span class="dim">{{.Note}}</span>{{end}}</span><span class="num dim" data-ping></span><button type="button" class="btn btn-sm btn-primary" aria-label="Add {{.Name}}">Add</button></div>{{end}}</div>{{end}}
+      <p class="dim" id="add-none" hidden>Nothing found. Try a game or a city.</p></div>
+    <form method="dialog" class="popup-act"><button class="btn btn-ghost">Done</button></form>
+  </dialog>
+  <p class="toast" id="say" role="status"></p>
 {{end}}
   {{template "version" .Nav}}
 </main>
@@ -86,7 +141,7 @@ asks for "connection-live" every second and copies what changed. */}}
     <div class="sum-t" role="status"><h1 id="verdict" data-live>{{.Lead}}{{with .Word}}<span class="kw-{{$.State}}">{{.}}</span>{{end}}{{.Tail}}</h1><p class="sub" id="note" data-live>{{.Note}}</p></div>
     {{template "connection-stop"}}
   </section>
-  <section class="card path" aria-label="The way your traffic takes">{{range .Hops}}
+  <section class="card path" id="path" data-set="{{len .Hops}}" aria-label="The way your traffic takes">{{range .Hops}}
     <div class="hop h-{{or .State "none"}}{{if .Broken}} h-broken{{end}}" id="{{.ID}}" data-live>
       <div class="hop-h"><span id="{{.ID}}-name" data-live><b>{{.Name}}</b>{{if eq .Link "wifi"}}<span class="via"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 6.2a9.5 9.5 0 0 1 13 0M4 9a6 6 0 0 1 8 0M6.4 11.6a2.6 2.6 0 0 1 3.2 0"/></svg>WiFi</span>{{else if eq .Link "cable"}}<span class="via"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11v8H11v2H5v-2H2.5zM5.5 3v2.5M8 3v2.5M10.5 3v2.5"/></svg>Ethernet cable</span>{{else}}<span class="dim">{{.About}}</span>{{end}}</span>
         <span id="{{.ID}}-state" data-live>{{if .Word}}<span class="st st-{{.State}}"><i></i>{{.Word}}</span>{{end}}</span></div>
@@ -94,13 +149,29 @@ asks for "connection-live" every second and copies what changed. */}}
       <div class="hop-k" id="{{.ID}}-more" data-live>{{if .Measured}}<span>Jitter <b>{{units .Jitter}}</b></span><span>Loss <b>{{units .Loss}}</b></span>{{end}}</div>
     </div>{{end}}
   </section>
+  <section class="card list gs">
+    <div class="block-h"><div><h2>Game servers</h2><span class="dim" id="pick-hint" data-live>{{if gt (len .Servers) 1}}Pick the one you're playing on{{end}}</span></div>
+      <button type="button" class="btn btn-primary js-only" id="add"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add server</button></div>
+    <div id="servers" data-set="{{.Set}}">{{if .Servers}}<div class="srvs">
+      <div class="srv srv-h"><span>Server</span><span>Last minute</span><span>Ping</span><span>Jitter</span><span>Loss</span><span>Status</span><span></span></div>{{range .Servers}}
+      <div class="srv{{if .Picked}} on{{end}}">
+        <form method="post" action="/admin/connection/servers"><input type="hidden" name="do" value="pick"><button class="srv-n" id="pick-{{.ID}}" name="id" value="{{.ID}}" aria-pressed="{{.Picked}}"><span class="pic" aria-hidden="true">{{initial .Name}}</span><span class="c-text"><span class="nm">{{.Name}}</span><span class="kind">{{.About}}</span></span></button></form>
+        <span class="mini" id="{{.ID}}-bars" data-live aria-hidden="true">{{range .Bars}}<i{{if .Lost}} class="x"{{else if .Slow}} class="w"{{end}} style="height:{{.Height}}%"></i>{{end}}</span>
+        <span class="num" id="{{.ID}}-ping" data-live data-l="Ping">{{if .Measured}}{{units .Ping}}{{else}}–{{end}}</span>
+        <span class="num" id="{{.ID}}-jitter" data-live data-l="Jitter">{{if .Measured}}{{units .Jitter}}{{else}}–{{end}}</span>
+        <span class="num" id="{{.ID}}-loss" data-live data-l="Loss">{{if .Measured}}{{units .Loss}}{{else}}–{{end}}</span>
+        <span class="srv-s" id="{{.ID}}-state" data-live><span class="st st-{{.State}}"><i></i>{{.Word}}</span></span>
+        <form method="post" action="/admin/connection/servers"><input type="hidden" name="do" value="remove"><button class="srv-x" name="id" value="{{.ID}}" aria-label="Remove {{.Name}}" title="Remove"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></form>
+      </div>{{end}}
+    </div>{{else}}<p class="none">None yet. Add the server you play on, and you'll see the way there too.</p>{{end}}</div>
+  </section>
 {{end}}{{end}}
 
 {{define "connection-stop"}}<form method="post" action="/admin/connection"><button class="btn btn-ghost" name="on" value="0">Stop</button></form>{{end}}
 
 {{define "connection-script"}}<script>
 (function(){
-  var live=document.getElementById("live"),busy=false;
+  var live=document.getElementById("live"),busy=false,changes=0;
   // The pulse is six animations that have to stay in step. One that starts
   // later, like after an outage, would be out of it.
   function inStep(){
@@ -109,15 +180,21 @@ asks for "connection-live" every second and copies what changed. */}}
     });
   }
   function put(html){
-    var fresh=new DOMParser().parseFromString(html,"text/html"),parts=fresh.querySelectorAll("[data-live]");
+    var changed=false,fresh=new DOMParser().parseFromString(html,"text/html"),parts=fresh.querySelectorAll("[data-live]");
     // Stopped in another window, or it can't ping anymore: another page.
     if(!parts.length!==!live.querySelector("[data-live]")||fresh.getElementById("stopped")){location.reload();return}
-    // A game server was added or taken off.
-    if(fresh.querySelectorAll(".hop").length!==live.querySelectorAll(".hop").length){location.reload();return}
+    // A game server was added, picked or taken off: put in all of them.
+    fresh.querySelectorAll("[data-set]").forEach(function(f){
+      var el=document.getElementById(f.id);
+      if(el.dataset.set===f.dataset.set)return;
+      var focus=el.contains(document.activeElement)&&document.activeElement.id;
+      el.dataset.set=f.dataset.set;el.innerHTML=f.innerHTML;
+      if(focus&&document.getElementById(focus))document.getElementById(focus).focus();
+      changed=true;
+    });
     var mood=fresh.querySelector("[id^=mood-]"),old=live.querySelector("[id^=mood-]");
     // Only a new mood swaps the cat, or it would start over every second.
     if(mood&&old&&mood.id!==old.id)old.replaceWith(mood);
-    var changed=false;
     parts.forEach(function(f){
       var el=document.getElementById(f.id);
       if(!el||el===f)return;
@@ -129,17 +206,96 @@ asks for "connection-live" every second and copies what changed. */}}
   }
   function ask(){
     if(busy||document.hidden)return;
-    busy=true;
+    busy=true;var asked=changes;
     fetch("/admin/connection/live",{cache:"no-store"}).then(function(r){
       if(!r.ok)throw 0;
       return r.text();
-    }).then(put).catch(function(){
+    }).then(function(html){
+      // From before a click: it would undo what the click did for a second.
+      if(asked===changes)put(html);
+    }).catch(function(){
       // CrayonKat was closed. Old numbers must not look like new ones.
       document.getElementById("live").querySelectorAll("#verdict,#note").forEach(function(el,i){
         el.textContent=i?"The numbers below are old.":"CrayonKat isn't running";
       });
     }).then(function(){busy=false});
   }
+  // Add, remove and pick without leaving the page.
+  function change(what,id){
+    return fetch("/admin/connection/servers",{method:"POST",body:new URLSearchParams({do:what,id:id})}).then(function(r){
+      return r.text().then(function(text){
+        if(!r.ok)throw new Error(text.trim());
+        changes++;busy=false;ask();
+      });
+    },function(){throw new Error("CrayonKat isn't running.")});
+  }
+  var say=document.getElementById("say"),hide;
+  function toast(text,bad){
+    say.textContent=text;say.classList.add("show");say.classList.toggle("bad",!!bad);
+    clearTimeout(hide);hide=setTimeout(function(){say.classList.remove("show")},3500);
+  }
+  live.addEventListener("submit",function(e){
+    var form=e.target,b=e.submitter;
+    if(form.getAttribute("action")!=="/admin/connection/servers"||!b)return;
+    e.preventDefault();
+    var what=form.elements.do.value,name=(b.getAttribute("aria-label")||"").replace(/^Remove /,"");
+    change(what,b.value).then(function(){if(what==="remove")toast("Removed "+name)},function(err){toast(err.message,true)});
+  });
+  var dlg=document.getElementById("servers-add"),q=document.getElementById("add-q"),said=document.getElementById("add-said"),opts=Array.from(dlg.querySelectorAll(".opt")),pinged=0;
+  function complain(text){said.textContent=text||"";said.hidden=!text}
+  function added(o,yes){
+    var b=o.querySelector("button");
+    b.disabled=yes;b.textContent=yes?"Added":"Add";
+    b.classList.toggle("btn-primary",!yes);b.classList.toggle("btn-ghost",yes);
+  }
+  function search(){
+    var words=q.value.trim().toLowerCase(),any=false;
+    // "sao" finds São Paulo.
+    function plain(s){return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")}
+    dlg.querySelectorAll("[data-game]").forEach(function(g){
+      var some=false;
+      g.querySelectorAll(".opt").forEach(function(o){o.hidden=plain(o.dataset.name).indexOf(plain(words))<0;some=some||!o.hidden});
+      g.hidden=!some;any=any||some;
+    });
+    document.getElementById("add-none").hidden=any;
+  }
+  function pings(){
+    if(Date.now()-pinged<60000)return;
+    pinged=Date.now();
+    opts.forEach(function(o){o.querySelector("[data-ping]").textContent="…"});
+    fetch("/admin/connection/pings",{method:"POST"}).then(function(r){if(!r.ok)throw 0;return r.json()}).catch(function(){pinged=0;return {}}).then(function(ms){
+      opts.forEach(function(o){
+        var v=ms[o.dataset.id],el=o.querySelector("[data-ping]");
+        el.textContent=v===undefined?"–":v;
+        if(v!==undefined){var u=document.createElement("span");u.className="unit";u.textContent=" ms";el.append(u)}
+        o.ms=v===undefined?1e6:v;
+      });
+      // The nearest first. Not under the mouse of someone who's already picking.
+      if(dlg.matches(":hover")&&dlg.querySelector(".opts").scrollTop>0)return;
+      opts.slice().sort(function(a,b){return a.ms-b.ms}).forEach(function(o){o.parentNode.append(o)});
+    });
+  }
+  live.addEventListener("click",function(e){
+    if(!e.target.closest("#add"))return;
+    opts.forEach(function(o){added(o,!!document.getElementById("pick-"+o.dataset.id))});
+    q.value="";complain();search();dlg.showModal();pings();
+  });
+  q.addEventListener("input",search);
+  // The window's own edge counts as the dialog too, so ask where it was.
+  function outside(e){
+    var r=dlg.getBoundingClientRect();
+    return e.target===dlg&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom);
+  }
+  var away=false; // Selecting text and letting go outside isn't a click there.
+  dlg.addEventListener("pointerdown",function(e){away=outside(e)});
+  dlg.addEventListener("click",function(e){
+    var b=e.target.closest(".opt button");
+    if(away&&outside(e)){dlg.close();return}
+    if(!b)return;
+    var o=b.closest(".opt");
+    b.disabled=true;complain();
+    change("add",o.dataset.id).then(function(){added(o,true)},function(err){added(o,false);complain(err.message)});
+  });
   inStep();
   setInterval(ask,1000);
   document.addEventListener("visibilitychange",ask);

@@ -399,10 +399,11 @@ html:not(.js) .grip{visibility:hidden}
 .sorting *{cursor:grabbing}
 .sorting .drow:not(.lift){background:none;transition:translate calc(.35s*var(--t)) var(--ease)}
 .drow.lift{z-index:2;scale:1.02;background:var(--tile);box-shadow:0 0 0 1px var(--line),0 14px 34px rgb(0 0 0/.28);transition:scale calc(.25s*var(--t)) var(--ease),box-shadow calc(.25s*var(--t)) var(--ease)}
-/* only a failed save is shown, the rest is for screen readers */
+/* without .show it is only for screen readers. Red is for what went wrong */
 .toast{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .toast.show{position:fixed;left:calc(50% + var(--rail,0px)/2);bottom:24px;width:max-content;max-width:calc(100vw - 28px);height:auto;padding:12px 20px;transform:translateX(-50%);
-  clip-path:none;white-space:normal;border-radius:var(--r-pill);background:var(--down);color:var(--on-accent);font-weight:500;animation:rise calc(.4s*var(--t)) var(--ease)}
+  clip-path:none;white-space:normal;border-radius:var(--r-pill);background:var(--text);color:var(--bg);font-weight:500;animation:rise calc(.4s*var(--t)) var(--ease)}
+.toast.bad{background:var(--down);color:var(--on-accent)}
 .c-target{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .c-int{color:var(--text-2)}
 .c-act{text-align:right}
@@ -888,7 +889,7 @@ sends back in place, so the window stays open with the answer in it.
 Also opens the popup once for each new version. */}}
 {{define "settings-script"}}<script>
 (function(){
-  var menu=document.getElementById("settings"),pop=document.querySelector(".popup");
+  var menu=document.getElementById("settings"),pop=document.querySelector(".popup[data-version]");
   function offer(){
     // Remembered in this browser: another browser shows it once more.
     var v=pop.dataset.version,key="ck-update-closed",closed=null;
@@ -988,7 +989,7 @@ Also opens the popup once for each new version. */}}
       if(!fresh)throw new Error("no menu");
       all(".set-main [data-pane]",function(pane){swap(pane,fresh.querySelector('[data-pane="'+pane.dataset.pane+'"]'))});
       // Check now found one: the popup comes with the same answer.
-      var found=page.querySelector(".popup");
+      var found=page.querySelector(".popup[data-version]");
       if(found&&!pop){pop=found;menu.after(pop);menu.hidePopover();offer()}
       // The dots for a new version, on both ways in and on the section.
       [".gear",".rail-set",".set-tab:has([value=updates])"].forEach(function(css){

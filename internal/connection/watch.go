@@ -9,11 +9,13 @@ import (
 	"log/slog"
 	"net/netip"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/files"
 	"github.com/aL3xyy/crayonkat/internal/ping"
+	"github.com/aL3xyy/crayonkat/internal/servers"
 )
 
 const (
@@ -26,59 +28,68 @@ const (
 
 // internetHosts are Cloudflare and Google. If one stops and the other still
 // answers, the host has the problem and not the connection.
-var internetHosts = [2]netip.Addr{
+var internetHosts = []netip.Addr{
 	netip.AddrFrom4([4]byte{1, 1, 1, 1}),
 	netip.AddrFrom4([4]byte{8, 8, 8, 8}),
 }
 
-// The places, in the order packets pass them.
+// The first two places, in the order packets pass them. After them come the
+// game servers the player added.
 const (
 	router = iota
 	internet
-	game
-	places
+	firstServer
 )
+
+// MaxServers is how many game servers can be watched. Each one is a ping
+// every second.
+const MaxServers = 8
 
 type pinger interface {
 	Ping(netip.Addr, time.Duration) (ping.Reply, error)
 	Close()
 }
 
+// Catalog knows the game servers and their addresses.
+type Catalog interface {
+	Find(id string) (servers.Server, bool)
+	Refresh(ctx context.Context) error
+}
+
 type settings struct {
-	On   bool         `json:"on,omitzero"`
-	Game gameSettings `json:"game,omitzero"`
+	On      bool     `json:"on,omitzero"`
+	Servers []string `json:"servers,omitempty"` // IDs in the catalog, as they were added.
+	Picked  string   `json:"picked,omitempty"`  // The one the headline is about.
 }
 
-type gameSettings struct {
-	Name    string     `json:"name"`
-	Address netip.Addr `json:"address"`
-}
-
-// place is one of the three, and what's known about it.
+// place is the router, the internet or a game server, and what's known about
+// it.
 type place struct {
-	addr     netip.Addr // Not valid if there's no such place.
+	server   servers.Server // Empty for the first two.
+	hosts    hosts          // Empty if there's no such place, like no router.
 	track    track
-	answered bool  // Since this address was picked.
+	answered bool  // Ever, at least one of the hosts.
 	err      error // A mistake of ours in the last ping, not a lost one.
 }
 
-// Watch pings the three places once a second while it's on. It starts off:
-// nobody should find out by accident that it sends something to Cloudflare
-// every second.
+// Watch pings all places once a second while it's on. It starts off, and
+// without a game server: nobody should find out by accident that it sends
+// something to someone every second.
 type Watch struct {
-	path  string // Where the switch and the game are saved.
+	path  string // Where the settings are saved.
+	known Catalog
 	open  func() (pinger, error)
 	route func() (ping.Route, error)
 	now   func() time.Time
 	wake  chan struct{} // Turned on.
+	once  chan struct{} // Held by Once.
 
 	mu     sync.Mutex
 	saved  settings
 	cancel context.CancelFunc // Ends the pings that run now.
-	places [places]place
-	looked time.Time // When the router was last looked up.
+	places []place            // Whoever changes the length calls cancel too, see ping.
+	looked time.Time          // When the router was last looked up.
 	link   ping.Link
-	hosts  hosts
 	shown  steady
 	err    error // Why it can't ping at all.
 }
@@ -91,27 +102,32 @@ type Status struct {
 	Link     ping.Link // WiFi or cable, "" if it can't tell.
 	Router   Box
 	Internet Box
-	Game     Box
+	Servers  []Box // In the order they were added.
+	Game     Box   // The picked one of them. Its state is None if there's none.
 }
 
 // Box is one place, summed up over the last 30 seconds.
 type Box struct {
-	Name    string     // Only a game server has one.
+	Server  servers.Server // Empty for the router and the internet.
+	Picked  bool
 	Address netip.Addr // Not valid if there's no such place.
 	State   State
 	Numbers Numbers
-	Err     error // Why the last ping couldn't be sent. Our mistake, not the connection's.
+	Minute  []Ping // The last minute, oldest first. Only for a game server.
+	Err     error  // Why the last ping couldn't be sent. Our mistake, not the connection's.
 }
 
 // New returns a watch with its settings saved at path. A missing file means
 // off, and so does a broken one.
-func New(path string) *Watch {
+func New(path string, known Catalog) *Watch {
 	w := &Watch{
 		path:  path,
+		known: known,
 		open:  func() (pinger, error) { return ping.New() },
 		route: func() (ping.Route, error) { return ping.RouteTo(internetHosts[0]) },
 		now:   time.Now,
 		wake:  make(chan struct{}, 1),
+		once:  make(chan struct{}, 1),
 	}
 	data, err := os.ReadFile(path)
 	if err == nil {
@@ -121,19 +137,48 @@ func New(path string) *Watch {
 		w.saved = settings{}
 		slog.Warn("connection settings unreadable, leaving it off", "file", path, "err", err)
 	}
+	// One that a newer version knew, or a file someone edited.
+	seen := map[string]bool{}
+	w.saved.Servers = slices.DeleteFunc(w.saved.Servers, func(id string) bool {
+		_, ok := known.Find(id)
+		twice := seen[id]
+		seen[id] = true
+		return !ok || twice
+	})
+	w.saved.Servers = w.saved.Servers[:min(len(w.saved.Servers), MaxServers)]
+	w.saved.fixPick()
 	w.forget()
 	return w
 }
 
+// fixPick makes sure the picked server is one of the list.
+func (s *settings) fixPick() {
+	if slices.Contains(s.Servers, s.Picked) {
+		return
+	}
+	s.Picked = ""
+	if len(s.Servers) > 0 {
+		s.Picked = s.Servers[0]
+	}
+}
+
 // forget starts over with nothing measured. mu must be held.
 func (w *Watch) forget() {
-	w.looked, w.link, w.hosts, w.shown, w.err = time.Time{}, "", hosts{}, steady{}, nil
-	w.places = [places]place{
+	w.looked, w.link, w.shown, w.err = time.Time{}, "", steady{}, nil
+	w.places = []place{
+		router: {},
 		// These hosts are known to answer pings. If they don't, it's never
 		// because they ignore them.
-		internet: {addr: w.hosts.addr(), answered: true},
-		game:     {addr: w.saved.Game.Address},
+		internet: {hosts: hosts{addrs: internetHosts}, answered: true},
 	}
+	for _, id := range w.saved.Servers {
+		s, _ := w.known.Find(id)
+		w.places = append(w.places, serverPlace(s))
+	}
+}
+
+func serverPlace(s servers.Server) place {
+	return place{server: s, hosts: hosts{addrs: s.Addresses}}
 }
 
 // Run pings while it's on, until ctx is done.
@@ -155,7 +200,7 @@ func (w *Watch) Run(ctx context.Context) {
 		}
 		cancel()
 		if on && err == nil {
-			continue // Turned off, or on again meanwhile.
+			continue // Turned off, or a server was added or taken off.
 		}
 		if err != nil {
 			slog.Warn("can't measure the connection", "err", err)
@@ -173,7 +218,9 @@ func (w *Watch) Run(ctx context.Context) {
 // measure pings all places until ctx is done. It returns after the last ping
 // is back, so there are never two of these at work.
 func (w *Watch) measure(ctx context.Context) error {
-	var pingers [places]pinger
+	w.mu.Lock()
+	pingers := make([]pinger, len(w.places))
+	w.mu.Unlock()
 	for i := range pingers {
 		p, err := w.open()
 		if err != nil {
@@ -186,24 +233,65 @@ func (w *Watch) measure(ctx context.Context) error {
 	}
 	var wg sync.WaitGroup
 	defer wg.Wait() // Runs before the Close calls above.
-	for i := range places {
+	for i, p := range pingers {
 		wg.Go(func() {
 			// Spread over the second, so they don't leave as a burst.
-			eachSecond(ctx, w.now, time.Duration(i)*time.Second/places, func(second int64) {
-				w.ping(ctx, i, pingers[i], second)
-			})
+			offset := time.Duration(i) * time.Second / time.Duration(len(pingers))
+			eachSecond(ctx, w.now, offset, func(second int64) { w.ping(ctx, i, p, second) })
 		})
+	}
+	if len(pingers) > firstServer {
+		wg.Go(func() { w.keepAddresses(ctx) })
 	}
 	wg.Go(func() {
 		eachSecond(ctx, w.now, 0, func(second int64) {
 			w.mu.Lock()
 			defer w.mu.Unlock()
 			if ctx.Err() == nil {
-				w.shown.next(blame(w.state(router, second), w.state(internet, second), w.state(game, second)))
+				w.shown.next(w.verdict(second))
 			}
 		})
 	})
 	return nil
+}
+
+// keepAddresses asks for new addresses now and then. Game servers move, and
+// an old address would look like a server that's down.
+func (w *Watch) keepAddresses(ctx context.Context) {
+	for {
+		if err := w.known.Refresh(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("some game server addresses may be old", "err", err)
+		}
+		w.mu.Lock()
+		if ctx.Err() == nil {
+			w.newAddresses()
+		}
+		w.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Hour): // Refresh decides if it's time.
+		}
+	}
+}
+
+// newAddresses takes over what changed in the catalog. A server keeps its
+// history, it's still the same place. mu must be held.
+func (w *Watch) newAddresses() {
+	for i := firstServer; i < len(w.places); i++ {
+		pl := &w.places[i]
+		s, ok := w.known.Find(pl.server.ID)
+		if !ok || slices.Equal(s.Addresses, pl.server.Addresses) {
+			continue
+		}
+		pl.server = s
+		if !slices.Contains(s.Addresses, pl.hosts.addr()) {
+			pl.hosts = hosts{addrs: s.Addresses}
+			continue
+		}
+		// The one that's asked now is still there, so stay with it.
+		pl.hosts = hosts{addrs: s.Addresses, main: slices.Index(s.Addresses, pl.hosts.addr())}
+	}
 }
 
 // eachSecond calls do once in every second of the clock, offset after it
@@ -238,10 +326,16 @@ func (w *Watch) ping(ctx context.Context, i int, p pinger, second int64) {
 		err = w.findRouter(ctx)
 	}
 	w.mu.Lock()
-	addr, stopped := w.places[i].addr, ctx.Err() != nil
+	if ctx.Err() != nil {
+		// Turned off a moment ago, or the list of servers changed. Then i can
+		// be another place by now, or none.
+		w.mu.Unlock()
+		return
+	}
+	addr := w.places[i].hosts.addr()
 	w.mu.Unlock()
-	if stopped || err == nil && !addr.IsValid() {
-		return // Turned off a moment ago, or there's no such place right now.
+	if err == nil && !addr.IsValid() {
+		return // There's no such place right now.
 	}
 	var reply ping.Reply
 	if err == nil {
@@ -259,24 +353,23 @@ func (w *Watch) ping(ctx context.Context, i int, p pinger, second int64) {
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if ctx.Err() != nil {
+		return // The same, while this one was on its way.
+	}
 	pl := &w.places[i]
-	// Turned off, or another server was picked, while this one was on its way.
-	if ctx.Err() != nil || addr != pl.addr {
-		return
+	if addr != pl.hosts.addr() {
+		return // It has a new address since.
 	}
 	if err != nil && pl.err == nil { // Once, not every second.
 		slog.Warn("ping failed", "address", addr, "err", err)
 	}
 	pl.err = err
 	pl.track.put(second, result)
-	if _, ok := result.rtt(); ok {
+	if _, ok := result.RTT(); ok {
 		pl.answered = true
 	}
-	if i == internet {
-		for _, s := range w.hosts.heard(second, result) {
-			pl.track.erase(s)
-		}
-		pl.addr = w.hosts.addr() // Still the same place, so it keeps its history.
+	for _, s := range pl.hosts.heard(second, result) {
+		pl.track.erase(s)
 	}
 }
 
@@ -302,25 +395,41 @@ func (w *Watch) findRouter(ctx context.Context) error {
 	w.looked, w.link = time.Now(), route.Link
 	// Without a router there's nothing to keep, not even the seconds without
 	// a network before it.
-	before := w.places[router].addr
-	if !route.Router.IsValid() || before != route.Router {
-		w.places[router] = place{addr: route.Router}
+	before := w.places[router].hosts.addr()
+	if !route.Router.IsValid() {
+		w.places[router] = place{}
+	} else if before != route.Router {
+		w.places[router] = place{hosts: hosts{addrs: []netip.Addr{route.Router}}}
 	}
 	// Another router is another network, and what the old one did, or being
 	// without one, says nothing about it. Kept, it would look like the
 	// provider's fault: a new router without a history is good at once.
 	if before != route.Router {
-		w.places[internet].track = track{}
-		w.places[game].track = track{}
+		for i := internet; i < len(w.places); i++ {
+			w.places[i].track = track{}
+		}
 	}
 	return nil
 }
 
+// picked is where the picked server is in places, or -1. mu must be held.
+func (w *Watch) picked() int {
+	return slices.IndexFunc(w.places, func(p place) bool { return p.server.ID != "" && p.server.ID == w.saved.Picked })
+}
+
+// verdict compares the places as they are now. mu must be held.
+func (w *Watch) verdict(now int64) Verdict {
+	return blame(w.state(router, now), w.state(internet, now), w.state(w.picked(), now))
+}
+
 // state judges one place in the 30 seconds up to now. mu must be held.
 func (w *Watch) state(i int, now int64) State {
+	if i < 0 {
+		return None
+	}
 	pl := &w.places[i]
 	// Without a network there's no router to find either, but that's Offline.
-	if !pl.addr.IsValid() && pl.track.last == 0 {
+	if !pl.hosts.addr().IsValid() && pl.track.last == 0 {
 		return None
 	}
 	return judge(pl.track.upTo(now, window), pl.answered)
@@ -330,16 +439,26 @@ func (w *Watch) state(i int, now int64) State {
 func (w *Watch) Status() Status {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if !w.saved.On {
-		return Status{Game: Box{Name: w.saved.Game.Name, Address: w.saved.Game.Address}}
-	}
 	now := w.now().Unix()
 	box := func(i int) Box {
 		pl := &w.places[i]
-		return Box{Address: pl.addr, State: w.state(i, now), Numbers: sum(pl.track.upTo(now, window)), Err: pl.err}
+		b := Box{Server: pl.server, Address: pl.hosts.addr(), State: w.state(i, now), Numbers: sum(pl.track.upTo(now, window)), Err: pl.err}
+		if i >= firstServer {
+			b.Picked, b.Minute = i == w.picked(), pl.track.upTo(now, 60)
+		}
+		return b
 	}
-	s := Status{On: true, Err: w.err, Verdict: w.shown.shown, Link: w.link, Router: box(router), Internet: box(internet), Game: box(game)}
-	s.Game.Name = w.saved.Game.Name
+	s := Status{On: w.saved.On}
+	for i := firstServer; i < len(w.places); i++ {
+		b := box(i)
+		s.Servers = append(s.Servers, b)
+		if b.Picked {
+			s.Game = b
+		}
+	}
+	if s.On {
+		s.Err, s.Verdict, s.Link, s.Router, s.Internet = w.err, w.shown.shown, w.link, box(router), box(internet)
+	}
 	return s
 }
 
@@ -368,23 +487,83 @@ func (w *Watch) SetOn(on bool) error {
 	return nil
 }
 
-// SetGame picks the game server and saves it. An address that isn't valid
-// means none.
-func (w *Watch) SetGame(name string, addr netip.Addr) error {
-	addr = addr.Unmap()
-	if addr.IsValid() && !addr.Is4() {
-		return fmt.Errorf("game server %v: only IPv4 works", addr)
+// What Add says when it can't.
+var (
+	ErrUnknown   = errors.New("no such game server")
+	ErrFull      = fmt.Errorf("only %d game servers at a time", MaxServers)
+	ErrNoAddress = errors.New("couldn't look up the address of that server, try again in a minute")
+)
+
+// Add watches a game server from the catalog, and saves that. The first one
+// is picked right away.
+func (w *Watch) Add(id string) error {
+	server, ok := w.known.Find(id)
+	switch {
+	case !ok:
+		return ErrUnknown
+	case len(server.Addresses) == 0:
+		return ErrNoAddress
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if slices.Contains(w.saved.Servers, id) {
+		return nil
+	}
+	if len(w.saved.Servers) >= MaxServers {
+		return ErrFull
+	}
 	next := w.saved
-	next.Game = gameSettings{Name: name, Address: addr}
+	next.Servers = append(slices.Clone(next.Servers), id)
+	return w.change(next, func() { w.places = append(w.places, serverPlace(server)) })
+}
+
+// Remove stops watching a game server, and saves that.
+func (w *Watch) Remove(id string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	at := slices.Index(w.saved.Servers, id)
+	if at < 0 {
+		return nil
+	}
+	next := w.saved
+	next.Servers = slices.Delete(slices.Clone(next.Servers), at, at+1)
+	return w.change(next, func() { w.places = slices.Delete(w.places, firstServer+at, firstServer+at+1) })
+}
+
+// change saves another list of servers. The pings start over with it, and
+// what's measured so far stays. mu must be held.
+func (w *Watch) change(next settings, places func()) error {
+	before := w.saved.Picked
+	next.fixPick()
 	if err := w.save(next); err != nil {
 		return err
 	}
-	if w.places[game].addr != addr {
-		w.places[game] = place{addr: addr}
+	if w.cancel != nil {
+		w.cancel()
 	}
+	places()
+	if next.Picked != before {
+		w.shown = steady{shown: w.verdict(w.now().Unix())} // It was about another server.
+	}
+	return nil
+}
+
+// Pick makes a server the one the headline is about, and saves that.
+func (w *Watch) Pick(id string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !slices.Contains(w.saved.Servers, id) {
+		return ErrUnknown
+	}
+	if id == w.saved.Picked {
+		return nil
+	}
+	next := w.saved
+	next.Picked = id
+	if err := w.save(next); err != nil {
+		return err
+	}
+	w.shown = steady{shown: w.verdict(w.now().Unix())} // It was about another server.
 	return nil
 }
 

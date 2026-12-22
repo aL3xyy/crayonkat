@@ -1,6 +1,7 @@
 package status
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -13,11 +14,40 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/connection"
 	"github.com/aL3xyy/crayonkat/internal/ping"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
+	"github.com/aL3xyy/crayonkat/internal/servers"
 )
 
 type fakeConnection struct {
 	status connection.Status
 	err    error
+	addErr []error  // What Add says, one after the other.
+	done   []string // What was asked of it.
+}
+
+func (f *fakeConnection) Add(id string) error {
+	f.done = append(f.done, "add "+id)
+	if len(f.addErr) == 0 {
+		return nil
+	}
+	err := f.addErr[0]
+	f.addErr = f.addErr[1:]
+	return err
+}
+
+func (f *fakeConnection) Remove(id string) error { f.done = append(f.done, "remove "+id); return f.err }
+func (f *fakeConnection) Pick(id string) error   { f.done = append(f.done, "pick "+id); return f.err }
+
+func (f *fakeConnection) Once(context.Context, []servers.Server) (map[string]time.Duration, error) {
+	return map[string]time.Duration{"cs2-mumbai": 40600 * time.Microsecond}, f.err
+}
+
+type fakeServers struct{ refreshed int }
+
+func (f *fakeServers) Refresh(context.Context) error { f.refreshed++; return nil }
+
+func (f *fakeServers) List() []servers.Server {
+	return []servers.Server{{ID: "cs2-mumbai", Game: "CS2", City: "Mumbai"}, {ID: "cs2-tokyo", Game: "CS2", City: "Tokyo"},
+		{ID: "valorant-mumbai", Game: "Valorant", City: "Mumbai area", StandIn: true}}
 }
 
 func (f *fakeConnection) Status() connection.Status { return f.status }
@@ -30,7 +60,7 @@ func (f *fakeConnection) SetOn(on bool) error {
 }
 
 func box(state connection.State, ms float64, lost int) connection.Box {
-	return connection.Box{Name: "CS2 <Mumbai>", Address: netip.MustParseAddr("203.0.113.7"), State: state,
+	return connection.Box{Server: servers.Server{ID: "cs2-mumbai", Game: "CS2", City: "<Mumbai>"}, Address: netip.MustParseAddr("203.0.113.7"), State: state,
 		Numbers: connection.Numbers{Measured: 30, Lost: lost, Average: time.Duration(ms * float64(time.Millisecond)), Jitter: time.Millisecond}}
 }
 
@@ -91,7 +121,7 @@ func TestConnectionPage(t *testing.T) {
 func TestHeadlines(t *testing.T) {
 	seen := map[string]connection.Cause{}
 	for c := connection.Unsure; c <= connection.GameServer; c++ {
-		lead, word, _, note := verdictText(connection.Status{Verdict: connection.Verdict{Cause: c}, Game: connection.Box{Name: "CS2"}})
+		lead, word, _, note := verdictText(connection.Status{Verdict: connection.Verdict{Cause: c}, Game: box(connection.Good, 40, 0)})
 		if other, ok := seen[lead+word]; ok || note == "" {
 			t.Errorf("%v reads like %v, or has no note", c, other)
 		}
@@ -132,4 +162,58 @@ func strangerGets(h http.Handler, path string) int {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, r)
 	return rec.Code
+}
+
+func TestConnectionServers(t *testing.T) {
+	m, _, _ := newTestMonitors(t)
+	known := &fakeServers{}
+	b := box(connection.Unstable, 40, 2)
+	b.Picked, b.Minute = true, []connection.Ping{400, 1000, connection.Lost, connection.NotMeasured}
+	c := &fakeConnection{status: connection.Status{On: true, Servers: []connection.Box{b}, Game: b}}
+	h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Connection: c, Servers: known})
+	body := do(h, "GET", "/admin/connection", nil).Body.String()
+	for _, s := range []string{
+		`data-set="cs2-mumbai*"`, "CS2 &lt;Mumbai&gt;",
+		`<i style="height:40%"></i><i class="w" style="height:100%"></i><i class="x" style="height:100%"></i><i style="height:0%"></i>`,
+		`data-id="cs2-tokyo"`, "<h3>Valorant</h3>", "Cloud server nearby, not the game&#39;s own",
+	} {
+		if !strings.Contains(body, s) {
+			t.Errorf("%q is missing", s)
+		}
+	}
+
+	post := func(what, id string) *httptest.ResponseRecorder {
+		return do(h, "POST", "/admin/connection/servers", url.Values{"do": {what}, "id": {id}})
+	}
+	for _, what := range []string{"add", "pick", "remove"} {
+		if rec := post(what, "cs2-tokyo"); rec.Code != 303 {
+			t.Errorf("%s: code %d", what, rec.Code)
+		}
+	}
+	if got := strings.Join(c.done, ", "); got != "add cs2-tokyo, pick cs2-tokyo, remove cs2-tokyo" {
+		t.Errorf("did %q", got)
+	}
+	if rec := post("eat", "cs2-tokyo"); rec.Code != 400 {
+		t.Errorf("odd request: code %d", rec.Code)
+	}
+	// Not looked up yet: look it up and try again.
+	c.addErr = []error{connection.ErrNoAddress, nil}
+	if rec := post("add", "valorant-mumbai"); rec.Code != 303 || known.refreshed != 1 {
+		t.Errorf("no address yet: code %d, refreshed %d times", rec.Code, known.refreshed)
+	}
+	c.addErr = []error{connection.ErrFull}
+	if rec := post("add", "cs2-tokyo"); rec.Code != 409 || strings.TrimSpace(rec.Body.String()) != "Only 8 game servers at a time." {
+		t.Errorf("full: code %d, %q", rec.Code, rec.Body.String())
+	}
+
+	if got := strings.TrimSpace(do(h, "POST", "/admin/connection/pings", nil).Body.String()); got != `{"cs2-mumbai":41}` {
+		t.Errorf("pings = %s", got)
+	}
+	if code := do(h, "GET", "/admin/connection/pings", nil).Code; code != 405 {
+		t.Errorf("a website could start the pings with a GET: code %d", code)
+	}
+	c.status.On = false
+	if code := do(h, "POST", "/admin/connection/pings", nil).Code; code != 404 {
+		t.Errorf("pinged before Start: code %d", code)
+	}
 }
