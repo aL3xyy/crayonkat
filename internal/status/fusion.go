@@ -29,7 +29,6 @@ type fusionPage struct {
 
 	Supported bool          `json:"supported"`
 	State     fusion.State  `json:"state"`
-	Color     string        `json:"color"` // Of the headline, like a monitor's state.
 	Head      string        `json:"head"`
 	Sub       string        `json:"sub"`
 	Err       string        `json:"err"`
@@ -63,7 +62,7 @@ func (a *admin) fusionView(now time.Time) fusionPage {
 	if p.Links == nil {
 		p.Links = []fusion.Link{}
 	}
-	p.Color, p.Head, p.Sub = fusionText(s)
+	p.Head, p.Sub = fusionText(s)
 	if s.Supported && fusion.SameLine(s.Links) {
 		p.Note = "Two of these go to the same router, so they share one line and won't add up. A phone with mobile data does."
 	}
@@ -71,7 +70,7 @@ func (a *admin) fusionView(now time.Time) fusionPage {
 }
 
 // fusionText is the headline and what's under it.
-func fusionText(s fusion.Status) (color, head, sub string) {
+func fusionText(s fusion.Status) (head, sub string) {
 	working := 0
 	for _, l := range s.Links {
 		if l.Works {
@@ -81,21 +80,21 @@ func fusionText(s fusion.Status) (color, head, sub string) {
 	const cuts = "Turning it on or off cuts open downloads for a moment."
 	switch {
 	case !s.Supported:
-		return "waiting", "Net Fusion only works on Windows so far", "The rest of CrayonKat works here."
+		return "Net Fusion only works on Windows so far", "The rest of CrayonKat works here."
 	case s.State == fusion.Asking:
-		return "waiting", "Windows wants your OK", "Click Yes in the window that opened. Net Fusion needs it to change where your traffic goes."
+		return "Windows wants your OK", "Click Yes in the window that opened. Net Fusion needs it to change where your traffic goes."
 	case s.State == fusion.Starting:
-		return "waiting", "Mixing your connections", "This takes a few seconds."
+		return "Mixing your connections", "This takes a few seconds."
 	case s.State == fusion.Paused:
-		return "waiting", "Paused while you play " + s.Game, "Your game uses your normal connection. Net Fusion comes back 30 seconds after you close it."
+		return "Paused while you play " + s.Game, "Your game uses your normal connection. Net Fusion comes back 30 seconds after you close it."
 	case s.State == fusion.On && working < 2:
-		return "degraded", "Net Fusion is on, with one connection", "There's nothing to add up yet. A second one joins by itself when you plug it in."
+		return "Net Fusion is on, with one connection", "There's nothing to add up yet. A second one joins by itself when you plug it in."
 	case s.State == fusion.On:
-		return "up", fmt.Sprintf("%d connections, one speed", working), "New downloads spread over all of them. It pauses by itself while you play."
+		return fmt.Sprintf("%d connections, one speed", working), "New downloads spread over all of them. It pauses by itself while you play."
 	case working < 2:
-		return "waiting", "Add a second connection", "Plug in your phone and turn on USB tethering, or join its hotspot. Then Net Fusion adds its speed to yours."
+		return "Add a second connection", "Plug in your phone and turn on USB tethering, or join its hotspot. Then Net Fusion adds its speed to yours."
 	}
-	return "waiting", "Use all your internet at once", fmt.Sprintf("Net Fusion mixes your %d connections into one. %s", working, cuts)
+	return "Use all your internet at once", fmt.Sprintf("Net Fusion mixes your %d connections into one. %s", working, cuts)
 }
 
 func toFusionTest(t fusion.Test, links int, now time.Time) fusionTest {
@@ -154,7 +153,7 @@ func fusionSays(err error) string {
 
 func (a *admin) fusionPage(w http.ResponseWriter, r *http.Request) {
 	p := a.fusionView(time.Now())
-	p.Nav, p.Cat = a.nav(r, "fusion"), cats[moodOf["up"]]
+	p.Nav, p.Cat = a.nav(r, "fusion"), cats[fusing]
 	render(w, "fusion", p, http.StatusOK)
 }
 

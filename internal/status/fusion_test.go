@@ -11,20 +11,20 @@ import (
 func TestFusionHeadline(t *testing.T) {
 	two := []fusion.Link{{Name: "WiFi", Works: true}, {Name: "Phone", Works: true}}
 	for _, c := range []struct {
-		s           fusion.Status
-		color, head string
+		s    fusion.Status
+		head string
 	}{
-		{fusion.Status{}, "waiting", "only works on Windows"},
-		{fusion.Status{Supported: true, State: fusion.Off, Links: two[:1]}, "waiting", "Add a second"},
-		{fusion.Status{Supported: true, State: fusion.Off, Links: two}, "waiting", "all your internet"},
-		{fusion.Status{Supported: true, State: fusion.Asking, Links: two}, "waiting", "your OK"},
-		{fusion.Status{Supported: true, State: fusion.On, Links: two}, "up", "2 connections"},
-		{fusion.Status{Supported: true, State: fusion.On, Links: two[:1]}, "degraded", "one connection"},
-		{fusion.Status{Supported: true, State: fusion.Paused, Game: "CS2", Links: two}, "waiting", "CS2"},
+		{fusion.Status{}, "only works on Windows"},
+		{fusion.Status{Supported: true, State: fusion.Off, Links: two[:1]}, "Add a second"},
+		{fusion.Status{Supported: true, State: fusion.Off, Links: two}, "all your internet"},
+		{fusion.Status{Supported: true, State: fusion.Asking, Links: two}, "your OK"},
+		{fusion.Status{Supported: true, State: fusion.On, Links: two}, "2 connections"},
+		{fusion.Status{Supported: true, State: fusion.On, Links: two[:1]}, "one connection"},
+		{fusion.Status{Supported: true, State: fusion.Paused, Game: "CS2", Links: two}, "CS2"},
 	} {
-		color, head, _ := fusionText(c.s)
-		if color != c.color || !strings.Contains(head, c.head) {
-			t.Errorf("%s with %d: %s %q, want %s with %q", c.s.State, len(c.s.Links), color, head, c.color, c.head)
+		head, _ := fusionText(c.s)
+		if !strings.Contains(head, c.head) {
+			t.Errorf("%s with %d: %q, want %q", c.s.State, len(c.s.Links), head, c.head)
 		}
 	}
 }

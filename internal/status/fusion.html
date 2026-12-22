@@ -7,6 +7,8 @@ second, and how much light there is comes from the real speed. */}}
 <head>{{template "head" "Net Fusion"}}
 <style>
 .nf .sum-t{flex:1;min-width:0}
+.cat-fusion{width:230px;height:194px;color-scheme:dark}
+@media (max-width:820px){.nf .sum .cat-fusion{width:162px;height:140px;padding:12px}}
 .nf .sum-t .sub{max-width:62ch}
 .nf-said{margin:-12px 0 24px;color:var(--down-t);font-weight:500}
 .nf-said:empty,.nf-note:empty,#nf-upload:empty{display:none}
@@ -54,7 +56,7 @@ second, and how much light there is comes from the real speed. */}}
 <body>
 {{template "top" .Nav}}
 <main class="wrap nf">
-  <section class="sum s-up" id="nf-sum">{{.Cat}}<div class="sum-t"><h1 id="nf-head">{{.Head}}</h1><p class="sub" id="nf-sub">{{.Sub}}</p></div>
+  <section class="sum s-up" id="nf-sum" data-f="{{.State}}" data-p="1" data-g="1">{{.Cat}}<div class="sum-t"><h1 id="nf-head">{{.Head}}</h1><p class="sub" id="nf-sub">{{.Sub}}</p></div>
   {{if .Supported}}<button type="button" class="btn btn-primary btn-lg" id="nf-switch" hidden>Start</button>{{end}}</section>
   <p class="nf-said" id="nf-said" role="alert">{{.Err}}</p>
 {{if .Supported}}
@@ -116,7 +118,7 @@ second, and how much light there is comes from the real speed. */}}
   function show(d){
     data=d;
     byId("nf-head").textContent=d.head;byId("nf-sub").textContent=d.sub;
-    byId("nf-sum").className="sum s-"+(d.color==="degraded"?"degraded":"up");
+    fuse(d);
     byId("nf-note").textContent=d.note;
     if(d.err)said.textContent=d.err;
     lines.forEach(function(l){l.here=false});
@@ -139,6 +141,31 @@ second, and how much light there is comes from the real speed. */}}
     button.classList.toggle("btn-primary",!on);button.classList.toggle("btn-ghost",on);
     showTest(d.test,busy);
     if(!ckMotion.on())draw();
+  }
+
+  // The two cats. The page only hears of a new state once a second, so the dance
+  // gets its time here, however fast Net Fusion was.
+  var box=byId("nf-sum"),wanted=box.dataset.f,grown=0,since=0,later=0,dance=1500;
+  function pose(state,how){
+    box.classList.remove("go","oops");
+    if(how&&ckMotion.on()){void box.offsetWidth;box.classList.add(how)}
+    if(state==="starting"&&box.dataset.f!=="starting")since=performance.now();
+    box.dataset.f=state;
+  }
+  function fuse(d){
+    // It evolves with a third and a fourth connection.
+    var form=Math.max(1,Math.min(3,d.links.filter(function(l){return l.works}).length-1)),evolves=grown>0&&form>grown;
+    box.dataset.g=grown=form;
+    // The aura shows how much of the measured speed is in use right now, and
+    // starts bigger with every form.
+    var full=d.test.done&&Math.max(d.test.before,d.test.after)||100,part=d.links.reduce(function(a,l){return a+l.down+l.up},0)/full;
+    box.dataset.p=Math.max(form,part>.5?3:part>.1?2:1);
+    if(d.state===wanted){if(evolves&&box.dataset.f==="on")pose("on","go");return}
+    var before=wanted;wanted=d.state;clearTimeout(later);
+    if(d.state==="on"&&ckMotion.on()){
+      pose("starting");
+      later=setTimeout(function(){pose("on","go")},Math.max(0,dance-(performance.now()-since)));
+    }else pose(d.state,d.state!=="off"?"":before==="on"?"go":d.err?"oops":"");
   }
 
   // Before and after.

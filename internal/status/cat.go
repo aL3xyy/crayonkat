@@ -18,6 +18,9 @@ var catFiles embed.FS
 // what's on its screen follows the class of the section around it.
 const gaming = "play"
 
+// fusing are the cats on the Net Fusion page. The script there picks what they do.
+const fusing = "fusion"
+
 // cats maps each mood to its SVG, read once at startup.
 var cats = loadCats()
 
@@ -25,8 +28,8 @@ var cats = loadCats()
 // build mistake, not something to handle at runtime, so it panics at startup
 // the same way template.Must does.
 func loadCats() map[string]template.HTML {
-	out := make(map[string]template.HTML, len(moodOf)+1)
-	for _, mood := range append(slices.Collect(maps.Values(moodOf)), gaming) {
+	out := make(map[string]template.HTML, len(moodOf)+2)
+	for _, mood := range append(slices.Collect(maps.Values(moodOf)), gaming, fusing) {
 		b, err := catFiles.ReadFile("cat/" + mood + ".svg")
 		if err != nil {
 			panic(err)
