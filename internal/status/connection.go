@@ -35,6 +35,7 @@ type connectionPage struct {
 	Servers          []serverRow
 	Games            []gameServers // To add one from.
 	Outages          []outageMonth // Newest first.
+	Riot             []riotNotice
 }
 
 // serverRow is a game server in the list.
@@ -94,6 +95,7 @@ func (a *admin) connectionView(ctx context.Context) connectionPage {
 		p.Cat = cats[moodOf[p.State]]
 		return p
 	}
+	p.Riot = a.riotNotices(s.Servers)
 	p.State = placeState(s.Verdict.State)
 	p.Cat = cats[moodOf[p.State]]
 	p.Lead, p.Word, p.Tail, p.Note = verdictText(s)

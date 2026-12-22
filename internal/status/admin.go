@@ -36,6 +36,7 @@ type admin struct {
 	// connection is nil when there's no Connection page.
 	connection Connection
 	servers    Servers
+	riot       Riot
 	// history is nil without a database.
 	history *history.DB
 	outages outageLog
@@ -48,7 +49,7 @@ func newAdmin(store *Store, opts Options) *admin {
 	if menu == nil {
 		menu = NewMenu("")
 	}
-	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, connection: opts.Connection, servers: opts.Servers, menu: menu, history: opts.History, version: opts.Version, folder: opts.Folder}
+	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, connection: opts.Connection, servers: opts.Servers, menu: menu, history: opts.History, riot: opts.Riot, version: opts.Version, folder: opts.Folder}
 }
 
 func (a *admin) handler() http.Handler {

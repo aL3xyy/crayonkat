@@ -26,6 +26,7 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/online"
 	"github.com/aL3xyy/crayonkat/internal/probe"
+	"github.com/aL3xyy/crayonkat/internal/riot"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
 	"github.com/aL3xyy/crayonkat/internal/servers"
 	"github.com/aL3xyy/crayonkat/internal/status"
@@ -238,7 +239,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 		opts.Alerts = control
 		watch.OnOutage(writer.NetOutage)
 		go func() { defer close(watched); watch.Run(ctx) }()
-		opts.Connection, opts.Servers = watch, known
+		opts.Connection, opts.Servers, opts.Riot = watch, known, riot.New(ctx)
 		opts.Monitors = status.NewMonitors(file, monitors, func(list []scheduler.Monitor, renamed scheduler.Rename) error {
 			// The history first, so it knows a new monitor before its first
 			// result. It takes a rename even while stopping, because the

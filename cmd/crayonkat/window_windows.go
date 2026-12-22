@@ -83,7 +83,11 @@ func openWindow(ctx context.Context, page, data string, ready func()) (err error
 	if err := w.Bind("crayonkatDark", func(dark bool) { darkTitleBar(hwnd, dark) }); err != nil {
 		return fmt.Errorf("window: %w", err)
 	}
+	if err := w.Bind("crayonkatMinimized", func() bool { return isMinimized(hwnd) }); err != nil {
+		return fmt.Errorf("window: %w", err)
+	}
 	w.Init(windowScript)
+	onMinimize(hwnd, func(away bool) { w.Eval(fmt.Sprintf("crayonkatAway(%t)", away)) })
 	w.Navigate(page)
 	ready()
 	// Destroy only sends a message to the window, so it works from here.
@@ -94,8 +98,10 @@ func openWindow(ctx context.Context, page, data string, ready func()) (err error
 
 // windowScript runs in every page before its own scripts. Links to other sites
 // open in the real browser, where people have their logins and an address bar.
-// Everything else stays in this one window. And the title bar follows the
-// theme of the page.
+// Everything else stays in this one window. The title bar follows the theme of
+// the page. And WebView2 doesn't notice when the window is minimized, so
+// document.hidden gets its answer from here. The pages stop asking for new
+// numbers then.
 const windowScript = `
 (function(){
   function link(e){
@@ -106,6 +112,11 @@ const windowScript = `
   }
   addEventListener("click",link,true);
   addEventListener("auxclick",link,true);
+  var away=false;
+  Object.defineProperty(document,"hidden",{get:function(){return away}});
+  window.crayonkatAway=function(now){away=now;document.dispatchEvent(new Event("visibilitychange"))};
+  // It can already be minimized when a page opens.
+  crayonkatMinimized().then(function(now){if(now)crayonkatAway(now)});
   var last;
   function theme(){
     var dark=getComputedStyle(document.documentElement).colorScheme;
@@ -118,6 +129,32 @@ const windowScript = `
     matchMedia("(prefers-color-scheme:dark)").addEventListener("change",theme);
   });
 })();`
+
+func isMinimized(hwnd uintptr) bool {
+	yes, _, _ := user32.NewProc("IsIconic").Call(hwnd)
+	return yes != 0
+}
+
+// onMinimize calls fn when the window gets minimized, and when it's back. It
+// must run on the window's thread, and so does fn.
+func onMinimize(hwnd uintptr, fn func(away bool)) {
+	const (
+		windowProc = ^uintptr(3) // GWLP_WNDPROC, which is -4.
+		sizeMsg    = 5           // WM_SIZE
+		minimized  = 1           // SIZE_MINIMIZED
+	)
+	var old uintptr // What handled the messages before. It still gets all of them.
+	away := isMinimized(hwnd)
+	proc := windows.NewCallback(func(h, msg, w, l uintptr) uintptr {
+		r, _, _ := user32.NewProc("CallWindowProcW").Call(old, h, msg, w, l)
+		if msg == sizeMsg && (w == minimized) != away {
+			away = !away
+			fn(away)
+		}
+		return r
+	})
+	old, _, _ = user32.NewProc("SetWindowLongPtrW").Call(hwnd, windowProc, proc)
+}
 
 // openLink opens a link of the page in the browser. Only websites: Windows
 // would start a program for something like file:.
@@ -170,7 +207,7 @@ func showRunning(url string) error {
 	if hwnd == 0 {
 		return openBrowser(url)
 	}
-	if minimized, _, _ := user32.NewProc("IsIconic").Call(hwnd); minimized != 0 {
+	if isMinimized(hwnd) {
 		const restore = 9 // SW_RESTORE
 		_, _, _ = user32.NewProc("ShowWindow").Call(hwnd, restore)
 	}

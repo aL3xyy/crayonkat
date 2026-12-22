@@ -83,6 +83,14 @@ asks for "connection-live" every second and copies what changed. */}}
 .srv-x{display:grid;place-items:center;width:36px;height:36px;margin-left:-14px;padding:0;border:0;border-radius:50%;background:none;color:var(--text-3);cursor:pointer;transition:background calc(.15s*var(--t)),color calc(.15s*var(--t))}
 .srv-x:hover{background:var(--tile);color:var(--text)}
 .srv-x svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+/* what Riot says about Valorant, only there if it says something */
+.riot .card{margin-top:16px}
+.riot-h{display:flex;align-items:center;gap:12px;padding:12px 12px 8px}
+.riot-h .logo{width:26px;height:26px}
+.riot-n{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:start;padding:12px;border-top:1px solid var(--line)}
+.riot-n b{font-weight:500}
+.riot-n p{margin:2px 0 0;color:var(--text-2);overflow-wrap:anywhere}
+.riot-n .dim{grid-column:1/-1;font-size:13.5px}
 /* the outage log: one group for each month, the newest one open */
 .log{margin-top:16px}
 .log .block-h{margin:0;padding:14px 12px 6px}
@@ -176,6 +184,7 @@ asks for "connection-live" every second and copies what changed. */}}
     <ul>
       <li>Sends a tiny ping every second to your router, to Cloudflare or Google, and to the game servers you add.</li>
       <li>Keeps going while CrayonKat runs, until you press Stop. It remembers that after a restart.</li>
+      <li>If you add a Valorant server, it also reads Riot's status page, every 5 minutes while this page is open.</li>
       <li>Never touches your games. The results stay on this computer.</li>
     </ul>
     <button class="btn btn-primary btn-lg" name="on" value="1">Start</button>
@@ -226,6 +235,10 @@ asks for "connection-live" every second and copies what changed. */}}
       <div class="hop-k" id="{{.ID}}-more" data-live>{{if .Measured}}<span>Jitter <b>{{units .Jitter}}</b></span><span>Loss <b>{{units .Loss}}</b></span>{{end}}</div>
     </div>{{end}}
   </section>
+  <div class="riot" id="riot" data-set="{{.RiotSet}}">{{with .Riot}}<section class="card list" aria-labelledby="riot-t">
+    <div class="riot-h">{{logo "Valorant"}}<h2 id="riot-t">Message from Riot</h2></div>{{range .}}
+    <div class="riot-n"><div><b>{{.Title}}</b>{{with .Text}}<p>{{.}}</p>{{end}}</div><span class="st st-{{.State}}"><i></i>{{.Word}}</span><span class="dim">{{with .Since}}Since {{.}} · {{end}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Region}} on Riot's status page</a></span></div>{{end}}
+  </section>{{end}}</div>
   <section class="card list gs">
     <div class="block-h"><div><h2>Game servers</h2><span class="dim" id="pick-hint" data-live>{{if gt (len .Servers) 1}}Pick the one you're playing on{{end}}</span></div>
       <button type="button" class="btn btn-primary js-only" id="add"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add server</button></div>

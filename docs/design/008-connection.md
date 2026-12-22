@@ -140,6 +140,16 @@ Every time the internet was gone, with the start, the length and where it looked
 
 It only knows about the time CrayonKat was measuring, and the page says so.
 
+### What Riot says
+
+Valorant's servers can't be asked, so the third box can look good while Valorant is down. If you added a Valorant server, the page also shows what Riot itself says about your region: the title, its text and since when. Nothing to say means no box.
+
+- **It's the file behind Riot's status page.** It needs no key. The official way needs one from Riot, and a key can't be put into an open-source program. The price: nobody promises that this file stays the way it is.
+- **If it can't be read, nothing is shown,** and one line goes to the log. The page never says that all is fine, because it can't know that.
+- **Riot's words, not ours.** It doesn't change the headline or the boxes, those are only about what was measured.
+- **One city down** is only shown to people who added that city. If the text names one CrayonKat doesn't know, everybody in the region sees it. Riot has had Dubai in its list since March.
+- **Asked every 5 minutes, and only while the page is open.** Not while the window is minimized. Behind a full-screen game it can go on, that's one small file. Something older than 15 minutes isn't shown.
+
 ### On the status page
 
 Each server has a switch that puts it on the status page. It's off at first: that page can be public, and which games you play is your business.

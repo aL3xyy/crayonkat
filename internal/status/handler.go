@@ -14,6 +14,7 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/connection"
 	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/online"
+	"github.com/aL3xyy/crayonkat/internal/riot"
 	"github.com/aL3xyy/crayonkat/internal/servers"
 	"github.com/aL3xyy/crayonkat/internal/update"
 )
@@ -68,6 +69,8 @@ type Options struct {
 	Connection Connection
 	// Servers are the game servers that page offers.
 	Servers Servers
+	// Riot says what's wrong with Valorant. Nil means nobody asks.
+	Riot Riot
 	// Menu has the pages pinned to the top. Nil means the usual ones, and
 	// changes last until CrayonKat stops.
 	Menu *Menu
@@ -95,6 +98,11 @@ type Connection interface {
 type Servers interface {
 	List() []servers.Server
 	Refresh(ctx context.Context) error
+}
+
+// Riot is what the dashboard needs from riot.Status.
+type Riot interface {
+	Notices(servers []string) []riot.Notice
 }
 
 // Updates is what the dashboard needs from update.Watcher.
