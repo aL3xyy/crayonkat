@@ -45,7 +45,7 @@ Cost: Inno Setup 6.3 or newer has to be installed on the release laptop once, an
 
 ## What the wizard looks like
 
-1. **Welcome**, with the cat on the side (made from the existing icon)
+1. **Welcome:** what CrayonKat does, where the data stays, when it goes online, and links to the code and the issues page. The app's happy cat moves on the side, and sits still when animations are off in Windows. The text doesn't say that nothing leaves the PC, because pings, update checks and alerts do.
 2. **License:** the MIT text from `LICENSE`, "I accept" has to be picked to go on
 3. **Shortcuts:** "Create a desktop shortcut", off by default
 4. **Installing:** a progress bar. It's one file, so it takes a few seconds.

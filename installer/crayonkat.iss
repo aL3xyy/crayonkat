@@ -93,6 +93,8 @@ UninstallAppRunningError=CrayonKat is still running.%n%nClose its window. If its
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
+; The cat on the first page, see AddCat.
+Source: "cat.bmp"; Flags: dontcopy
 Source: "{#AppExe}"; DestDir: "{app}"; DestName: "CrayonKat.exe"; Flags: ignoreversion
 
 [Icons]
@@ -115,6 +117,148 @@ Type: files; Name: "{app}\CrayonKat.exe.ready"
 var
   Installed: Boolean;
   InstalledVersion: String;
+  Cat: TBitmapImage;
+  CatStep: Integer;
+  CatTimer: LongWord;
+
+const
+  // cat.bmp has the frames of the app's happy cat, one under the other,
+  // CatSize pixels each. Every letter is a frame, A is the first one.
+  CatSize = 36;
+  CatFrames = 17;
+  CatOrder = 'ABACDCABECDCABACFFGGHIIIJJKLMNOOPNADAQADDCABACDC';
+  CatPause = 250;
+  Lime = $3DF2B5; // blue, green, red
+  GitHub = 'https://github.com/aL3xyy/crayonkat';
+
+function SetTimer(Wnd, ID, Elapse, Proc: LongWord): LongWord; external 'SetTimer@user32.dll stdcall';
+function KillTimer(Wnd, ID: LongWord): Boolean; external 'KillTimer@user32.dll stdcall';
+function SystemParametersInfo(Action, Param: LongWord; var Value: Integer; WinIni: LongWord): Boolean; external 'SystemParametersInfoW@user32.dll stdcall';
+
+function SetStretchBltMode(DC: LongWord; Mode: Integer): Integer; external 'SetStretchBltMode@gdi32.dll stdcall';
+function StretchBlt(ToDC: LongWord; X, Y, W, H: Integer; FromDC: LongWord; FromX, FromY, FromW, FromH: Integer; How: LongWord): Boolean; external 'StretchBlt@gdi32.dll stdcall';
+
+// NextCatFrame slides the long picture up behind its small window.
+procedure NextCatFrame(Wnd, Msg, ID, Time: LongWord);
+begin
+  if WizardForm.CurPageID <> wpWelcome then
+    Exit;
+  CatStep := (CatStep + 1) mod Length(CatOrder);
+  Cat.Top := -(Ord(CatOrder[CatStep + 1]) - Ord('A')) * (Cat.Height div CatFrames);
+end;
+
+procedure AddCat;
+var
+  Side, Frame: TPanel;
+  Small: TBitmap;
+  Size, Moving: Integer;
+begin
+  Side := TPanel.Create(WizardForm);
+  Side.Parent := WizardForm.WelcomePage;
+  Side.BevelOuter := bvNone;
+  Side.ParentBackground := False;
+  Side.Color := Lime;
+  Side.SetBounds(WizardForm.WizardBitmapImage.Left, WizardForm.WizardBitmapImage.Top, WizardForm.WizardBitmapImage.Width, WizardForm.WizardBitmapImage.Height);
+  Side.Anchors := WizardForm.WizardBitmapImage.Anchors;
+
+  // Whole multiples only, so every pixel of the cat stays a sharp square.
+  Size := CatSize * (Side.Width div (CatSize + 4));
+  Frame := TPanel.Create(WizardForm);
+  Frame.Parent := Side;
+  Frame.BevelOuter := bvNone;
+  Frame.ParentBackground := False;
+  Frame.Color := Lime;
+  Frame.SetBounds((Side.Width - Size) div 2, Side.Height - Size, Size, Size);
+  Frame.Anchors := [akLeft, akBottom];
+
+  ExtractTemporaryFile('cat.bmp');
+  Cat := TBitmapImage.Create(WizardForm);
+  Cat.Parent := Frame;
+  // Stretch would blur the pixels and mix in the frames next to this one, so
+  // the picture is made bigger here, without smoothing.
+  Small := TBitmap.Create;
+  try
+    Small.LoadFromFile(ExpandConstant('{tmp}\cat.bmp'));
+    Cat.Bitmap.Width := Size;
+    Cat.Bitmap.Height := Size * CatFrames;
+    SetStretchBltMode(Cat.Bitmap.Canvas.Handle, 3); // COLORONCOLOR
+    StretchBlt(Cat.Bitmap.Canvas.Handle, 0, 0, Size, Size * CatFrames, Small.Canvas.Handle, 0, 0, Small.Width, Small.Height, $00CC0020);
+  finally
+    Small.Free;
+  end;
+  Cat.SetBounds(0, 0, Size, Size * CatFrames);
+
+  // Windows can turn animations off (SPI_GETCLIENTAREAANIMATION). Then the
+  // cat sits still.
+  Moving := 1;
+  if SystemParametersInfo($1042, 0, Moving, 0) and (Moving = 0) then
+    Exit;
+  CatTimer := SetTimer(0, 0, CatPause, CreateCallback(@NextCatFrame));
+end;
+
+procedure OpenLink(Sender: TObject);
+var
+  Failed: Integer;
+begin
+  ShellExecAsOriginalUser('open', TNewStaticText(Sender).Hint, '', '', SW_SHOWNORMAL, ewNoWait, Failed);
+end;
+
+// AddText puts a text under the one before it and moves Y below it.
+function AddText(var Y: Integer; Text: String; Gap: Integer): TNewStaticText;
+begin
+  Result := TNewStaticText.Create(WizardForm);
+  Result.Parent := WizardForm.WelcomePage;
+  Result.AutoSize := False;
+  Result.WordWrap := True;
+  Result.SetBounds(WizardForm.WelcomeLabel2.Left, Y, WizardForm.WelcomeLabel2.Width, ScaleY(13));
+  Result.Caption := Text;
+  Result.AdjustHeight;
+  Y := Y + Result.Height + ScaleY(Gap);
+end;
+
+procedure AddPoint(var Y: Integer; Title, Text: String);
+begin
+  AddText(Y, Title, 2).Font.Style := [fsBold];
+  AddText(Y, Text, 12);
+end;
+
+procedure AddLink(var Y: Integer; Text, Address: String);
+var
+  Link: TNewStaticText;
+begin
+  Link := AddText(Y, Text, 4);
+  Link.WordWrap := False;
+  Link.AutoSize := True;
+  Link.Font.Color := clHotLight;
+  Link.Font.Style := [fsUnderline];
+  Link.Cursor := crHand;
+  Link.Hint := Address;
+  Link.OnClick := @OpenLink;
+end;
+
+procedure InitializeWizard;
+var
+  Y: Integer;
+begin
+  AddCat;
+  WizardForm.WelcomeLabel1.Caption := 'Welcome to CrayonKat';
+  WizardForm.WelcomeLabel1.AdjustHeight;
+  WizardForm.WelcomeLabel2.Visible := False;
+  Y := WizardForm.WelcomeLabel1.Top + WizardForm.WelcomeLabel1.Height + ScaleY(10);
+  AddText(Y, 'See if the lag is your WiFi, your provider or the game server, and know when a website goes down.', 16);
+  AddPoint(Y, 'Runs on your PC', 'Your monitors and history stay on this computer. No account, no ads, no tracking.');
+  AddPoint(Y, 'Nothing hidden', 'It goes online only for its checks, game server info, updates and alerts you set up. All the code is open source, so anyone can look.');
+  AddPoint(Y, 'Found a problem or want a feature?', 'Tell me on GitHub.');
+  Y := Y - ScaleY(6);
+  AddLink(Y, 'Report a problem or ask for a feature', GitHub + '/issues');
+  AddLink(Y, 'See the code', GitHub);
+end;
+
+procedure DeinitializeSetup;
+begin
+  if CatTimer <> 0 then
+    KillTimer(0, CatTimer);
+end;
 
 function UninstallKey: String;
 begin
