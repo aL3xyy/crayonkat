@@ -70,9 +70,6 @@ asks for "connection-live" every second and copies what changed. */}}
 .hop-h .logo{grid-row:1/3;width:30px;height:30px}
 .srv .num{font-size:16px;text-align:center;white-space:nowrap}
 .srv .num,.opt .num{transition:color calc(.4s*var(--t))}
-.ms-up{color:var(--calm)}
-.ms-degraded{color:var(--slow-t)}
-.ms-down{color:var(--down-t)}
 .srv-s{justify-self:center}
 .mini{display:flex;align-items:flex-end;gap:1px;height:38px;padding-top:5px;border-radius:12px;background:var(--well);overflow:hidden}
 .srv:not(.on):hover .mini,.srv.on .mini{background:light-dark(#fff,var(--well))}
@@ -122,12 +119,12 @@ asks for "connection-live" every second and copies what changed. */}}
 .lim{position:absolute;left:0;right:0;border-top:1px dashed rgb(245 185 61/.45);pointer-events:none}
 .lim span{position:absolute;left:0;bottom:2px;padding-right:6px;color:#c9a24a;font-size:12px}
 .lim span,.peak b{border-radius:5px;background:color-mix(in srgb,var(--well) 85%,transparent)}
-.peak{position:absolute;width:7px;height:7px;margin:-3.5px;border-radius:50%;background:#f5f5f5;pointer-events:none}
-.peak b{position:absolute;left:9px;top:-6px;padding:0 5px;color:#f5f5f5;font-size:12.5px;font-weight:500;line-height:19px;white-space:nowrap}
+.peak{position:absolute;width:7px;height:7px;margin:-3.5px;border-radius:50%;background:#f5f5f5;color-scheme:dark;pointer-events:none} /* The chart is dark in both themes, and the box over it light. */
+.peak b{position:absolute;left:9px;top:-6px;padding:0 5px;font-size:12.5px;font-weight:500;line-height:19px;white-space:nowrap}
 .peak.left b{left:auto;right:9px}
 .plot.hov .peak b{opacity:0}
 .cross{position:absolute;top:0;bottom:0;width:1px;background:#f5f5f5;pointer-events:none}
-.tip{position:absolute;top:6px;padding:6px 10px;border-radius:10px;background:#f5f5f5;color:#17191c;font-size:13px;white-space:nowrap;pointer-events:none}
+.tip{position:absolute;top:6px;padding:6px 10px;border-radius:10px;background:#f5f5f5;color:#17191c;color-scheme:light;font-size:13px;white-space:nowrap;pointer-events:none}
 .pc .dot{position:absolute;width:9px;height:9px;margin:-6.5px;border:2px solid var(--well);border-radius:50%;box-sizing:content-box;background:var(--calm);pointer-events:none}
 .ticks{position:relative;height:18px;font-size:12.5px;color:var(--text-3);margin:8px 16px 0 66px}
 .ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
@@ -159,6 +156,36 @@ asks for "connection-live" every second and copies what changed. */}}
 .log li .dim{font-size:14px}
 .log li .num{font-size:15px;text-align:right}
 .log .now{color:var(--down-t)}
+/* best time to play: title and tabs in one row, below it both sides start and
+   end on the same line */
+.best{display:grid;grid-template-columns:2fr 3fr;gap:20px 48px;align-content:start;margin-top:16px;padding:20px}
+.best:empty{display:none}
+.best .dim{font-size:13.5px}
+.best>.seg{grid-template-columns:repeat(2,84px);place-self:center end}
+.best>.seg i{width:84px;transform:translateX(calc(var(--i,1)*84px))}
+.bt{margin:0 0 8px;font:300 24px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:-.05em}
+.bt-s{display:flex;flex-direction:column}
+.bt-r{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:auto}
+.bt-s>.dim{margin-bottom:18px}
+.bt-r>span{padding-top:14px;border-top:1px solid var(--line)}
+.bt-r>span>*{display:block}
+.bt-r b{margin:2px 0;font:300 24px/1.3 "JetBrains Mono",ui-monospace,monospace;letter-spacing:-.05em}
+.bt-t{display:grid}
+.bt-t>*{grid-area:1/1}
+.bt-hour{display:flex;flex-direction:column}
+.bt-c{display:grid;flex:1;margin:0 0 8px;padding:0;list-style:none;grid-template-columns:repeat(6,1fr);gap:8px;color:var(--text-3);font-size:13px;text-align:center}
+.bt-c li{display:flex;flex-direction:column}
+.bt-c em{line-height:1.3;color:var(--text);font-style:normal;white-space:nowrap}
+.bt-c em span{color:var(--text-3);font-size:12.5px}
+.bt-c i{display:flex;flex:1;align-items:end;min-height:110px;margin:6px 0;border-radius:10px;background:var(--well);overflow:hidden}
+.bt-c b{flex:1;height:calc(var(--h)*1%);min-height:calc(min(var(--h),1)*4px);background:var(--calm)}
+.bt-c .none b{display:none}
+.bt-c .w b{background:var(--slow-b)}
+.bt-d{width:100%;border-collapse:collapse;font-size:14.5px}
+.bt-d th{padding:0 0 4px;color:var(--text-3);font-size:13px;font-weight:400;text-align:left}
+.bt-d td{height:32px;padding:0;border-top:1px solid var(--line);white-space:nowrap}
+.bt-d .dim{margin-left:8px;font-size:13px}
+.best:has([data-by=hour][aria-checked=true]) .bt-day,.best:has([data-by=day][aria-checked=true]) .bt-hour{visibility:hidden}
 /* the games: like the outages, with numbers in columns */
 .pl .block-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 18px}
 .pl .block-h>div{flex:1 1 300px}
@@ -240,6 +267,9 @@ asks for "connection-live" every second and copies what changed. */}}
   .srv-p{grid-column:1/-1;justify-self:stretch;display:flex;justify-content:space-between;align-items:center}
   .srv-p::before{content:"On the Status page";color:var(--text-3);font-size:13.5px}
   .srv-x{position:absolute;right:8px;top:18px;margin:0}
+  .best{grid-template-columns:minmax(0,1fr)}
+  .best>.seg{place-self:start}
+  .bt-s{order:0}
   .log li{grid-template-columns:minmax(0,1fr) auto}
   .log li .dim{grid-row:2;grid-column:1/-1}
   .log .pl-h{display:none}
@@ -309,8 +339,8 @@ asks for "connection-live" every second and copies what changed. */}}
     <div class="hop h-{{or .State "none"}}{{if .Broken}} h-broken{{end}}" id="{{.ID}}" data-live>
       <div class="hop-h"><span id="{{.ID}}-name" data-live>{{logo .Game}}<b>{{.Name}}</b>{{if eq .Link "wifi"}}<span class="via"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 6.2a9.5 9.5 0 0 1 13 0M4 9a6 6 0 0 1 8 0M6.4 11.6a2.6 2.6 0 0 1 3.2 0"/></svg>WiFi</span>{{else if eq .Link "cable"}}<span class="via"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11v8H11v2H5v-2H2.5zM5.5 3v2.5M8 3v2.5M10.5 3v2.5"/></svg>Ethernet cable</span>{{else if .Naming}}<form class="isp" method="post" action="/admin/connection/provider">{{if eq .Naming "on"}}<span class="dim">{{.About}}</span><button class="link" name="on" value="0" aria-label="Hide your provider's name">Hide</button>{{else}}<button class="link" name="on" value="1" title="Asks Cloudflare who your provider is">Show your provider</button>{{end}}</form>{{else}}{{with .About}}<span class="dim">{{.}}</span>{{end}}{{end}}</span>
         <span id="{{.ID}}-state" data-live>{{if .Word}}<span class="st st-{{.State}}"><i></i>{{.Word}}</span>{{end}}</span></div>
-      <div class="hop-n{{with .Level}} ms-{{.}}{{end}}" id="{{.ID}}-ping" data-live>{{if .Measured}}{{units .Ping}}{{else}}<span class="dim">–</span>{{end}}</div>
-      <div class="hop-k" id="{{.ID}}-more" data-live>{{if .Measured}}<span>Jitter <b>{{units .Jitter}}</b></span><span>Loss <b>{{units .Loss}}</b></span>{{end}}</div>
+      <div class="hop-n {{pingColor .Ping}}" id="{{.ID}}-ping" data-live>{{if .Measured}}{{units .Ping}}{{else}}<span class="dim">–</span>{{end}}</div>
+      <div class="hop-k" id="{{.ID}}-more" data-live>{{if .Measured}}<span>Jitter <b class="{{jitterColor .Jitter}}">{{units .Jitter}}</b></span><span>Loss <b>{{units .Loss}}</b></span>{{end}}</div>
     </div>{{end}}
   </section>
   <div class="riot" id="riot" data-set="{{.RiotSet}}">{{with .Riot}}<section class="card list" aria-labelledby="riot-t">
@@ -336,8 +366,8 @@ asks for "connection-live" every second and copies what changed. */}}
       <div class="srv{{if .Picked}} on{{end}}">
         <form method="post" action="/admin/connection/servers"><input type="hidden" name="do" value="pick"><button class="srv-n" id="pick-{{.ID}}" name="id" value="{{.ID}}" aria-pressed="{{.Picked}}"><span class="pic" aria-hidden="true">{{with logo .Game}}{{.}}{{else}}{{initial .Name}}{{end}}</span><span class="c-text"><span class="nm">{{.Name}}</span>{{with .About}}<span class="kind">{{.}}</span>{{end}}</span></button></form>
         <span class="mini" id="{{.ID}}-bars" data-live aria-hidden="true">{{range .Bars}}<i{{if .Lost}} class="x"{{else if .Slow}} class="w"{{end}} style="height:{{.Height}}%"></i>{{end}}</span>
-        <span class="num{{with .Level}} ms-{{.}}{{end}}" id="{{.ID}}-ping" data-live data-l="Ping">{{if .Measured}}{{units .Ping}}{{else}}–{{end}}</span>
-        <span class="num" id="{{.ID}}-jitter" data-live data-l="Jitter">{{if .Measured}}{{units .Jitter}}{{else}}–{{end}}</span>
+        <span class="num {{pingColor .Ping}}" id="{{.ID}}-ping" data-live data-l="Ping">{{if .Measured}}{{units .Ping}}{{else}}–{{end}}</span>
+        <span class="num {{jitterColor .Jitter}}" id="{{.ID}}-jitter" data-live data-l="Jitter">{{if .Measured}}{{units .Jitter}}{{else}}–{{end}}</span>
         <span class="num" id="{{.ID}}-loss" data-live data-l="Loss">{{if .Measured}}{{units .Loss}}{{else}}–{{end}}</span>
         <span class="srv-s" id="{{.ID}}-state" data-live><span class="st st-{{.State}}"><i></i>{{.Word}}</span></span>
         <span class="srv-p" id="{{.ID}}-show" data-live><form method="post" action="/admin/connection/servers"><input type="hidden" name="do" value="{{if .Shown}}hide{{else}}show{{end}}"><button class="switch" role="switch" aria-checked="{{.Shown}}" name="id" value="{{.ID}}" aria-label="{{.Name}} on the Status page"><i></i></button></form></span>
@@ -345,16 +375,24 @@ asks for "connection-live" every second and copies what changed. */}}
       </div>{{end}}
     </div>{{else}}<p class="none">None yet. Add the server you play on, and you'll see the way there too.</p>{{end}}</div>
   </section>
+  <section class="card best js-only" id="best" aria-label="Best time to play"></section>
   {{template "connection-played" .}}
   {{template "connection-outages" .}}
 {{end}}{{end}}
+
+{{define "connection-best"}}<div><h2>Best time to play</h2><span class="dim">{{.Name}}, last 30 days</span></div>
+<div class="seg" role="radiogroup" aria-label="Show"><i aria-hidden="true"></i><button type="button" role="radio" data-by="hour" aria-checked="true">By hour</button><button type="button" role="radio" data-by="day" aria-checked="false">By day</button></div>
+<div class="bt-s"><p class="bt">{{.Lead}}</p><span class="dim">{{colored .Note}}</span>{{with .Low}}
+  <div class="bt-r"><span><span class="dim">Lowest, for a minute</span><b class="{{pingColor .Ping}}">{{units .Ping}}</b><span class="dim">{{.When}}</span></span>{{with $.High}}<span><span class="dim">Highest ping</span><b class="{{pingColor .Ping}}">{{units .Ping}}</b><span class="dim">{{.When}}</span></span>{{end}}</div>{{end}}</div>
+<div class="bt-t"><div class="bt-hour"><ul class="bt-c">{{range .Parts}}<li class="{{if .Worst}}w{{else if not .Days}}none{{end}}" title="{{.Hours}}"><em>{{if .Days}}{{.Bad}} <span>of {{.Days}}</span>{{else}}–{{end}}</em><i><b style="--h:{{.Height}}"></b></i>{{.From}}</li>{{end}}</ul><span class="dim">Days with a spike or 1% lost pings, out of the days measured</span></div>
+<table class="bt-d bt-day"><tr><th>Day</th><th>Lowest, for a minute</th><th>Highest ping</th></tr>{{range .Days}}<tr><td>{{.Day}}</td><td><span class="{{pingColor .Low}}">{{units .Low}}</span><span class="dim">{{.LowWhen}}</span></td><td><span class="{{pingColor .High}}">{{units .High}}</span><span class="dim">{{.HighWhen}}</span></td></tr>{{end}}</table></div>{{end}}
 
 {{define "connection-played"}}<section class="card list log pl">
     <div class="block-h"><div><h2>Games you played</h2><span class="dim">How the connection was while a game was open. A spike is a ping 50 ms over your usual one.</span></div>{{if .On}}
       <div class="follow"><span id="follow-t" title="Looks every 5 seconds which programs are running, only by their names">Notice games by itself</span><span id="follow" data-live><form method="post" action="/admin/connection/games"><button class="switch" role="switch" aria-checked="{{.Follow}}" name="on" value="{{if .Follow}}0{{else}}1{{end}}" id="follow-b" aria-labelledby="follow-t"><i></i></button></form></span></div>{{end}}</div>
     <div id="played" data-set="{{.PlayedSet}}">{{range $i,$m := .Played}}<details{{if eq $i 0}} open{{end}}><summary><b>{{.Name}}</b><span class="dim" id="play-sum-{{$i}}" data-live>{{.Sum}}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary>
       <ul><li class="pl-r pl-h" aria-hidden="true"><span></span><span>Ping</span><span>Worst</span><span>Loss</span><span>Spikes</span></li>{{range .Rows}}<li class="pl-r"><span class="pl-n">{{logo .Game}}<b>{{.Name}}</b><span class="dim" id="{{.ID}}" data-live>{{if .Going}}<span class="playing">Playing now</span> · {{end}}{{.When}}</span></span>
-        <span class="num{{with .Level}} ms-{{.}}{{end}}" data-l="Ping" id="{{.ID}}-avg" data-live>{{units .Ping}}</span><span class="num{{with .WorstLevel}} ms-{{.}}{{end}}" data-l="Worst" id="{{.ID}}-worst" data-live>{{units .Worst}}</span><span class="num" data-l="Loss" id="{{.ID}}-loss" data-live>{{units .Loss}}</span><span class="num" data-l="Spikes" id="{{.ID}}-spikes" data-live>{{.Spikes}}</span></li>{{end}}</ul>{{with .More}}<p class="none">And {{.}} more</p>{{end}}</details>{{else}}<p class="none">None yet. {{if .Follow}}Start a game, and it shows up here after a minute.{{else}}Turn on the switch above, and the games you play show up here.{{end}}</p>{{end}}</div>
+        <span class="num {{pingColor .Ping}}" data-l="Ping" id="{{.ID}}-avg" data-live>{{units .Ping}}</span><span class="num {{pingColor .Worst}}" data-l="Worst" id="{{.ID}}-worst" data-live>{{units .Worst}}</span><span class="num" data-l="Loss" id="{{.ID}}-loss" data-live>{{units .Loss}}</span><span class="num" data-l="Spikes" id="{{.ID}}-spikes" data-live>{{.Spikes}}</span></li>{{end}}</ul>{{with .More}}<p class="none">And {{.}} more</p>{{end}}</details>{{else}}<p class="none">None yet. {{if .Follow}}Start a game, and it shows up here after a minute.{{else}}Turn on the switch above, and the games you play show up here.{{end}}</p>{{end}}</div>
   </section>{{end}}
 
 {{define "connection-outages"}}<section class="card list log">
@@ -364,10 +402,10 @@ asks for "connection-live" every second and copies what changed. */}}
   </section>{{end}}
 
 {{define "connection-test"}}<p class="t-v"><b>{{.Best.Word}} on {{.Best.City}}</b><span class="dim">{{.Note}}</span></p>{{range .All}}
-<div class="opt t-r"><span><b>{{.City}}</b><span class="dim">Jitter {{.Jitter}}, loss {{.Loss}}</span></span><span class="num{{with .Level}} ms-{{.}}{{end}}">{{units .Ping}}</span><span class="st st-{{.State}}"><i></i>{{.Word}}</span></div>{{end}}{{end}}
+<div class="opt t-r"><span><b>{{.City}}</b><span class="dim">{{colored (printf "Jitter %s, loss %s" .Jitter .Loss)}}</span></span><span class="num {{pingColor .Ping}}">{{units .Ping}}</span><span class="st st-{{.State}}"><i></i>{{.Word}}</span></div>{{end}}{{end}}
 
 {{define "connection-checkup"}}<p class="t-v"><b>{{.Lead}}</b><span class="dim">{{.Note}}</span></p>{{range .Rows}}
-<div class="chk"><b>{{.Name}}</b><span class="st st-{{.State}}"><i></i>{{.Word}}</span>{{with .Value}}<span class="dim">{{.}}</span>{{end}}{{with .Before}}<span class="dim">Last time: {{.}}</span>{{end}}{{with .Tip}}<p>{{.}}</p>{{end}}</div>{{end}}{{end}}
+<div class="chk"><b>{{.Name}}</b><span class="st st-{{.State}}"><i></i>{{.Word}}</span>{{with .Value}}<span class="dim">{{colored .}}</span>{{end}}{{with .Before}}<span class="dim">Last time: {{colored .}}</span>{{end}}{{with .Tip}}<p>{{colored .}}</p>{{end}}</div>{{end}}{{end}}
 
 {{define "connection-stop"}}<form method="post" action="/admin/connection"><button class="btn btn-ghost" name="on" value="0">Stop</button></form>{{end}}
 
@@ -493,7 +531,7 @@ asks for "connection-live" every second and copies what changed. */}}
     if(!words)opened=null;
     document.getElementById("add-none").hidden=any;
   }
-  function color(ms){return ms<+dlg.dataset.smooth?"ms-up":ms<+dlg.dataset.playable?"ms-degraded":"ms-down"}
+  function color(ms){ms=Math.round(ms);return ms<+dlg.dataset.smooth?"ms-up":ms<+dlg.dataset.playable?"ms-degraded":"ms-down"}
   function pings(){
     if(Date.now()-pinged<60000)return;
     pinged=Date.now();
@@ -602,11 +640,36 @@ asks for "connection-live" every second and copies what changed. */}}
       idle();run.textContent="Test again";line("CrayonKat isn't running.");
     });
   });
+  // Best time to play. It hardly changes, so it's only asked for when another
+  // server is picked, and every 10 minutes.
+  var best=document.getElementById("best"),bestOf=null,bestAt=0,bestTurn=0;
+  function timely(){
+    var row=live.querySelector(".srv.on .srv-n"),id=row?row.value:"";
+    if(!best||document.hidden||id===bestOf&&Date.now()-bestAt<600000)return;
+    var mine=++bestTurn,other=bestOf!==null&&id!==bestOf;bestOf=id;bestAt=Date.now();
+    fetch("/admin/connection/best",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(html){
+      if(mine!==bestTurn)return;
+      var tab=best.querySelector("[data-by][aria-checked=true]"),focus=document.activeElement.dataset.by;
+      best.innerHTML=html;
+      if(tab)show(tab.dataset.by);
+      if(focus)best.querySelector("[data-by="+focus+"]").focus({preventScroll:true});
+      if(other)Array.from(best.children).forEach(function(el){move(el,{opacity:[0,1]},300)});
+    }).catch(function(){bestAt=Date.now()-590000}); // Again in 10 seconds.
+  }
+  function show(by){best.querySelectorAll("[data-by]").forEach(function(b){b.setAttribute("aria-checked",b.dataset.by===by)})}
+  if(best)best.addEventListener("click",function(e){
+    var b=e.target.closest("[data-by]");
+    if(!b||b.getAttribute("aria-checked")==="true")return;
+    show(b.dataset.by);
+    move(best.lastElementChild,{opacity:[0,1],transform:["translateY(8px)","none"]},300);
+    if(b.dataset.by==="hour")best.querySelectorAll(".bt-c b").forEach(function(i,n){move(i,{height:["4px",getComputedStyle(i).height]},500,n*40)});
+  });
   // The ping chart. It asks on its own, the long ones only once a minute.
   var plot=document.getElementById("pc-plot"),range="live",place="",data=null,under=null,asked=0,turn=0;
   var units={live:"One point per second",day:"One point per 10 minutes",month:"One point per 4 hours"};
   function byId(id){return document.getElementById(id)}
   function ms(n){return (n<10?n.toFixed(1):Math.round(n))+" ms"}
+  function inColor(n){return '<b class="'+color(n)+'">'+ms(n)+"</b>"}
   function when(t,how){return new Date(t*1000).toLocaleString("en-US",how)}
   // The end of the scale, a number that can be halved twice.
   function scale(v){return [4,8,20,40,80,100,200,300,400,600,800].find(function(x){return x>=v})||Math.ceil(v/400)*400}
@@ -651,14 +714,14 @@ asks for "connection-live" every second and copies what changed. */}}
     else{
       if(data.limit<top*.95)html+='<span class="lim" style="top:'+(100-data.limit/top*100)+'%"><span>Spike, over '+Math.round(data.limit)+" ms</span></span>";
       var x=(peak+.5)/n*100;
-      if(p[peak].worst>data.limit)html+='<span class="peak'+(x>75?" left":"")+'" style="left:'+x+"%;top:"+(100-p[peak].worst/top*100)+'%"><b>'+ms(p[peak].worst)+"</b></span>";
+      if(p[peak].worst>data.limit)html+='<span class="peak'+(x>75?" left":"")+'" style="left:'+x+"%;top:"+(100-p[peak].worst/top*100)+'%">'+inColor(p[peak].worst)+"</span>";
     }
     plot.innerHTML=html+'<i class="cross" hidden></i><i class="dot" hidden></i><span class="tip" hidden></span>';
     plot.dataset.top=top;
     byId("pc-y").innerHTML=[1,.75,.5,.25,0].map(function(k){return "<span>"+top*k+(k===1?" ms":"")+"</span>"}).join("");
     byId("pc-ticks").innerHTML=m.map(function(k){return "<span"+(k[0]<.01?' class="first"':"")+' style="left:'+k[0]*100+'%">'+k[1]+"</span>"}).join("")+'<span class="last">now</span>';
     var none=peak<0,bit=function(b,t){return "<span><b>"+b+"</b> "+t+"</span>"};
-    byId("pc-legend").innerHTML=!p.some(Boolean)?"":(none?"":bit(ms(data.average),"average")+bit(ms(data.worst),"worst"))+bit(data.lost+"%","lost")
+    byId("pc-legend").innerHTML=!p.some(Boolean)?"":(none?"":"<span>"+inColor(data.average)+" average</span><span>"+inColor(data.worst)+" worst</span>")+bit(data.lost+"%","lost")
       +(none?"":bit(data.spikes,long?(data.spikes===1?"point":"points")+" with a spike":data.spikes===1?"spike":"spikes"))+(long&&!none?'<span class="k-w">Worst ping</span>':"")+(gaps?'<span class="gap-l">Lost pings</span>':"");
     byId("pc-sub").textContent=units[range];
     hover();
@@ -674,7 +737,7 @@ asks for "connection-live" every second and copies what changed. */}}
     if(!dot.hidden)dot.style.top=100-x.avg/plot.dataset.top*100+"%";
     tip.style.transform="translateX("+(under>.5?"calc(-100% - 10px)":"10px")+")";
     var time=range==="live"?(back<60?back+" s ago":Math.floor(back/60)+" min "+back%60+" s ago"):when(t,range==="day"?{hour:"numeric",minute:"2-digit"}:{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
-    tip.textContent=time+": "+(!x?"not measured":x.avg===null?"no answer":range==="live"?ms(x.avg):ms(x.avg)+", worst "+ms(x.worst)+(x.lost?", "+x.lost+"% lost":""));
+    tip.innerHTML=time+": "+(!x?"not measured":x.avg===null?"no answer":range==="live"?inColor(x.avg):inColor(x.avg)+", worst "+inColor(x.worst)+(x.lost?", "+x.lost+"% lost":""));
   }
   // What to show. The focus stays on the button, the list only marks a row.
   var pick=byId("pc-place"),places=[],at=0,typed="",typedAt=0;
@@ -788,7 +851,8 @@ asks for "connection-live" every second and copies what changed. */}}
     document.addEventListener("visibilitychange",look);
   }
   inStep();
-  setInterval(ask,1000);
+  timely();
+  setInterval(function(){ask();timely()},1000);
   document.addEventListener("visibilitychange",ask);
 })();
 </script>{{end}}

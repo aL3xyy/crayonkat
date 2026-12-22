@@ -8,7 +8,9 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -88,7 +90,6 @@ type hop struct {
 	// Broken stops the pulse on the line before it.
 	Broken             bool
 	Ping, Jitter, Loss string
-	Level              string // Of the ping: up, degraded or down, for its color.
 	Naming             string // On the internet: if the provider's name is "on" or "off". Empty without that choice.
 }
 
@@ -249,23 +250,53 @@ func toHop(id, name string, b connection.Box) hop {
 	h.Ping, h.Jitter = "–", "–"
 	if n.Average > 0 { // Something came back.
 		h.Ping, h.Jitter = shortTime(n.Average), shortTime(n.Jitter)
-		h.Level = pingLevel(n.Average)
 	}
 	h.Loss = fmt.Sprintf("%.0f%%", 100*float64(n.Lost)/float64(n.Measured))
 	return h
 }
 
-// pingLevel is how good a ping is to play with. It's not the state: a server
-// far away can be steady and still be slow. It goes by the number on the page.
-func pingLevel(d time.Duration) string {
-	d = d.Round(time.Millisecond)
-	switch {
-	case d < connection.SmoothUnder:
-		return "up"
-	case d < connection.PlayableUnder:
-		return "degraded"
+// aTime is one written by shortTime, with a "jitter" in front if it's that.
+var aTime = regexp.MustCompile(`(?i)(jitter )?\b(\d+(?:\.\d+)?) ms\b`)
+
+// pingColor is the CSS class for a ping like "47 ms", empty if it's not one. It
+// says how good that is to play with, not if the place is fine: a server far
+// away can be steady and still be slow.
+func pingColor(ping string) string {
+	return timeColor(ping, connection.SmoothUnder, connection.PlayableUnder)
+}
+
+// jitterColor is the same for a jitter. A few ms are already a lot there.
+func jitterColor(jitter string) string {
+	return timeColor(jitter, connection.UnstableJitter, connection.BadJitter)
+}
+
+func timeColor(text string, degraded, down time.Duration) string {
+	m := aTime.FindStringSubmatch(text)
+	if m == nil {
+		return ""
 	}
-	return "down"
+	n, err := strconv.ParseFloat(m[2], 64)
+	if err != nil {
+		return ""
+	}
+	switch d := time.Duration(n * float64(time.Millisecond)); {
+	case d < degraded:
+		return "ms-up"
+	case d < down:
+		return "ms-degraded"
+	}
+	return "ms-down"
+}
+
+// colored gives every ping and jitter in a text its color.
+func colored(text string) template.HTML {
+	return template.HTML(aTime.ReplaceAllStringFunc(template.HTMLEscapeString(text), func(s string) string {
+		word, color := aTime.FindStringSubmatch(s)[1], pingColor
+		if word != "" {
+			color = jitterColor
+		}
+		return word + `<span class="` + color(s) + `">` + s[len(word):] + "</span>"
+	}))
 }
 
 // Smooth and Playable are the same limits in ms, for the picker's script.

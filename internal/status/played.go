@@ -30,7 +30,6 @@ type playedRow struct {
 	Going    bool
 
 	Ping, Worst, Loss, Spikes string // "–" if nothing was measured.
-	Level, WorstLevel         string
 }
 
 func (a *admin) playedMonths(ctx context.Context, measuring bool) []playedMonth {
@@ -83,8 +82,8 @@ func toPlayedRow(s connection.Session, start, now time.Time, measuring bool) pla
 	}
 	row.Loss = lossText(s.Lost, s.Measured)
 	if s.Average > 0 { // Something came back.
-		row.Ping, row.Level = shortTime(s.Average), pingLevel(s.Average)
-		row.Worst, row.WorstLevel = shortTime(s.Highest), pingLevel(s.Highest)
+		row.Ping = shortTime(s.Average)
+		row.Worst = shortTime(s.Highest)
 		row.Spikes = fmt.Sprint(s.Spikes)
 	}
 	return row

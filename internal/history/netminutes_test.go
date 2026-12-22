@@ -50,7 +50,7 @@ func TestNetMinutes(t *testing.T) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 	// 30 of 10 ms, 30 of 30 ms and 20 of 80 ms.
-	want := NetPart{Start: now.Add(-10 * time.Minute), Sent: 140, Lost: 60, Average: 35 * time.Millisecond, Worst: 80 * time.Millisecond}
+	want := NetPart{Start: now.Add(-10 * time.Minute), Sent: 140, Lost: 60, Average: 35 * time.Millisecond, Worst: 80 * time.Millisecond, Best: 20 * time.Millisecond}
 	if got[0] != want {
 		t.Errorf("got  %+v\nwant %+v", got[0], want)
 	}

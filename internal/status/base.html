@@ -249,6 +249,10 @@ main.wrap{padding-top:36px;padding-bottom:64px;container-type:inline-size}
 .set-row:has(.set-version) b{flex:none}
 /* a softer green than the lime, which is only for main buttons there */
 .cx,.settings{--calm:light-dark(#2f7350,#86cfa0)}
+/* a ping or a jitter: good, so so, bad */
+.cx .ms-up,.settings .ms-up{color:var(--calm)}
+.cx .ms-degraded,.settings .ms-degraded{color:var(--slow-t)}
+.cx .ms-down,.settings .ms-down{color:var(--down-t)}
 /* the checkup: its steps while it runs, then a row for each part */
 .set-main .check-by{margin:0 0 14px}
 /* Good stays calm here, like on the Connection page. */

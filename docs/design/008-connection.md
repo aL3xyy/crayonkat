@@ -113,7 +113,7 @@ You add servers from a list that comes with CrayonKat: 153 of them, for Call of 
 | Fortnite | Epic's own test server for the region | A name lookup |
 | Valorant, Call of Duty | Another server in the same city, from Amazon or Valve | A name lookup, or Valve's list |
 
-None of these is the match server itself. The page names Valve's and Epic's, and for Valorant and Call of Duty it says where the ping goes, like "Ping to Mumbai". Pings are green under 70 ms, yellow under 120 and red above, the limits of Test a game. The green is a soft one: lime is only for the main buttons on this page.
+None of these is the match server itself. The page names Valve's and Epic's, and for Valorant and Call of Duty it says where the ping goes, like "Ping to Mumbai". Pings are green under 70 ms, yellow under 120 and red above, the limits of Test a game. Jitter has its own, 12 and 60 ms, the ones for Unstable and Bad. Every ms on the page and in the checkup gets its color from the number as it's written, so 69.6 is yellow because it says 70. The green is a soft one: lime is only for the main buttons on this page.
 
 **Valorant is a stand-in.** Riot's servers can't be pinged from outside. Its [wiki](https://wiki.playvalorant.com/en-us/VALORANT) names the cities they're in, 28 in all. For 23 of them there's another server in the same city, or in the same country for Mexico and Dubai, that answers. That shows how good the way to the city is. It must never be used to say that Valorant is down. Bahrain, Bogotá, Istanbul, Manila and Miami are missing, because nothing there answered or nobody publishes an address.
 
@@ -298,6 +298,17 @@ One place at a time: the router, the internet or a game server, the picked one a
 - **Red** means at least 1% lost in that part. One lost ping in 10 minutes is normal, and the numbers under the mouse still say it.
 - **A gap** means nobody measured, like at night. It's never drawn as 0 or as a loss.
 
+### Best time to play
+
+From the same minutes: the day in six parts of four hours, over the last 30 days, for the picked server. No extra pings.
+
+- **The lowest usual ping wins.** Within 2 ms nobody feels a difference, so there the fewest bad days decide. Less than 10 points apart is chance, and then it's the later time. Otherwise one bad day would send people to the middle of the night. The worst time is the same rule turned around, and one that never answers is always the worst.
+- **A bad day** has a spike or at least 1% lost pings at that time, the limits of the chart.
+- **"2 of 20" and not "2".** The PC isn't on all the time. Two bad evenings of 20 are better than two bad mornings of 3. Less than half an hour on a day doesn't count.
+- **Nothing is said too early.** Two parts of the day need 5 days each. Until then it says "Not enough yet".
+- **Sorted by the clock on the wall.** The database has UTC, and India is half an hour off from it. So it reads parts of 15 minutes, which fits every time zone, and Go sorts them.
+- **The lowest is a whole minute,** because the sums don't have the lowest single ping. The page says so.
+
 ## Effect while playing
 
 A tool that looks for lag must not cause any.
@@ -328,8 +339,9 @@ A tool that looks for lag must not cause any.
 5. ✅ Saving, cleanup and the chart.
 6. ✅ The server list, the picker and Test a game.
 7. ✅ Noticing which game runs, and a record of each session.
-8. Linux, macOS and Docker.
-9. The measurement during a real match.
+8. ✅ Best time to play.
+9. Linux, macOS and Docker.
+10. The measurement during a real match.
 
 ## Risks
 

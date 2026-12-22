@@ -104,6 +104,7 @@ type NetPart struct {
 	Start          time.Time
 	Sent, Lost     int
 	Average, Worst time.Duration // 0 if nothing came back.
+	Best           time.Duration // The minute with the lowest average. Single pings aren't in the sums.
 }
 
 // NetParts returns how a place did since a time, in parts of the given
@@ -121,7 +122,7 @@ func (d *DB) netParts(ctx context.Context, name string, since time.Time, step ti
 	// A minute with more answers counts more, or one where a single ping came
 	// back would weigh as much as a full one.
 	rows, err := d.sql.QueryContext(ctx, `SELECT minute / ?1 * ?1 AS part, sum(sent), sum(lost),
-			ifnull(sum(avg_us * (sent - lost)) / nullif(sum(sent - lost), 0), 0), ifnull(max(worst_us), 0)
+			ifnull(sum(avg_us * (sent - lost)) / nullif(sum(sent - lost), 0), 0), ifnull(max(worst_us), 0), ifnull(min(avg_us), 0)
 		FROM net_minutes WHERE place_id = (SELECT id FROM net_places WHERE name = ?2) AND minute >= ?3
 		GROUP BY part ORDER BY part`, int64(step/time.Second), name, since.Unix())
 	if err != nil {
@@ -130,13 +131,13 @@ func (d *DB) netParts(ctx context.Context, name string, since time.Time, step ti
 	defer rows.Close()
 	var parts []NetPart
 	for rows.Next() {
-		var start, average, worst int64
+		var start, average, worst, best int64
 		var p NetPart
-		if err := rows.Scan(&start, &p.Sent, &p.Lost, &average, &worst); err != nil {
+		if err := rows.Scan(&start, &p.Sent, &p.Lost, &average, &worst, &best); err != nil {
 			return nil, err
 		}
 		p.Start = time.Unix(start, 0)
-		p.Average, p.Worst = time.Duration(average)*time.Microsecond, time.Duration(worst)*time.Microsecond
+		p.Average, p.Worst, p.Best = time.Duration(average)*time.Microsecond, time.Duration(worst)*time.Microsecond, time.Duration(best)*time.Microsecond
 		parts = append(parts, p)
 	}
 	return parts, rows.Err()

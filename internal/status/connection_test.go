@@ -335,14 +335,33 @@ func TestPingColors(t *testing.T) {
 		ping time.Duration
 		want string
 	}{
-		{0, ""}, {9 * time.Millisecond, "up"}, {69 * time.Millisecond, "up"}, {70 * time.Millisecond, "degraded"},
+		{0, ""}, {9 * time.Millisecond, "ms-up"}, {69 * time.Millisecond, "ms-up"}, {70 * time.Millisecond, "ms-degraded"},
 		// It says 70 ms, so it gets the color of 70.
-		{69600 * time.Microsecond, "degraded"}, {69400 * time.Microsecond, "up"},
-		{119 * time.Millisecond, "degraded"}, {120 * time.Millisecond, "down"}, {400 * time.Millisecond, "down"},
+		{69600 * time.Microsecond, "ms-degraded"}, {69400 * time.Microsecond, "ms-up"},
+		{119 * time.Millisecond, "ms-degraded"}, {120 * time.Millisecond, "ms-down"}, {400 * time.Millisecond, "ms-down"},
 	} {
 		b := connection.Box{State: connection.Good, Numbers: connection.Numbers{Measured: 30, Average: tc.ping}}
-		if got := toHop("x", "X", b).Level; got != tc.want {
+		if got := pingColor(toHop("x", "X", b).Ping); got != tc.want {
 			t.Errorf("%v is %q, want %q", tc.ping, got, tc.want)
 		}
+	}
+}
+
+func TestColoredTexts(t *testing.T) {
+	for in, want := range map[string]string{
+		"Usually 47 ms, trouble on 4 of 29 days.":             `Usually <span class="ms-up">47 ms</span>, trouble on 4 of 29 days.`,
+		"70 ms normally, 130 ms while downloading (187 Mbps)": `<span class="ms-degraded">70 ms</span> normally, <span class="ms-down">130 ms</span> while downloading (187 Mbps)`,
+		// A jitter of 20 is not good, a ping of 20 is.
+		"20 ms, jitter 20 ms, loss 0%": `<span class="ms-up">20 ms</span>, jitter <span class="ms-degraded">20 ms</span>, loss 0%`,
+		"Jitter 0.4 ms":                `Jitter <span class="ms-up">0.4 ms</span>`,
+		"jitter 60 ms":                 `jitter <span class="ms-down">60 ms</span>`,
+		"jitter –, <b>":                "jitter –, &lt;b&gt;",
+	} {
+		if got := string(colored(in)); got != want {
+			t.Errorf("%q is %s, want %s", in, got, want)
+		}
+	}
+	if got := jitterColor("–"); got != "" {
+		t.Errorf("no jitter is %q", got)
 	}
 }

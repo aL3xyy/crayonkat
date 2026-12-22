@@ -105,12 +105,13 @@ func (s State) String() string {
 // The limits, for the last 30 seconds. Counts and not percent, because one
 // lost ping out of 30 is already 3%.
 const (
-	window         = 30
-	enough         = 5 // Pings it takes to say anything.
-	unstableLost   = 2
-	badLost        = 4
-	unstableJitter = 12 * time.Millisecond
-	badJitter      = 60 * time.Millisecond
+	window       = 30
+	enough       = 5 // Pings it takes to say anything.
+	unstableLost = 2
+	badLost      = 4
+	// The page colors a jitter the same way.
+	UnstableJitter = 12 * time.Millisecond
+	BadJitter      = 60 * time.Millisecond
 )
 
 // judge looks at the last pings of a place. answered says if it ever did.
@@ -129,9 +130,9 @@ func judge(pings []Ping, answered bool) State {
 		return Offline
 	case !answered:
 		return Silent
-	case n.Lost >= badLost || n.Jitter >= badJitter:
+	case n.Lost >= badLost || n.Jitter >= BadJitter:
 		return Bad
-	case n.Lost >= unstableLost || n.Jitter >= unstableJitter:
+	case n.Lost >= unstableLost || n.Jitter >= UnstableJitter:
 		return Unstable
 	}
 	return Good

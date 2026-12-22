@@ -29,7 +29,7 @@ func TestPlayedByMonth(t *testing.T) {
 	}
 	want := []playedRow{
 		{ID: got[0].Rows[0].ID, Game: "CS2", Name: "CS2 Mumbai", When: "Today, 7:00 PM · 1 h · WiFi", Going: true,
-			Ping: "31 ms", Worst: "180 ms", Loss: "0.3%", Spikes: "4", Level: "up", WorstLevel: "down"},
+			Ping: "31 ms", Worst: "180 ms", Loss: "0.3%", Spikes: "4"},
 		{ID: got[0].Rows[1].ID, Game: "Valorant", Name: "Valorant", When: "Yesterday, 7:00 PM · 1 h", Ping: "–", Worst: "–", Loss: "–", Spikes: "–"},
 	}
 	if !slices.Equal(got[0].Rows, want) {

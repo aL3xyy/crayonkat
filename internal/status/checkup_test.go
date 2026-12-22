@@ -84,7 +84,7 @@ func TestCheckupAnswer(t *testing.T) {
 	}
 	// After a change people want to see if it helped.
 	c.checkup.Internet = box(connection.Good, 30, 0)
-	if _, body = run("0"); strings.Count(body, "Last time") != 1 || !strings.Contains(body, "Last time: 22 ms") || strings.Contains(body, "Grade") {
+	if _, body = run("0"); strings.Count(body, "Last time") != 1 || !strings.Contains(body, `Last time: \u003cspan class=\"ms-up\"\u003e22 ms`) || strings.Contains(body, "Grade") {
 		t.Errorf("second: %s", body)
 	}
 	c.err = connection.ErrBusy
