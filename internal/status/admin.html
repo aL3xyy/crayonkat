@@ -50,7 +50,7 @@ glides into its place from wherever it was let go. */}}
 {{define "order-script"}}<script>
 (function(){
   var list=document.querySelector(".list"),say=document.getElementById("order-say"),
-    reduce=matchMedia("(prefers-reduced-motion: reduce)"),drag=null,saving=Promise.resolve();
+    drag=null,saving=Promise.resolve();
   function rows(){return Array.from(list.querySelectorAll(".drow"));}
   function middle(row){var b=row.getBoundingClientRect();return b.top+b.height/2;}
 
@@ -63,11 +63,11 @@ glides into its place from wherever it was let go. */}}
     all.forEach(function(r){r.getAnimations().forEach(function(a){if(a.id==="glide")a.cancel();});r.style.translate="";});
     if(to>from)row.before.apply(row,all.slice(from+1,to+1));
     if(to<from)row.after.apply(row,all.slice(to,from));
-    if(reduce.matches)return;
+    if(!ckMotion.on())return;
     all.forEach(function(r,i){
       var now=middle(r),by=seen[i]-now;
       if(Math.abs(by)<.5||(Math.max(now,seen[i])<0)||(Math.min(now,seen[i])>innerHeight))return;
-      r.animate({translate:["0 "+by+"px","0 0"]},{id:"glide",duration:420,easing:"cubic-bezier(.2,.9,.25,1)"});
+      r.animate({translate:["0 "+by+"px","0 0"]},{id:"glide",duration:ckMotion.ms(420),easing:"cubic-bezier(.2,.9,.25,1)"});
     });
   }
   // One save at a time, or two quick moves could arrive in the wrong order.

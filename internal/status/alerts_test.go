@@ -114,7 +114,7 @@ func TestAlertsPauseAndRemove(t *testing.T) {
 	if s := c.Settings(); s.Saved(alert.OnDiscord) || s.Channel != "" || !s.Saved(alert.OnTelegram) {
 		t.Errorf("removed = %+v, want only Telegram saved and nothing in use", s)
 	}
-	if body := page(); !strings.Contains(body, "</i>Off<") || strings.Contains(body, `role="switch" aria-checked="true"`) {
+	if body := page(); !strings.Contains(body, "</i>Off<") || strings.Contains(body, `id="switch" role="switch" aria-checked="true"`) {
 		t.Error("the page doesn't say that alerts are off")
 	}
 }
@@ -165,7 +165,7 @@ func TestAlertsRefused(t *testing.T) {
 func TestAlertsFromEnvironment(t *testing.T) {
 	h, _ := alertServer(t, testHook)
 	body := do(h, "GET", "/admin/alerts", nil).Body.String()
-	if !strings.Contains(body, "environment variables") || strings.Contains(body, `role="switch"`) || strings.Contains(body, `name="webhook"`) || strings.Contains(body, "hook-secret") {
+	if !strings.Contains(body, "environment variables") || strings.Contains(body, `id="switch"`) || strings.Contains(body, `name="webhook"`) || strings.Contains(body, "hook-secret") {
 		t.Error("the page should say where it's set, without fields and without the secret")
 	}
 	for path, form := range map[string]url.Values{

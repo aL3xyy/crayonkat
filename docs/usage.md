@@ -184,6 +184,7 @@ When it starts and then every 6 hours, CrayonKat looks for a newer version on Gi
 
 - **What's sent:** two plain downloads from GitHub, `release.json` and `release.json.sig`, and the program itself when you press Install. GitHub sees your IP address, like for any visit. No version, ID or anything about your monitors is sent.
 - **Turning it off:** the "Look for updates" switch in Settings. The choice is saved in `crayonkat-updates.json`, next to the monitors file. Check now still works while it's off.
+- **Animations** can be turned off or made slower or faster in Settings. They start off if your system asks for reduced motion. Each browser remembers its own choice, like the theme.
 - **Settings** is on every page, also the status page, but only on the computer CrayonKat runs on: at the bottom of the sidebar, or behind the gear in a narrow window. Visitors of a shared status page don't see the menu, the settings or a version.
 - **Only real releases look.** A build from source between versions never does.
 - **Every release is signed** with a key that's never on GitHub, and CrayonKat only shows a version it can check the signature of. Someone who took over the GitHub account couldn't make it show a fake one. Install also compares the download with the SHA-256 in the signed list, and deletes it if it's different.

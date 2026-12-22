@@ -126,7 +126,7 @@ data-live element from a fresh page after a change. */}}
 {{template "theme-script"}}
 <script>
 (function(){
-  var reduce=matchMedia("(prefers-reduced-motion: reduce)"),form=document.getElementById("channel");
+  var form=document.getElementById("channel");
   function el(id){return document.getElementById(id);}
 
   // The card glides to its new height whenever something in it shows or
@@ -138,9 +138,9 @@ data-live element from a fresh page after a change. */}}
     var from=sizing?form.offsetHeight:height;
     if(sizing)sizing.cancel();
     sizing=null;height=form.offsetHeight;
-    if(reduce.matches||from===height)return;
+    if(!ckMotion.on()||from===height)return;
     form.classList.add("moving");
-    var mine=sizing=form.animate({height:[from+"px",height+"px"]},{duration:400,easing:"cubic-bezier(.2,.8,.2,1)"});
+    var mine=sizing=form.animate({height:[from+"px",height+"px"]},{duration:ckMotion.ms(400),easing:"cubic-bezier(.2,.8,.2,1)"});
     mine.onfinish=function(){sizing=null;form.classList.remove("moving");};
   }
   // The window got narrower, or the font came in.
@@ -217,7 +217,7 @@ data-live element from a fresh page after a change. */}}
     say(form,null);
     look();
     // The room of the old answer closes together with the channel.
-    if(space&&!reduce.matches)form.querySelector(".chans").animate({paddingBottom:[space+"px","0px"]},{duration:450,easing:"cubic-bezier(.2,.8,.2,1)"});
+    if(space&&ckMotion.on())form.querySelector(".chans").animate({paddingBottom:[space+"px","0px"]},{duration:ckMotion.ms(450),easing:"cubic-bezier(.2,.8,.2,1)"});
   });
   form.addEventListener("toggle",glide,true); // Remove was opened or closed.
 

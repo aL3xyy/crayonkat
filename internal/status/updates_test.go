@@ -61,7 +61,7 @@ func TestSettingsMenu(t *testing.T) {
 			want: []string{"failed its signature check"}},
 		// A build between tags never looks, so there's nothing to switch.
 		{name: "not a release", updates: nil,
-			want: []string{"This version doesn't look for updates"}, dontWant: []string{"Check now", "role=\"switch\"", "<dialog"}},
+			want: []string{"This version doesn't look for updates"}, dontWant: []string{"Check now", `action="/admin/updates"`, "<dialog"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -69,11 +69,11 @@
 {{template "theme-script"}}
 <script>
 // Rows slide open and shut. The browser does that in one jump, and it still
-// does without this script or with reduced motion.
+// does without this script or with animations off.
 (function(){
-  var reduce=matchMedia("(prefers-reduced-motion: reduce)"),running=new WeakMap();
+  var running=new WeakMap();
   document.addEventListener("click",function(e){
-    var head=e.target.closest(".row>summary");if(!head||reduce.matches)return;
+    var head=e.target.closest(".row>summary");if(!head||!ckMotion.on())return;
     e.preventDefault();
     var row=head.parentNode,from=row.offsetHeight,old=running.get(row);
     // A click halfway turns around from where the row is now.
@@ -82,7 +82,7 @@
     row.open=true;
     row.classList.toggle("closing",!opening);
     var slide=row.animate({height:[from+"px",(opening?row.offsetHeight:head.offsetHeight)+"px"]},
-      {duration:opening?380:280,easing:"cubic-bezier(.2,.8,.2,1)"});
+      {duration:ckMotion.ms(opening?380:280),easing:"cubic-bezier(.2,.8,.2,1)"});
     running.set(row,slide);
     slide.onfinish=function(){running.delete(row);if(!opening){row.open=false;row.classList.remove("closing");}};
   });

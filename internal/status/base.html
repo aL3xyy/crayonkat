@@ -9,11 +9,28 @@ theme switch script. */}}
 // localStorage throws when storage is blocked; the page then just follows the system.
 (function(){var d=document.documentElement,p="system";d.classList.add("js");try{p=localStorage.getItem("ck-theme")||p}catch(e){}d.dataset.pref=p;if(p!=="system")d.dataset.theme=p;
 try{if(localStorage.getItem("ck-rail")==="small")d.classList.add("rail-small")}catch(e){}
+// Animations: on or off, and how fast, saved in localStorage like the theme.
+// Until someone uses the switch, the motion setting of the system decides.
+window.ckMotion=(function(){
+  var system=matchMedia("(prefers-reduced-motion: reduce)"),saved=null,speed="normal"; // the system's motion setting
+  try{saved=localStorage.getItem("ck-motion");speed=localStorage.getItem("ck-speed")||speed}catch(e){}
+  function apply(){d.classList.toggle("still",saved?saved==="off":system.matches);d.dataset.speed=speed}
+  function keep(key,value){try{localStorage.setItem(key,value)}catch(e){}apply()}
+  system.addEventListener("change",apply);
+  apply();
+  return{
+    on:function(){return !d.classList.contains("still")},
+    turn:function(on){saved=on?"on":"off";keep("ck-motion",saved)},
+    pace:function(p){speed=p;keep("ck-speed",p)},
+    // How long something of n ms takes at this speed. Use it for every animate().
+    ms:function(n){return n*(parseFloat(getComputedStyle(d).getPropertyValue("--t"))||1)}
+  };
+})();
 // The theme switch only moves when CrayonKat opens, not on every page.
 try{if(!sessionStorage.getItem("ck-opened")){sessionStorage.setItem("ck-opened","1");d.classList.add("theme-pop")}}catch(e){}
 // "enter" turns on the opening animations. Not for a reload, the status page does that every 30 seconds.
 var n=performance.getEntriesByType("navigation")[0];
-if(!n||n.type!=="navigate"||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+if(!n||n.type!=="navigate"||!ckMotion.on())return;
 d.classList.add("enter");
 })();
 </script>
@@ -45,6 +62,10 @@ d.classList.add("enter");
   --r-card:24px;--r-tile:16px;--r-pill:999px;
   --ease:cubic-bezier(.2,.8,.2,1);
 }
+/* How long animations take, picked in the settings. Every duration is multiplied by it. */
+:root{--t:1}
+:root[data-speed=slow]{--t:1.8}
+:root[data-speed=fast]{--t:.5}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box}
@@ -73,7 +94,7 @@ main.wrap{padding-top:36px;padding-bottom:64px;container-type:inline-size}
 .top-in{min-height:84px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:20px}
 .brand{font-weight:600;font-size:17px;letter-spacing:-.01em}
 .tabs{grid-column:2;display:flex;gap:2px;padding:5px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--surface)}
-.tab{position:relative;z-index:0;padding:8px 20px;border-radius:var(--r-pill);color:var(--text-2);text-decoration:none;transition:background .15s,color .15s}
+.tab{position:relative;z-index:0;padding:8px 20px;border-radius:var(--r-pill);color:var(--text-2);text-decoration:none;transition:background calc(.15s*var(--t)),color calc(.15s*var(--t))}
 .tab:hover{color:var(--text);background:var(--tile)}
 .tab.on{color:var(--on-accent);font-weight:500}
 .tab.on:hover{background:none}
@@ -85,7 +106,7 @@ main.wrap{padding-top:36px;padding-bottom:64px;container-type:inline-size}
    has no room for a sidebar, so there the tabs show every page. */
 .rail{display:none}
 @media (min-width:1100px){
-  body:has(.rail){--rail:208px;padding-left:var(--rail);transition:--rail .35s var(--ease)}
+  body:has(.rail){--rail:208px;padding-left:var(--rail);transition:--rail calc(.35s*var(--t)) var(--ease)}
   .rail-small body:has(.rail){--rail:77px}
   .rail{position:fixed;inset:0 auto 0 0;width:var(--rail);display:flex;flex-direction:column;gap:24px;padding:22px 14px 20px;overflow:hidden auto;border-right:1px solid var(--line)}
   .rail~.top :is(.brand,.gear,.tab.extra),.rail~.top .tabs:not(:has(.tab:not(.extra))){display:none}
@@ -94,28 +115,28 @@ main.wrap{padding-top:36px;padding-bottom:64px;container-type:inline-size}
 .rail nav{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
 .rail-row{position:relative}
 .rail-head{display:flex;align-items:center;min-height:40px}
-.rail-head .brand{flex:1 1 0;min-width:0;padding-left:14px;overflow:hidden;white-space:nowrap;transition:opacity .2s,padding .35s var(--ease)}
-.rail-fold{flex:none;width:40px;height:40px;margin-right:4px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--text-3);cursor:pointer;transition:background .15s,color .15s}
+.rail-head .brand{flex:1 1 0;min-width:0;padding-left:14px;overflow:hidden;white-space:nowrap;transition:opacity calc(.2s*var(--t)),padding calc(.35s*var(--t)) var(--ease)}
+.rail-fold{flex:none;width:40px;height:40px;margin-right:4px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--text-3);cursor:pointer;transition:background calc(.15s*var(--t)),color calc(.15s*var(--t))}
 .rail-fold:hover{background:var(--tile);color:var(--text)}
-.rail-fold path:last-child{transform-origin:15.5px 12px;transition:transform .35s var(--ease)}
-.rail-text{white-space:nowrap;transition:opacity .2s}
+.rail-fold path:last-child{transform-origin:15.5px 12px;transition:transform calc(.35s*var(--t)) var(--ease)}
+.rail-text{white-space:nowrap;transition:opacity calc(.2s*var(--t))}
 /* Retracted: only the icons. The words stay for screen readers. */
 .rail-small :is(.rail-text,.rail-head .brand){opacity:0}
 .rail-small .rail-head .brand{padding-left:0}
 .rail-small .pin{visibility:hidden}
 .rail-small .rail-fold path:last-child{transform:scaleX(-1)}
 .rail-small .rail .gear-dot{position:absolute;top:8px;right:8px}
-.rail-link{position:relative;width:100%;overflow:hidden;display:flex;align-items:center;gap:12px;padding:10px 14px;border:0;border-radius:var(--r-tile);background:none;color:var(--text-2);font:inherit;text-align:left;text-decoration:none;cursor:pointer;transition:background .15s,color .15s}
+.rail-link{position:relative;width:100%;overflow:hidden;display:flex;align-items:center;gap:12px;padding:10px 14px;border:0;border-radius:var(--r-tile);background:none;color:var(--text-2);font:inherit;text-align:left;text-decoration:none;cursor:pointer;transition:background calc(.15s*var(--t)),color calc(.15s*var(--t))}
 .rail-link:hover,.rail-link.on,.rail-link:has(+ :popover-open){background:var(--tile);color:var(--text)}
 .rail-link.on{font-weight:500}
 .rail svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
 .rail .rail-set{margin-top:auto}
 .rail .gear-dot{position:static;margin-left:auto}
-.pin{position:absolute;top:50%;right:6px;width:30px;height:30px;margin-top:-15px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--text-3);cursor:pointer;transition:opacity .15s,color .15s}
+.pin{position:absolute;top:50%;right:6px;width:30px;height:30px;margin-top:-15px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--text-3);cursor:pointer;transition:opacity calc(.15s*var(--t)),color calc(.15s*var(--t))}
 .tab{white-space:nowrap}
 .pin:hover{color:var(--text)}
 .rail .pin svg{width:15px;height:15px}
-.rail .pin svg{transition:fill .2s}
+.rail .pin svg{transition:fill calc(.2s*var(--t))}
 .rail .pin[aria-pressed=true] svg{fill:currentColor}
 /* An empty pin only shows up when the mouse or the keyboard is there. */
 @media (hover:hover){.pin[aria-pressed=false]:not(:focus-visible){opacity:0}.rail-row:hover .pin{opacity:1!important}}
@@ -124,10 +145,10 @@ main.wrap{padding-top:36px;padding-bottom:64px;container-type:inline-size}
 /* The gear opens the settings where there's no sidebar. The browser's popover
    closes them on a click outside or Esc. */
 .gear{position:relative;width:44px;height:44px;display:grid;place-items:center;padding:0;border:1px solid var(--line);border-radius:50%;
-  background:var(--surface);color:var(--text-3);cursor:pointer;transition:color .2s}
+  background:var(--surface);color:var(--text-3);cursor:pointer;transition:color calc(.2s*var(--t))}
 .gear:hover,.gear:has(+ :popover-open){color:var(--text)}
 .set-tab svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
-.gear svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.4;transition:transform .6s var(--ease)}
+.gear svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.4;transition:transform calc(.6s*var(--t)) var(--ease)}
 .gear:hover svg,.gear:has(+ :popover-open) svg{transform:rotate(45deg)}
 .gear-teeth{stroke-width:2.2;stroke-linecap:butt;stroke-dasharray:1.85 2.78}
 .gear-dot{position:absolute;top:5px;right:5px;width:10px;height:10px;border-radius:50%;background:var(--accent);border:1px solid var(--up-edge);box-shadow:0 0 0 2px var(--surface)}
@@ -135,14 +156,14 @@ main.wrap{padding-top:36px;padding-bottom:64px;container-type:inline-size}
 /* The settings: a window over the page, sections on the left. */
 .settings{position:fixed;inset:0;margin:auto;width:700px;height:460px;max-width:calc(100vw - 28px);max-height:calc(100dvh - 28px);
   padding:0;overflow:hidden;color:var(--text);box-shadow:0 24px 70px rgb(0 0 0/.3);
-  opacity:0;scale:.97;transition:opacity .2s,scale .25s var(--ease),overlay .25s allow-discrete,display .25s allow-discrete}
+  opacity:0;scale:.97;transition:opacity calc(.2s*var(--t)),scale calc(.25s*var(--t)) var(--ease),overlay calc(.25s*var(--t)) allow-discrete,display calc(.25s*var(--t)) allow-discrete}
 .settings:popover-open{display:grid;grid-template-columns:196px 1fr;opacity:1;scale:1}
 @starting-style{.settings:popover-open{opacity:0;scale:.97}}
 .settings::backdrop{background:rgb(0 0 0/.45)}
 .set-nav{padding:24px 12px;border-right:1px solid var(--line);background:var(--bg)}
 .set-nav h2{padding:0 14px;margin-bottom:16px}
 .set-tabs{display:grid;gap:4px}
-.set-tab{position:relative;display:flex;align-items:center;gap:12px;padding:9px 14px;border-radius:var(--r-tile);color:var(--text-2);cursor:pointer;transition:background .15s,color .15s}
+.set-tab{position:relative;display:flex;align-items:center;gap:12px;padding:9px 14px;border-radius:var(--r-tile);color:var(--text-2);cursor:pointer;transition:background calc(.15s*var(--t)),color calc(.15s*var(--t))}
 .set-tab:hover{color:var(--text)}
 .set-tab:has(:checked){background:var(--tile);color:var(--text);font-weight:500}
 .set-tab:has(:focus-visible){outline:2px solid var(--text);outline-offset:2px}
@@ -165,6 +186,16 @@ main.wrap{padding-top:36px;padding-bottom:64px;container-type:inline-size}
 .set-row b{display:block;font-weight:500}
 .set-row .dim{display:block}
 .set-new span{font-weight:500}
+/* one of a few words, the picked one under a thumb that slides */
+.seg{position:relative;flex:none;display:grid;grid-template-columns:repeat(3,68px);padding:4px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--surface);transition:opacity calc(.2s*var(--t))}
+.seg button{position:relative;z-index:1;height:34px;padding:0;border:0;border-radius:var(--r-pill);background:none;color:var(--text-3);font:inherit;cursor:pointer;transition:color calc(.2s*var(--t))}
+.seg button:hover{color:var(--text)}
+.seg button:focus-visible{border-radius:var(--r-pill)}
+.seg [aria-checked=true]{color:var(--surface)!important;font-weight:500}
+.seg i{position:absolute;top:4px;left:4px;width:68px;height:34px;border-radius:var(--r-pill);background:var(--text);transform:translateX(calc(var(--i,1)*68px));transition:transform calc(.35s*var(--t)) var(--ease)}
+.seg:has(:nth-of-type(1)[aria-checked=true]){--i:0}.seg:has(:nth-of-type(3)[aria-checked=true]){--i:2}
+.seg:has(:disabled){opacity:.45}
+.seg button:disabled{cursor:default;pointer-events:none}
 .set-new a.dim{font-size:13px}
 
 /* the new-version popup: the browser's dialog keeps Tab inside it and closes on Esc */
@@ -180,29 +211,28 @@ main.wrap{padding-top:36px;padding-bottom:64px;container-type:inline-size}
 .more-link{display:block;padding:2px 0;border:0;background:none;color:var(--text-3);font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .more-link:hover{color:var(--text)}
 .popup-act{display:flex;justify-content:flex-end;gap:10px;margin-top:26px}
-.popup[open]{animation:popup-in .35s var(--ease)}
+.popup[open]{animation:popup-in calc(.35s*var(--t)) var(--ease)}
 @keyframes popup-in{from{opacity:0;transform:translateY(10px) scale(.97)}}
-@media (prefers-reduced-motion:reduce){.settings,.gear svg{transition:none}.popup[open]{animation:none}}
 
 /* theme switch: hidden without JavaScript, where it couldn't do anything */
 html:not(.js) .theme{display:none}
 .theme{position:relative;display:inline-flex;padding:4px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--surface)}
 .theme button{position:relative;z-index:1;width:34px;height:34px;display:grid;place-items:center;border:0;background:none;
-  color:var(--text-3);cursor:pointer;border-radius:50%;transition:color .2s}
+  color:var(--text-3);cursor:pointer;border-radius:50%;transition:color calc(.2s*var(--t))}
 .theme button:hover{color:var(--text)}
 /* from the root, which is set before the page paints, so the colour doesn't fade in on every page */
 :root[data-pref=system] .theme [data-theme=system],:root[data-pref=light] .theme [data-theme=light],:root[data-pref=dark] .theme [data-theme=dark]{color:var(--surface)}
 .theme button:focus-visible{border-radius:50%}
 .theme svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .theme-thumb{position:absolute;top:4px;left:4px;width:34px;height:34px;border-radius:50%;background:var(--text);
-  transform:translateX(calc(var(--i,0) * 34px));transition:transform .28s var(--ease)}
+  transform:translateX(calc(var(--i,0) * 34px));transition:transform calc(.28s*var(--t)) var(--ease)}
 :root[data-pref=light] .theme-thumb{--i:1}
 :root[data-pref=dark] .theme-thumb{--i:2}
-.theme-pop .theme button[aria-checked=true] svg{animation:pop .3s var(--ease)}
+.theme-pop .theme button[aria-checked=true] svg{animation:pop calc(.3s*var(--t)) var(--ease)}
 @keyframes pop{0%{transform:scale(.6) rotate(-40deg)}100%{transform:none}}
 /* the new theme spreads out in a circle from the switch */
 ::view-transition-old(root){animation:none}
-::view-transition-new(root){animation:reveal .5s var(--ease)}
+::view-transition-new(root){animation:reveal calc(.5s*var(--t)) var(--ease)}
 @keyframes reveal{from{clip-path:circle(0 at var(--vx) var(--vy))}to{clip-path:circle(var(--vr) at var(--vx) var(--vy))}}
 
 /* summary */
@@ -237,8 +267,8 @@ html:not(.js) .theme{display:none}
 .thead,.dhead{height:44px;color:var(--text-3);font-size:13.5px}
 .r,.c-num{text-align:right}
 .c-num{font-size:16px}
-.row{border-radius:20px;overflow:clip;transition:background .28s,margin .28s var(--ease)}
-.row>summary{min-height:68px;cursor:pointer;list-style:none;border-radius:20px;transition:background .15s}
+.row{border-radius:20px;overflow:clip;transition:background calc(.28s*var(--t)),margin calc(.28s*var(--t)) var(--ease)}
+.row>summary{min-height:68px;cursor:pointer;list-style:none;border-radius:20px;transition:background calc(.15s*var(--t))}
 .row>summary::-webkit-details-marker{display:none}
 .row>summary:hover{background:var(--hover)}
 .row>summary:focus-visible{border-radius:20px;outline-offset:-2px}
@@ -252,12 +282,12 @@ html:not(.js) .theme{display:none}
 .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:var(--surface)}
 /* its own grey would disappear on a grey row */
 :is(.row[open]:not(.closing),.row>summary:hover,.drow:hover) .pic{background:light-dark(#fff,#3d424a)}
-.pic .new{animation:pic-in .45s var(--ease)}
+.pic .new{animation:pic-in calc(.45s*var(--t)) var(--ease)}
 @keyframes pic-in{from{opacity:0;transform:scale(.6)}}
 html:not(.js) .js-only{display:none}
 .nm{font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kind{font-size:13.5px;color:var(--text-3)}
-.chev{width:16px;height:16px;fill:none;stroke:var(--text-3);stroke-width:1.5;transition:transform .2s var(--ease)}
+.chev{width:16px;height:16px;fill:none;stroke:var(--text-3);stroke-width:1.5;transition:transform calc(.2s*var(--t)) var(--ease)}
 .row[open]:not(.closing) .chev{transform:rotate(90deg)}
 
 /* status tag */
@@ -275,7 +305,7 @@ html:not(.js) .js-only{display:none}
    without its colour. The width is fixed, or some end up a pixel wider. */
 .bars{display:flex;align-items:center;justify-content:space-between;height:46px}
 .strip{padding:0 10px;border-radius:14px;background:#15171a}
-.bars i{flex:none;width:4px;height:4px;border-radius:var(--r-pill);background:var(--bar-empty);transition:transform .18s var(--ease)}
+.bars i{flex:none;width:4px;height:4px;border-radius:var(--r-pill);background:var(--bar-empty);transition:transform calc(.18s*var(--t)) var(--ease)}
 .bars i:hover{transform:scaleY(1.2)}
 .bars .b-up{background:var(--up);height:20px}.bars .b-degraded{background:var(--slow-b);height:27px}
 .bars .b-down{background:var(--down-b);height:34px}.bars .b-unknown{background:var(--unknown);height:12px}
@@ -284,10 +314,10 @@ html:not(.js) .js-only{display:none}
 .detail{padding:8px 20px 20px;display:grid;grid-template-columns:minmax(420px,1.15fr) 1fr;gap:16px 8px}
 .detail>*{min-width:0}
 /* the row slides open with a script, the content follows it down */
-.row[open] .detail{animation:detail-in .38s var(--ease)}
-.row.closing .detail{opacity:0;transform:translateY(-8px);transition:opacity .18s,transform .28s var(--ease)}
+.row[open] .detail{animation:detail-in calc(.38s*var(--t)) var(--ease)}
+.row.closing .detail{opacity:0;transform:translateY(-8px);transition:opacity calc(.18s*var(--t)),transform calc(.28s*var(--t)) var(--ease)}
 @keyframes detail-in{from{opacity:0;transform:translateY(-12px)}}
-.row[open] .spark svg{animation:draw .7s .1s var(--ease) backwards}
+.row[open] .spark svg{animation:draw calc(.7s*var(--t)) calc(.1s*var(--t)) var(--ease) backwards}
 @keyframes draw{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 .d-head{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:12px}
 .facts{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -335,10 +365,10 @@ html:not(.js) .js-only{display:none}
 
 /* buttons */
 .btn{height:42px;padding:0 20px;border-radius:var(--r-pill);font:inherit;font-weight:500;display:inline-flex;align-items:center;gap:8px;
-  border:1px solid transparent;text-decoration:none;white-space:nowrap;cursor:pointer;transition:background .15s,border-color .15s,transform .15s var(--ease)}
+  border:1px solid transparent;text-decoration:none;white-space:nowrap;cursor:pointer;transition:background calc(.15s*var(--t)),border-color calc(.15s*var(--t)),transform calc(.15s*var(--t)) var(--ease)}
 .btn:hover{transform:translateY(-1px)}
 .btn:active{transform:scale(.97)}
-.btn svg{transition:transform .3s var(--ease)}
+.btn svg{transition:transform calc(.3s*var(--t)) var(--ease)}
 .btn-primary:hover svg{transform:rotate(90deg)}
 .btn-ghost:hover svg{transform:translateX(2px)}
 .btn:focus-visible{border-radius:var(--r-pill)}
@@ -355,7 +385,7 @@ html:not(.js) .js-only{display:none}
 /* dashboard */
 .page-h{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:28px}
 .dhead,.drow{display:grid;grid-template-columns:24px minmax(190px,1.1fr) minmax(200px,1.6fr) 64px 124px 72px;gap:20px;align-items:center;padding:0 20px 0 12px}
-.drow{position:relative;min-height:68px;border-radius:20px;transition:background .15s,scale .3s var(--ease),box-shadow .3s var(--ease),z-index 0s .3s}
+.drow{position:relative;min-height:68px;border-radius:20px;transition:background calc(.15s*var(--t)),scale calc(.3s*var(--t)) var(--ease),box-shadow calc(.3s*var(--t)) var(--ease),z-index 0s calc(.3s*var(--t))}
 .drow:hover{background:var(--hover)}
 .grip{display:grid;place-items:center;width:32px;height:44px;margin:0 -4px;padding:0;border:0;border-radius:12px;background:none;color:var(--text-3);cursor:grab;touch-action:none}
 .grip:hover{color:var(--text)}
@@ -364,12 +394,12 @@ html:not(.js) .grip{visibility:hidden}
 /* a lifted row floats over the others, which glide aside */
 .sorting{user-select:none}
 .sorting *{cursor:grabbing}
-.sorting .drow:not(.lift){background:none;transition:translate .35s var(--ease)}
-.drow.lift{z-index:2;scale:1.02;background:var(--tile);box-shadow:0 0 0 1px var(--line),0 14px 34px rgb(0 0 0/.28);transition:scale .25s var(--ease),box-shadow .25s var(--ease)}
+.sorting .drow:not(.lift){background:none;transition:translate calc(.35s*var(--t)) var(--ease)}
+.drow.lift{z-index:2;scale:1.02;background:var(--tile);box-shadow:0 0 0 1px var(--line),0 14px 34px rgb(0 0 0/.28);transition:scale calc(.25s*var(--t)) var(--ease),box-shadow calc(.25s*var(--t)) var(--ease)}
 /* only a failed save is shown, the rest is for screen readers */
 .toast{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .toast.show{position:fixed;left:calc(50% + var(--rail,0px)/2);bottom:24px;width:max-content;max-width:calc(100vw - 28px);height:auto;padding:12px 20px;transform:translateX(-50%);
-  clip-path:none;white-space:normal;border-radius:var(--r-pill);background:var(--down);color:var(--on-accent);font-weight:500;animation:rise .4s var(--ease)}
+  clip-path:none;white-space:normal;border-radius:var(--r-pill);background:var(--down);color:var(--on-accent);font-weight:500;animation:rise calc(.4s*var(--t)) var(--ease)}
 .c-target{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .c-int{color:var(--text-2)}
 .c-act{text-align:right}
@@ -385,7 +415,7 @@ html:not(.js) .grip{visibility:hidden}
 .form:not(:has(#kind option[value=website]:checked)) .web-only{display:none}
 label{font-weight:500}
 input,select{height:46px;padding:0 18px;border:1px solid var(--edge);border-radius:var(--r-pill);background-color:var(--tile);color:var(--text);font:inherit;
-  transition:border-color .15s,box-shadow .15s}
+  transition:border-color calc(.15s*var(--t)),box-shadow calc(.15s*var(--t))}
 select{appearance:none;padding-right:44px;background-repeat:no-repeat;background-position:right 18px center;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%23868c95' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5l4 4 4-4'/%3E%3C/svg%3E")}
 /* lighter than other grey text, or it looks like something already typed */
@@ -401,7 +431,7 @@ input:focus,select:focus{outline:2px solid transparent;border-radius:var(--r-pil
 .rm{display:inline-flex;align-items:center;gap:8px;min-height:34px;font-weight:400;color:var(--text-2);cursor:pointer}
 .rm input{width:18px;height:18px;margin:0;padding:0;accent-color:var(--up-edge)}
 .pick:not(:has(img)) .rm{display:none}
-.pick .pic img{transition:opacity .25s,transform .3s var(--ease)}
+.pick .pic img{transition:opacity calc(.25s*var(--t)),transform calc(.3s*var(--t)) var(--ease)}
 .pick:has(.rm :checked) .pic img{opacity:0;transform:scale(.6)}
 .hint{margin:0;font-size:13.5px;color:var(--text-3)}
 code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--tile);color:var(--text-2);padding:2px 7px;border-radius:8px}
@@ -421,21 +451,21 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 .alerts [hidden]{display:none}
 .alerts>#remove{display:none}
 .power{padding:22px 28px;display:flex;align-items:center;justify-content:space-between;gap:24px}
-.switch{flex:none;width:60px;height:34px;padding:4px;border:1px solid var(--edge);border-radius:var(--r-pill);background:var(--tile);cursor:pointer;transition:background .35s var(--ease),border-color .35s var(--ease)}
-.switch i{display:block;width:24px;height:24px;border-radius:50%;background:var(--unknown);transition:transform .35s var(--ease),background .35s var(--ease)}
+.switch{flex:none;width:60px;height:34px;padding:4px;border:1px solid var(--edge);border-radius:var(--r-pill);background:var(--tile);cursor:pointer;transition:background calc(.35s*var(--t)) var(--ease),border-color calc(.35s*var(--t)) var(--ease)}
+.switch i{display:block;width:24px;height:24px;border-radius:50%;background:var(--unknown);transition:transform calc(.35s*var(--t)) var(--ease),background calc(.35s*var(--t)) var(--ease)}
 .switch[aria-checked=true]{background:var(--accent);border-color:var(--up-edge)}
 .switch[aria-checked=true] i{transform:translateX(26px);background:var(--on-accent)}
 .switch:focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:var(--r-pill)}
 /* one row per channel, the picked one opens */
 .chans{display:grid;gap:8px}
-.chan{border:1px solid var(--line);border-radius:20px;transition:border-color .2s}
+.chan{border:1px solid var(--line);border-radius:20px;transition:border-color calc(.2s*var(--t))}
 .chan:has([name=channel]:checked){border-color:var(--edge)}
 .chan-h{display:flex;align-items:center;gap:14px;min-height:60px;padding:0 20px;border-radius:20px;cursor:pointer}
 .chan-h:hover{background:var(--tile)}
 /* drawn here, because the browser's own one has no dark dot on lime */
-.chan-h input{flex:none;appearance:none;display:grid;place-items:center;width:22px;height:22px;margin:0;padding:0;cursor:pointer;transition:background .3s,border-color .3s,box-shadow .15s}
+.chan-h input{flex:none;appearance:none;display:grid;place-items:center;width:22px;height:22px;margin:0;padding:0;cursor:pointer;transition:background calc(.3s*var(--t)),border-color calc(.3s*var(--t)),box-shadow calc(.15s*var(--t))}
 .chan-h input:checked{background:var(--accent);border-color:var(--up-edge)}
-.chan-h input::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--on-accent);transform:scale(0);transition:transform .3s var(--ease)}
+.chan-h input::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--on-accent);transform:scale(0);transition:transform calc(.3s*var(--t)) var(--ease)}
 .chan-h input:checked::before{transform:none}
 /* high contrast mode drops the colours, and the dot with them */
 @media (forced-colors:active){.chan-h input{appearance:auto}}
@@ -449,7 +479,7 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 /* One closes while the other opens, both by the same amount at any time. A
    closed one is hidden, so Tab skips it. */
 .panel{display:grid;grid-template-rows:0fr;visibility:hidden;opacity:0;
-  transition:grid-template-rows .45s var(--ease),opacity .3s,visibility .45s}
+  transition:grid-template-rows calc(.45s*var(--t)) var(--ease),opacity calc(.3s*var(--t)),visibility calc(.45s*var(--t))}
 .chan:has([name=channel]:checked) .panel{grid-template-rows:1fr;visibility:visible;opacity:1}
 .panel-in{display:grid;gap:22px;min-height:0;overflow:hidden;padding:0 20px}
 /* room below, as part of the content so it folds away too */
@@ -461,7 +491,7 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 /* Save comes first in the page, because Enter presses the first button */
 .alerts .actions{flex-direction:row-reverse;justify-content:flex-start}
 .ideas{display:grid;gap:8px}
-.idea{display:grid;gap:4px;padding:14px 18px;border:1px solid var(--line);border-radius:var(--r-tile);background:var(--tile);color:var(--text-2);font:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer;transition:border-color .15s,color .15s}
+.idea{display:grid;gap:4px;padding:14px 18px;border:1px solid var(--line);border-radius:var(--r-tile);background:var(--tile);color:var(--text-2);font:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer;transition:border-color calc(.15s*var(--t)),color calc(.15s*var(--t))}
 .idea:hover{border-color:var(--edge);color:var(--text)}
 .idea:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 .fills{display:grid;gap:10px}
@@ -473,13 +503,13 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 .steps li::before{content:counter(n);width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13.5px;font-weight:500;background:light-dark(#e1e3e7,#3d424a);color:var(--text)}
 .steps b{color:var(--text);font-weight:500}
 /* waiting for the first message to the bot */
-.find{display:flex;align-items:center;gap:12px;padding:14px 18px;border-radius:var(--r-tile);background:var(--tile);animation:detail-in .4s var(--ease)}
+.find{display:flex;align-items:center;gap:12px;padding:14px 18px;border-radius:var(--r-tile);background:var(--tile);animation:detail-in calc(.4s*var(--t)) var(--ease)}
 .find i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--slow);animation:wait 1.2s ease-in-out infinite alternate}
-.find.found i{background:var(--up);animation:pop .4s var(--ease)}
+.find.found i{background:var(--up);animation:pop calc(.4s*var(--t)) var(--ease)}
 .find.failed i{background:var(--down-b);animation:none}
 @keyframes wait{to{opacity:.3;transform:scale(.7)}}
-.result{margin:0;padding:14px 18px 14px 40px;position:relative;border-radius:var(--r-tile);background:var(--tile);overflow-wrap:anywhere;animation:detail-in .4s var(--ease)}
-.result::before{content:"";position:absolute;left:18px;top:20px;width:10px;height:10px;border-radius:50%;background:var(--down-b);animation:pop .4s var(--ease)}
+.result{margin:0;padding:14px 18px 14px 40px;position:relative;border-radius:var(--r-tile);background:var(--tile);overflow-wrap:anywhere;animation:detail-in calc(.4s*var(--t)) var(--ease)}
+.result::before{content:"";position:absolute;left:18px;top:20px;width:10px;height:10px;border-radius:50%;background:var(--down-b);animation:pop calc(.4s*var(--t)) var(--ease)}
 .result.ok::before{background:var(--up)}
 .btn:disabled{opacity:.6;cursor:default;transform:none}
 
@@ -583,36 +613,39 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
    and the charts draw themselves. Only the first rows, the list can have
    thousands. The script marks blocks as "unseen" until they're scrolled into
    view, so without it nothing stays hidden. */
-.enter main>*,.enter .row:nth-child(-n+14),.enter .drow:nth-child(-n+14){animation:rise .5s var(--ease) backwards}
-.enter main>:nth-child(2){animation-delay:.05s}.enter main>:nth-child(3){animation-delay:.1s}
-.enter main>:nth-child(4){animation-delay:.15s}.enter main>:nth-child(n+5){animation-delay:.2s}
-.enter :is(.row,.drow):nth-child(3){animation-delay:.05s}.enter :is(.row,.drow):nth-child(4){animation-delay:.1s}
-.enter :is(.row,.drow):nth-child(5){animation-delay:.15s}.enter :is(.row,.drow):nth-child(6){animation-delay:.2s}
-.enter :is(.row,.drow):nth-child(7){animation-delay:.25s}.enter :is(.row,.drow):nth-child(n+8){animation-delay:.3s}
+.enter main>*,.enter .row:nth-child(-n+14),.enter .drow:nth-child(-n+14){animation:rise calc(.5s*var(--t)) var(--ease) backwards}
+.enter main>:nth-child(2){animation-delay:calc(.05s*var(--t))}.enter main>:nth-child(3){animation-delay:calc(.1s*var(--t))}
+.enter main>:nth-child(4){animation-delay:calc(.15s*var(--t))}.enter main>:nth-child(n+5){animation-delay:calc(.2s*var(--t))}
+.enter :is(.row,.drow):nth-child(3){animation-delay:calc(.05s*var(--t))}.enter :is(.row,.drow):nth-child(4){animation-delay:calc(.1s*var(--t))}
+.enter :is(.row,.drow):nth-child(5){animation-delay:calc(.15s*var(--t))}.enter :is(.row,.drow):nth-child(6){animation-delay:calc(.2s*var(--t))}
+.enter :is(.row,.drow):nth-child(7){animation-delay:calc(.25s*var(--t))}.enter :is(.row,.drow):nth-child(n+8){animation-delay:calc(.3s*var(--t))}
 @keyframes rise{from{opacity:0;transform:translateY(16px)}}
-.enter .cat{animation:cat-in .6s var(--ease) backwards}
+.enter .cat{animation:cat-in calc(.6s*var(--t)) var(--ease) backwards}
 @keyframes cat-in{from{opacity:0;transform:scale(.8) rotate(-6deg)}}
 /* The invite cat peeks up into its box. Only this one: the other cats
    animate the same layers on their own, and this would stop that. */
-.enter .cat-invite{overflow:hidden;animation:cat-box .6s cubic-bezier(.4,0,.2,1) backwards}
+.enter .cat-invite{overflow:hidden;animation:cat-box calc(.6s*var(--t)) cubic-bezier(.4,0,.2,1) backwards}
 /* It starts when the box is done, and slows down gently at the end. */
-.enter .cat-invite>g{animation:cat-peek .75s .55s cubic-bezier(.22,1,.36,1) backwards}
+.enter .cat-invite>g{animation:cat-peek calc(.75s*var(--t)) calc(.55s*var(--t)) cubic-bezier(.22,1,.36,1) backwards}
 @keyframes cat-box{from{opacity:0;transform:scale(.96)}}
 @keyframes cat-peek{from{transform:translateY(36px)}}
 /* First the dark strip, then a dot for every check, then each bar grows out
    of its dot, one after the other. The script sets --wait. */
-.enter :is(.row:nth-child(-n+14),.block.seen) .strip{animation:strip-in .6s .1s var(--ease) backwards}
-.enter :is(.row:nth-child(-n+14),.block.seen) .bars{animation:draw .8s .5s ease-in-out backwards}
-.enter :is(.row:nth-child(-n+14),.block.seen) .bars i:not(.b-empty){animation:grow .8s calc(1.2s + var(--wait,0ms)) cubic-bezier(.4,0,.2,1) backwards}
+.enter :is(.row:nth-child(-n+14),.block.seen) .strip{animation:strip-in calc(.6s*var(--t)) calc(.1s*var(--t)) var(--ease) backwards}
+.enter :is(.row:nth-child(-n+14),.block.seen) .bars{animation:draw calc(.8s*var(--t)) calc(.5s*var(--t)) ease-in-out backwards}
+.enter :is(.row:nth-child(-n+14),.block.seen) .bars i:not(.b-empty){animation:grow calc(.8s*var(--t)) calc((1.2s + var(--wait,0ms))*var(--t)) cubic-bezier(.4,0,.2,1) backwards}
 @keyframes grow{from{clip-path:inset(calc(50% - 2px) 0 round 2px);background:var(--bar-empty)}to{clip-path:inset(0 round 2px)}}
 @keyframes strip-in{from{opacity:0;clip-path:inset(0 100% 0 0 round 14px)}to{clip-path:inset(0 round 14px)}}
-.enter .meter i{animation:fill 1.1s .2s var(--ease) backwards}
+.enter .meter i{animation:fill calc(1.1s*var(--t)) calc(.2s*var(--t)) var(--ease) backwards}
 @keyframes fill{from{width:0}}
 .block.unseen :is(.spark svg,.strip){clip-path:inset(0 100% 0 0)}
-.enter .block.seen .spark svg{animation:draw 1.2s var(--ease) backwards}
-@media (prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation:none!important;transition:none!important}
-}
+.enter .block.seen .spark svg{animation:draw calc(1.2s*var(--t)) var(--ease) backwards}
+/* Animations off, see ckMotion. */
+.still,.still *,.still *::before,.still *::after{animation:none!important;transition:none!important}
+/* The happy cat is made of moving layers. These are its still picture, the same as in its SVG. */
+.still .cat-draw .r-tail-t1,.still .cat-draw .r-eyes-open,.still .cat-draw .r-cray-da{visibility:visible}
+/* Without scripts there's no motion setting, only the system's. */
+@media (prefers-reduced-motion:reduce){html:not(.js) *,html:not(.js) *::before,html:not(.js) *::after{animation:none!important;transition:none!important}/* no motion setting */}
 </style>{{end}}
 
 {{/* A monitor's round picture, or its first letter. The letter is under the
@@ -673,7 +706,7 @@ pages have no version, so nothing shows there. */}}
     if(!on||old===on||!old.offsetWidth||!on.offsetWidth)return;
     var a=old.getBoundingClientRect(),b=on.getBoundingClientRect();
     on.animate({translate:[(a.left-b.left)+"px","0px"],width:[a.width+"px",b.width+"px"]},
-      {duration:450,easing:"cubic-bezier(.2,.8,.2,1)",pseudoElement:"::before"});
+      {duration:ckMotion.ms(450),easing:"cubic-bezier(.2,.8,.2,1)",pseudoElement:"::before"});
   })();
   </script>{{end}}
   <div class="top-r">
@@ -721,7 +754,9 @@ settings-script then sends them without leaving the page. */}}
   <div class="set-main">
   <section data-pane="general">
   <h3>General</h3>
-  <div class="set-row js-only"><span><b>Theme</b><span class="dim">Match system, light or dark</span></span>{{template "theme"}}</div>
+  <div class="set-row js-only" data-local="theme"><span><b>Theme</b><span class="dim">Match system, light or dark</span></span>{{template "theme"}}</div>
+  <div class="set-row js-only" data-local="motion"><span><b>Animations</b><span class="dim">Movement when pages and rows open</span></span><button type="button" class="switch" role="switch" aria-checked="true" aria-label="Animations"><i></i></button></div>
+  <div class="set-row js-only" data-local="speed"><span><b>Animation speed</b><span class="dim">How fast things move</span></span><div class="seg" role="radiogroup" aria-label="Animation speed"><i aria-hidden="true"></i><button type="button" role="radio" data-speed="slow" aria-checked="false">Slow</button><button type="button" role="radio" data-speed="normal" aria-checked="true">Normal</button><button type="button" role="radio" data-speed="fast" aria-checked="false">Fast</button></div></div>
   {{if .Internet}}
   <form method="post" action="/admin/internet" class="set-row">
     <input type="hidden" name="back" value="{{.Back}}">
@@ -764,7 +799,7 @@ pins still work as plain forms. */}}
 {{define "rail-script"}}<script>
 (function(){
   var d=document.documentElement,rail=document.querySelector(".rail"),fold=rail.querySelector(".rail-fold"),
-    still=matchMedia("(prefers-reduced-motion: reduce)"),ease="cubic-bezier(.2,.8,.2,1)",saving=Promise.resolve(),waiting=0,saved;
+    ease="cubic-bezier(.2,.8,.2,1)",saving=Promise.resolve(),waiting=0,saved;
   function mark(){
     var open=!d.classList.contains("rail-small");
     fold.setAttribute("aria-expanded",open);fold.title=open?"Retract the sidebar":"Extend the sidebar";
@@ -778,8 +813,8 @@ pins still work as plain forms. */}}
 
   function move(el,frames,ms,then){
     el.getAnimations().forEach(function(a){a.cancel()});
-    if(still.matches){if(then)then();return}
-    var a=el.animate(frames,{duration:ms,easing:ease,fill:then?"forwards":"none"});
+    if(!ckMotion.on()){if(then)then();return}
+    var a=el.animate(frames,{duration:ckMotion.ms(ms),easing:ease,fill:then?"forwards":"none"});
     // Held at the last frame until the tab is hidden, or it would flash back.
     if(then)a.onfinish=function(){then();a.cancel()};
   }
@@ -858,6 +893,20 @@ Also opens the popup once for each new version. */}}
     if(closed!==v)pop.showModal();
   }
   if(pop)offer();
+  // The animation rows. A change shows right away, on the switch itself.
+  var moves=menu.querySelector("[data-local=motion] .switch"),speeds=menu.querySelectorAll(".seg button");
+  function markMotion(){
+    moves.setAttribute("aria-checked",ckMotion.on());
+    speeds.forEach(function(b){
+      b.setAttribute("aria-checked",b.dataset.speed===document.documentElement.dataset.speed);
+      b.disabled=!ckMotion.on();
+    });
+  }
+  moves.addEventListener("click",function(){ckMotion.turn(!ckMotion.on());markMotion()});
+  speeds.forEach(function(b){b.addEventListener("click",function(){ckMotion.pace(b.dataset.speed);markMotion()})});
+  // The system's setting can change while the page is open.
+  menu.addEventListener("beforetoggle",markMotion);
+  markMotion();
   menu.addEventListener("click",function(e){
     if(pop&&e.target.closest("[data-news]")){menu.hidePopover();pop.showModal()}
   });
@@ -896,11 +945,11 @@ Also opens the popup once for each new version. */}}
   // Everything but the switches is swapped for the new section. A switch
   // stays the same element, or its slide would be cut off halfway: its
   // form is matched to the new one by where it posts, and kept in place.
-  // The theme switch isn't in a form and stays too, it only lives in the browser.
+  // Rows with data-local stay too: they only live in the browser.
   function swap(pane,fresh){
     var kept=[],nodes=Array.from(fresh.children).map(function(n){
-      var theme=n.querySelector(".theme")&&pane.querySelector(".theme");
-      if(theme){kept.push(theme.parentNode);return theme.parentNode}
+      var local=n.dataset.local&&pane.querySelector('[data-local="'+n.dataset.local+'"]');
+      if(local){kept.push(local);return local}
       var old=n.matches("form")&&pane.querySelector('form[action="'+n.getAttribute("action")+'"]'),
         a=old&&old.querySelector(".switch"),b=n.querySelector(".switch");
       if(!a||!b)return n;
@@ -967,14 +1016,14 @@ Also opens the popup once for each new version. */}}
   function counter(unit){
     var text=unit.previousSibling,el=unit.parentNode,final=text&&text.data,to=Number(final);
     if(!final||isNaN(to))return function(){};
-    var decimals=(final.split(".")[1]||"").length,start;
+    var decimals=(final.split(".")[1]||"").length,ms=ckMotion.ms(1100),start;
     // Keeps its width, or everything next to it would move along.
     el.style.minWidth=el.getBoundingClientRect().width+"px";
     if(getComputedStyle(el).display==="inline")el.style.display="inline-block";
     text.data=(0).toFixed(decimals);
     function step(now){
       start=start||now;
-      var t=Math.min((now-start)/1100,1);
+      var t=Math.min((now-start)/ms,1);
       text.data=t<1?(to*(1-Math.pow(1-t,4))).toFixed(decimals):final;
       if(t<1)requestAnimationFrame(step);else el.style.minWidth="";
     }
@@ -1006,7 +1055,7 @@ Also opens the popup once for each new version. */}}
 {{define "theme-script"}}<script>
 // Theme switch: system, light or dark, saved in localStorage.
 (function(){
-  var d=document.documentElement,reduce=matchMedia("(prefers-reduced-motion: reduce)");
+  var d=document.documentElement;
   function mark(){document.querySelectorAll(".theme button").forEach(function(b){b.setAttribute("aria-checked",String(b.dataset.theme===d.dataset.pref));});}
   function apply(p){
     d.dataset.pref=p;d.classList.add("theme-pop");
@@ -1017,7 +1066,7 @@ Also opens the popup once for each new version. */}}
   document.addEventListener("click",function(e){
     var b=e.target.closest(".theme button");if(!b||b.dataset.theme===d.dataset.pref)return;
     var p=b.dataset.theme;
-    if(!document.startViewTransition||reduce.matches){apply(p);return;}
+    if(!document.startViewTransition||!ckMotion.on()){apply(p);return;}
     // The circle grows from the button until it covers the farthest corner.
     var r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
     d.style.setProperty("--vx",x+"px");d.style.setProperty("--vy",y+"px");
