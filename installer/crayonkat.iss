@@ -43,7 +43,7 @@ DefaultDirName={userpf}\CrayonKat
 DisableDirPage=yes
 ; One Start menu entry, no folder for it.
 DisableProgramGroupPage=yes
-; Welcome, license, shortcuts, then the Next button says Install. Inno Setup
+; Welcome, when it goes online, license, shortcuts, then the Next button says Install. Inno Setup
 ; still shows the Ready page when no page came before it, as on an update, so
 ; there's always one Install click before files change.
 DisableWelcomePage=no
@@ -93,8 +93,6 @@ UninstallAppRunningError=CrayonKat is still running.%n%nClose its window. If its
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-; The cat on the first page, see AddCat.
-Source: "cat.bmp"; Flags: dontcopy
 Source: "{#AppExe}"; DestDir: "{app}"; DestName: "CrayonKat.exe"; Flags: ignoreversion
 
 [Icons]
@@ -117,84 +115,10 @@ Type: files; Name: "{app}\CrayonKat.exe.ready"
 var
   Installed: Boolean;
   InstalledVersion: String;
-  Cat: TBitmapImage;
-  CatStep: Integer;
-  CatTimer: LongWord;
+  OnlinePage: TWizardPage;
 
 const
-  // cat.bmp has the frames of the app's happy cat, one under the other,
-  // CatSize pixels each. Every letter is a frame, A is the first one.
-  CatSize = 36;
-  CatFrames = 17;
-  CatOrder = 'ABACDCABECDCABACFFGGHIIIJJKLMNOOPNADAQADDCABACDC';
-  CatPause = 250;
-  Lime = $3DF2B5; // blue, green, red
   GitHub = 'https://github.com/aL3xyy/crayonkat';
-
-function SetTimer(Wnd, ID, Elapse, Proc: LongWord): LongWord; external 'SetTimer@user32.dll stdcall';
-function KillTimer(Wnd, ID: LongWord): Boolean; external 'KillTimer@user32.dll stdcall';
-function SystemParametersInfo(Action, Param: LongWord; var Value: Integer; WinIni: LongWord): Boolean; external 'SystemParametersInfoW@user32.dll stdcall';
-
-function SetStretchBltMode(DC: LongWord; Mode: Integer): Integer; external 'SetStretchBltMode@gdi32.dll stdcall';
-function StretchBlt(ToDC: LongWord; X, Y, W, H: Integer; FromDC: LongWord; FromX, FromY, FromW, FromH: Integer; How: LongWord): Boolean; external 'StretchBlt@gdi32.dll stdcall';
-
-// NextCatFrame slides the long picture up behind its small window.
-procedure NextCatFrame(Wnd, Msg, ID, Time: LongWord);
-begin
-  if WizardForm.CurPageID <> wpWelcome then
-    Exit;
-  CatStep := (CatStep + 1) mod Length(CatOrder);
-  Cat.Top := -(Ord(CatOrder[CatStep + 1]) - Ord('A')) * (Cat.Height div CatFrames);
-end;
-
-procedure AddCat;
-var
-  Side, Frame: TPanel;
-  Small: TBitmap;
-  Size, Moving: Integer;
-begin
-  Side := TPanel.Create(WizardForm);
-  Side.Parent := WizardForm.WelcomePage;
-  Side.BevelOuter := bvNone;
-  Side.ParentBackground := False;
-  Side.Color := Lime;
-  Side.SetBounds(WizardForm.WizardBitmapImage.Left, WizardForm.WizardBitmapImage.Top, WizardForm.WizardBitmapImage.Width, WizardForm.WizardBitmapImage.Height);
-  Side.Anchors := WizardForm.WizardBitmapImage.Anchors;
-
-  // Whole multiples only, so every pixel of the cat stays a sharp square.
-  Size := CatSize * (Side.Width div (CatSize + 4));
-  Frame := TPanel.Create(WizardForm);
-  Frame.Parent := Side;
-  Frame.BevelOuter := bvNone;
-  Frame.ParentBackground := False;
-  Frame.Color := Lime;
-  Frame.SetBounds((Side.Width - Size) div 2, Side.Height - Size, Size, Size);
-  Frame.Anchors := [akLeft, akBottom];
-
-  ExtractTemporaryFile('cat.bmp');
-  Cat := TBitmapImage.Create(WizardForm);
-  Cat.Parent := Frame;
-  // Stretch would blur the pixels and mix in the frames next to this one, so
-  // the picture is made bigger here, without smoothing.
-  Small := TBitmap.Create;
-  try
-    Small.LoadFromFile(ExpandConstant('{tmp}\cat.bmp'));
-    Cat.Bitmap.Width := Size;
-    Cat.Bitmap.Height := Size * CatFrames;
-    SetStretchBltMode(Cat.Bitmap.Canvas.Handle, 3); // COLORONCOLOR
-    StretchBlt(Cat.Bitmap.Canvas.Handle, 0, 0, Size, Size * CatFrames, Small.Canvas.Handle, 0, 0, Small.Width, Small.Height, $00CC0020);
-  finally
-    Small.Free;
-  end;
-  Cat.SetBounds(0, 0, Size, Size * CatFrames);
-
-  // Windows can turn animations off (SPI_GETCLIENTAREAANIMATION). Then the
-  // cat sits still.
-  Moving := 1;
-  if SystemParametersInfo($1042, 0, Moving, 0) and (Moving = 0) then
-    Exit;
-  CatTimer := SetTimer(0, 0, CatPause, CreateCallback(@NextCatFrame));
-end;
 
 procedure OpenLink(Sender: TObject);
 var
@@ -203,30 +127,38 @@ begin
   ShellExecAsOriginalUser('open', TNewStaticText(Sender).Hint, '', '', SW_SHOWNORMAL, ewNoWait, Failed);
 end;
 
-// AddText puts a text under the one before it and moves Y below it.
-function AddText(var Y: Integer; Text: String; Gap: Integer): TNewStaticText;
+// AddText puts a text on the page, under the one before it, and moves Y below it.
+function AddText(Page: TWinControl; Left, Width: Integer; var Y: Integer; Text: String; Gap: Integer): TNewStaticText;
 begin
   Result := TNewStaticText.Create(WizardForm);
-  Result.Parent := WizardForm.WelcomePage;
+  Result.Parent := Page;
   Result.AutoSize := False;
   Result.WordWrap := True;
-  Result.SetBounds(WizardForm.WelcomeLabel2.Left, Y, WizardForm.WelcomeLabel2.Width, ScaleY(13));
+  Result.SetBounds(Left, Y, Width, ScaleY(13));
   Result.Caption := Text;
   Result.AdjustHeight;
   Y := Y + Result.Height + ScaleY(Gap);
 end;
 
-procedure AddPoint(var Y: Integer; Title, Text: String);
+// AddWelcome is AddText for the first page, next to the cats.
+function AddWelcome(var Y: Integer; Text: String; Gap: Integer): TNewStaticText;
 begin
-  AddText(Y, Title, 2).Font.Style := [fsBold];
-  AddText(Y, Text, 12);
+  Result := AddText(WizardForm.WelcomePage, WizardForm.WelcomeLabel2.Left, WizardForm.WelcomeLabel2.Width, Y, Text, Gap);
 end;
 
-procedure AddLink(var Y: Integer; Text, Address: String);
+procedure AddPoint(var Y: Integer; Title, Text: String);
+begin
+  AddWelcome(Y, Title, 2).Font.Style := [fsBold];
+  AddWelcome(Y, Text, 10);
+end;
+
+// AddLink puts a link at Left, and moves Left to where the next one goes.
+procedure AddLink(var Left: Integer; Y: Integer; Text, Address: String);
 var
   Link: TNewStaticText;
 begin
-  Link := AddText(Y, Text, 4);
+  Link := AddWelcome(Y, Text, 0);
+  Link.Left := Left;
   Link.WordWrap := False;
   Link.AutoSize := True;
   Link.Font.Color := clHotLight;
@@ -234,30 +166,39 @@ begin
   Link.Cursor := crHand;
   Link.Hint := Address;
   Link.OnClick := @OpenLink;
+  Left := Left + Link.Width + ScaleX(16);
+end;
+
+procedure AddOnline(var Y: Integer; Title, Text: String);
+begin
+  AddText(OnlinePage.Surface, 0, OnlinePage.SurfaceWidth, Y, Title, 2).Font.Style := [fsBold];
+  AddText(OnlinePage.Surface, 0, OnlinePage.SurfaceWidth, Y, Text, 9);
 end;
 
 procedure InitializeWizard;
 var
-  Y: Integer;
+  X, Y: Integer;
 begin
-  AddCat;
   WizardForm.WelcomeLabel1.Caption := 'Welcome to CrayonKat';
   WizardForm.WelcomeLabel1.AdjustHeight;
   WizardForm.WelcomeLabel2.Visible := False;
-  Y := WizardForm.WelcomeLabel1.Top + WizardForm.WelcomeLabel1.Height + ScaleY(10);
-  AddText(Y, 'See if the lag is your WiFi, your provider or the game server, and know when a website goes down.', 16);
-  AddPoint(Y, 'Runs on your PC', 'Your monitors and history stay on this computer. No account, no ads, no tracking.');
-  AddPoint(Y, 'Nothing hidden', 'It goes online only for its checks, game server info, updates and alerts you set up. All the code is open source, so anyone can look.');
-  AddPoint(Y, 'Found a problem or want a feature?', 'Tell me on GitHub.');
-  Y := Y - ScaleY(6);
-  AddLink(Y, 'Report a problem or ask for a feature', GitHub + '/issues');
-  AddLink(Y, 'See the code', GitHub);
-end;
+  Y := WizardForm.WelcomeLabel1.Top + WizardForm.WelcomeLabel1.Height + ScaleY(8);
+  AddPoint(Y, 'What it does', 'It''s a network monitoring tool. It watches your websites, ports and game servers, helps you find out what''s wrong, and alerts you. You can change your DNS and combine internet connections too.');
+  AddPoint(Y, 'Made for gamers too', 'The Connection page shows how your internet is doing, when it''s best and when it gets unstable. Over 200 game servers are built in.');
+  AddPoint(Y, 'Light, and yours to change', 'Close the window and it keeps running in the Windows tray, next to the clock, with about 60 MB of memory and almost no CPU. Change the theme, colors and layout, and turn the animated cat on or off.');
+  AddPoint(Y, 'Can I trust it?', 'All the code is open source, so anyone can check what it does. No account, no ads, no tracking, and your data stays on this PC. It installs without admin rights and refuses fake updates.');
+  AddWelcome(Y, 'Found a bug or missing a feature?', 3).Font.Style := [fsBold];
+  X := WizardForm.WelcomeLabel2.Left;
+  AddLink(X, Y, 'Tell me on GitHub', GitHub + '/issues');
+  AddLink(X, Y, 'Read the code', GitHub);
 
-procedure DeinitializeSetup;
-begin
-  if CatTimer <> 0 then
-    KillTimer(0, CatTimer);
+  // Keep it true: a new feature that goes online belongs here too.
+  OnlinePage := CreateCustomPage(wpWelcome, 'When it goes online, and why', 'CrayonKat collects nothing about you. It only connects for this:');
+  Y := 0;
+  AddOnline(Y, 'To check your websites', 'It opens the sites and servers you add, as often as you choose. It also tests Cloudflare and Google, to know if your own internet is down.');
+  AddOnline(Y, 'To watch your connection', 'Once you turn on the Connection page, it pings your router, Cloudflare or Google and game servers every second: Valorant, CS2, Call of Duty, Fortnite, PUBG, Rainbow Six Siege, Marvel Rivals, The Finals, Deadlock and Team Fortress 2. If a game''s own servers don''t answer pings, it uses one from Amazon or Valve nearby. Valve and Riot also tell it new addresses and known problems.');
+  AddOnline(Y, 'To stay up to date', 'It asks GitHub every 6 hours if there''s a new version. You can turn that off in Settings.');
+  AddOnline(Y, 'Only when you use it', 'Alerts go to the service you set up, like Discord or Telegram. Slack and others are coming. Speed tests and WARP use Cloudflare, Net Fusion tests your lines with Cloudflare and Google, and the DNS page uses Cloudflare, Google and Quad9. Your provider''s name comes from Cloudflare and Team Cymru, who gets part of your IP address for it.');
 end;
 
 function UninstallKey: String;
@@ -319,7 +260,7 @@ end;
 // shortcut questions again, only the Ready page with its Install button.
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := Installed and ((PageID = wpWelcome) or (PageID = wpLicense) or (PageID = wpSelectTasks));
+  Result := Installed and ((PageID = wpWelcome) or (PageID = OnlinePage.ID) or (PageID = wpLicense) or (PageID = wpSelectTasks));
 end;
 
 // The monitors and the history aren't in the program folder, so uninstalling

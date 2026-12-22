@@ -45,15 +45,16 @@ Cost: Inno Setup 6.3 or newer has to be installed on the release laptop once, an
 
 ## What the wizard looks like
 
-1. **Welcome:** what CrayonKat does, where the data stays, when it goes online, and links to the code and the issues page. The app's happy cat moves on the side, and sits still when animations are off in Windows. The text doesn't say that nothing leaves the PC, because pings, update checks and alerts do.
-2. **License:** the MIT text from `LICENSE`, "I accept" has to be picked to go on
-3. **Shortcuts:** "Create a desktop shortcut", off by default
-4. **Installing:** a progress bar. It's one file, so it takes a few seconds.
-5. **Finish:** "Start CrayonKat" ticked
+1. **Welcome:** what CrayonKat does, why to trust it, and links to the code and the issues page. On the side the white cat looks up at the black one. It's a plain picture: an animation needed 60 lines of code in the setup.
+2. **When it goes online, and why:** every company CrayonKat talks to, and for what. It doesn't say that nothing leaves the PC, because pings, update checks and alerts do. A new feature that goes online has to be added here.
+3. **License:** the MIT text from `LICENSE`, "I accept" has to be picked to go on
+4. **Shortcuts:** "Create a desktop shortcut", off by default
+5. **Installing:** a progress bar. It's one file, so it takes a few seconds.
+6. **Finish:** "Start CrayonKat" ticked
 
 The folder page is hidden. Almost nobody changes it, and a folder without write access would break updates.
 
-**Running the setup again over an install** skips the welcome, license and shortcut pages. It shows only "Ready to Install" with an Install button: Inno Setup always shows that page when no page came before it, so nothing changes without one click.
+**Running the setup again over an install** skips the welcome, online, license and shortcut pages. It shows only "Ready to Install" with an Install button: Inno Setup always shows that page when no page came before it, so nothing changes without one click.
 
 **If CrayonKat is running,** the setup and the uninstaller ask to close it first. CrayonKat makes a named mutex, `CrayonKat`, once it has the port, and Inno Setup looks for that name. Windows removes it when the program ends, even after a crash. Quitting CrayonKat yourself stops it the normal way, so the history is saved. Its window may be closed while it still runs, so the message says where Quit is. Letting the setup close it through the Restart Manager would be one click less, but how CrayonKat's window reacts to that hasn't been tried, and the history file is open.
 
