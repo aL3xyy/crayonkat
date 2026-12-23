@@ -2,6 +2,14 @@
 
 The points of a version show up in the update popup, so keep them short, in plain words and without formatting.
 
+## v0.6.0
+
+- Added ntfy as an alert channel, to receive alerts as push notifications on your phone
+- Redesigned the Alerts page, where every channel now explains what it does and stays closed until you select it
+- Improved the texts throughout the app to explain more clearly what each feature does
+- Improved alert messages, which now describe the cause in plain words, such as "no answer in time"
+- Corrected the information about looking up your provider's name, which also sends part of your IP address to Team Cymru
+
 ## v0.5.1
 
 - Fixed the tray icon, which often did not open the window on a left click
