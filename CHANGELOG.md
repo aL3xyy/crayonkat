@@ -2,6 +2,11 @@
 
 The points of a version show up in the update popup, so keep them short, in plain words and without formatting.
 
+## v0.5.1
+
+- Fixed the tray icon, which often did not open the window on a left click
+- Added webhooks as an alert channel, to send alerts as JSON to any other service
+
 ## v0.5.0
 
 - Added Slack as an alert channel, alongside Discord and Telegram
