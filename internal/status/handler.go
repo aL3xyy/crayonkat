@@ -37,7 +37,7 @@ var fontFiles embed.FS
 // for times on the Connection page.
 var templates = template.Must(template.New("").
 	Funcs(template.FuncMap{"path": url.PathEscape, "units": units, "initial": initial, "logo": logo,
-		"pingColor": pingColor, "jitterColor": jitterColor, "colored": colored, "label": update.Label,
+		"pingColor": pingColor, "jitterColor": jitterColor, "colored": colored, "label": update.Label, "cf": colorCloudflare,
 		"looks": func() []look { return looks }, "colors": func() []swatch { return colors }}).
 	ParseFS(templateFiles, "*.html"))
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -224,5 +225,77 @@ func TestOwnDNSOnPage(t *testing.T) {
 	d.status.Note = "It works, but there's no answer from 192.168.1.4."
 	if body := do(h, "GET", "/admin/dns/part", nil).Body.String(); !strings.Contains(body, "no answer from 192.168.1.4.") {
 		t.Errorf("the note is missing: %s", body)
+	}
+}
+
+func TestDNSTiles(t *testing.T) {
+	m, _, _ := newTestMonitors(t)
+	d := &fakeDNS{status: dns.Status{Card: "Ethernet", Mode: dns.OnlyTLS, Modes: []dns.Mode{dns.Off, dns.OnlyHTTPS, dns.OnlyTLS}, Choices: []dns.Choice{
+		{ID: dns.Auto, Name: "Automatic"}, {ID: "cloudflare", Name: "Cloudflare", On: true}, {ID: "google", Name: "Google"}, {ID: "quad9", Name: "Quad9"},
+		{ID: "my-a", Name: "My Cloudflare <3", Saved: true},
+	}}}
+	f := &fakeTunnel{status: tunnel.Status{State: tunnel.Off}}
+	h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), DNS: d, Tunnel: f})
+	body := do(h, "GET", "/admin/dns/part", nil).Body.String()
+	// Eight modes in five tiles, and only the one with TLS is on.
+	if n := strings.Count(body, `class="tile mode`); n != 5 {
+		t.Errorf("%d tiles for the modes, want 5", n)
+	}
+	if n := strings.Count(body, `class="tile mode on"`); n != 1 {
+		t.Errorf("%d of them on, want 1", n)
+	}
+	if n := strings.Count(body, "data-mode="); n != 8 {
+		t.Errorf("%d modes, want 8", n)
+	}
+	for _, want := range []string{`class="logo cloudflare"`, `class="logo google"`, `class="logo quad9"`, `<b><span class="cf">Cloudflare</span></b>`, `goes through <span class="cf">Cloudflare</span>`, "<b>My Cloudflare &lt;3</b>", `id="dns-new"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %q in %s", want, body)
+		}
+	}
+	f.status = tunnel.Status{State: tunnel.On, Mode: tunnel.AllUDP}
+	if body := do(h, "GET", "/admin/dns", nil).Body.String(); !strings.Contains(body, `<h1 id="dns-head">Your traffic goes through <span class="cf">Cloudflare</span></h1>`) {
+		t.Error("the headline isn't colored")
+	}
+}
+
+func TestColorCloudflare(t *testing.T) {
+	if got := colorCloudflare(`<i>Cloudflare's & Cloudflare`); got != `&lt;i&gt;<span class="cf">Cloudflare</span>&#39;s &amp; <span class="cf">Cloudflare</span>` {
+		t.Error(got)
+	}
+}
+
+// Without internet there's no adapter to change, but a DNS can still be saved.
+func TestDNSPageOffline(t *testing.T) {
+	m, _, _ := newTestMonitors(t)
+	d := &fakeDNS{status: dns.Status{Err: errors.New("no internet connection, so there's no DNS to change")}}
+	h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), DNS: d})
+	body := do(h, "GET", "/admin/dns", nil).Body.String()
+	if !strings.Contains(body, `id="dns-new"`) || !strings.Contains(body, "No internet connection") {
+		t.Error("no way to add one, or no reason")
+	}
+	if strings.Contains(body, `id="dns-compare"`) || strings.Contains(body, "Only for ,") {
+		t.Error("nothing to compare")
+	}
+}
+
+// The whole tile is one button on the screen, but not for a screen reader.
+func TestDNSTilesAreDescribed(t *testing.T) {
+	m, _, _ := newTestMonitors(t)
+	d := &fakeDNS{status: dns.Status{Card: "Ethernet", Modes: []dns.Mode{dns.Off, dns.OnlyHTTPS}, Choices: []dns.Choice{{ID: "google", Name: "Google", Timed: true, Time: 12 * time.Millisecond, Fastest: true}}}}
+	h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), DNS: d})
+	body := do(h, "GET", "/admin/dns/part", nil).Body.String()
+	ids := regexp.MustCompile(`aria-describedby="([^"]+)"`).FindAllStringSubmatch(body, -1)
+	if len(ids) != 3 {
+		t.Errorf("%d described, want 3", len(ids))
+	}
+	for _, list := range ids {
+		for id := range strings.FieldsSeq(list[1]) {
+			if strings.Count(body, `id="`+id+`"`) != 1 {
+				t.Errorf("nothing, or more than one, is %q", id)
+			}
+		}
+	}
+	if !strings.Contains(body, `aria-describedby="dns-i-google dns-t-google"`) {
+		t.Error("the time isn't read out")
 	}
 }

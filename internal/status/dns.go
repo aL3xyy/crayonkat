@@ -6,6 +6,8 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/dns"
@@ -39,6 +41,8 @@ type dnsView struct {
 
 type dnsRowView struct {
 	ID, Name, About string
+	Addr            string
+	Notes           []string // To know before picking it.
 	On, Fastest     bool
 	Saved           bool   // It can be removed.
 	Time            string // Empty before the first comparison.
@@ -52,15 +56,15 @@ type dnsModeView struct {
 
 var dnsModes = map[dns.Mode][2]string{
 	dns.Off:       {"Off", "DNS the usual way. Your provider can see which sites you look up"},
-	dns.OnlyHTTPS: {"DNS only (HTTPS)", "Your lookups are encrypted. Rarely blocked"},
-	dns.OnlyTLS:   {"DNS only (TLS)", "Your lookups are encrypted. Some networks block it"},
+	dns.OnlyHTTPS: {"DNS only (HTTPS)", "Rarely blocked"},
+	dns.OnlyTLS:   {"DNS only (TLS)", "Some networks block it"},
 }
 
 // The names are the WARP app's, because people know them from there.
 var tunnelModes = map[tunnel.Mode][2]string{
-	tunnel.AllUDP:      {"Traffic and DNS (UDP)", "Everything goes through Cloudflare, encrypted. The usual choice"},
-	tunnel.AllTLS:      {"Traffic and DNS (TLS)", "The same, and your lookups are encrypted over TLS as well"},
-	tunnel.AllHTTPS:    {"Traffic and DNS (HTTPS)", "The same, and your lookups are encrypted over HTTPS as well"},
+	tunnel.AllUDP:      {"Traffic and DNS (UDP)", "The usual choice"},
+	tunnel.AllTLS:      {"Traffic and DNS (TLS)", "Lookups encrypted twice"},
+	tunnel.AllHTTPS:    {"Traffic and DNS (HTTPS)", "Lookups encrypted twice"},
 	tunnel.TrafficOnly: {"Traffic only", "Everything goes through Cloudflare, but your DNS stays what it is"},
 	tunnel.Proxy:       {"Local proxy", "Only for programs you set to " + tunnel.ProxyAddr + ", over SOCKS5 or HTTP"},
 }
@@ -158,13 +162,10 @@ func toDNSView(s dns.Status, err error) dnsView {
 	for _, c := range s.Choices {
 		r := dnsRowView{ID: c.ID, Name: c.Name, About: c.About, On: c.On, Fastest: c.Fastest, Saved: c.Saved}
 		if len(c.Addrs) > 0 && c.ID != dns.Auto {
-			r.About = c.Addrs[0].String()
-			if c.About != "" {
-				r.About += " · " + c.About
-			}
+			r.Addr = c.Addrs[0].String()
 		}
 		if c.Saved {
-			r.About += savedText(c, s.Mode)
+			r.Notes = savedNotes(c, s.Mode)
 		}
 		if c.Timed {
 			v.Timed, r.Time = true, "No answer"
@@ -260,19 +261,59 @@ func (a *admin) compareDNS(w http.ResponseWriter, r *http.Request) {
 	a.showDNS(w, err)
 }
 
-// savedText is what to know before picking a DNS someone typed in.
-func savedText(c dns.Choice, now dns.Mode) string {
-	s := ""
+// savedNotes are what to know before picking a DNS someone typed in.
+func savedNotes(c dns.Choice, now dns.Mode) []string {
+	var notes []string
 	if now != dns.Off {
-		s += " · Not encrypted"
+		notes = append(notes, "Not encrypted")
 	}
 	if c.Home {
-		s += " · Only works on its own network"
+		notes = append(notes, "Only works on its own network")
 	}
 	if c.NoIPv6 {
-		s += " · Windows asks your router too, over IPv6"
+		notes = append(notes, "Windows asks your router too, over IPv6")
 	}
-	return s
+	return notes
+}
+
+// dnsTile is one or more modes that do the same, over different protocols.
+type dnsTile struct {
+	ID, Name, About string
+	On              bool
+	Modes           []dnsModeView
+}
+
+var dnsTiles = []struct {
+	dnsTile
+	modes []string
+}{
+	{dnsTile{ID: "off", Name: "Off", About: "DNS the usual way. Your provider can see which sites you look up."}, []string{string(dns.Off)}},
+	{dnsTile{ID: "dns", Name: "DNS only", About: "Hides which sites you look up. Your ping in games stays the same."}, []string{string(dns.OnlyHTTPS), string(dns.OnlyTLS)}},
+	{dnsTile{ID: "all", Name: "Traffic and DNS", About: "Everything goes through Cloudflare, encrypted."}, []string{string(tunnel.AllUDP), string(tunnel.AllTLS), string(tunnel.AllHTTPS)}},
+	{dnsTile{ID: "traffic", Name: "Traffic only", About: "Everything goes through Cloudflare, but your DNS stays what it is."}, []string{string(tunnel.TrafficOnly)}},
+	{dnsTile{ID: "proxy", Name: "Local proxy", About: "Through Cloudflare, only for programs you set to " + tunnel.ProxyAddr + ", over SOCKS5 or HTTP."}, []string{string(tunnel.Proxy)}},
+}
+
+// Tiles puts the modes there are into their tiles.
+func (v dnsView) Tiles() []dnsTile {
+	var tiles []dnsTile
+	for _, g := range dnsTiles {
+		t := g.dnsTile
+		for _, m := range v.Modes {
+			if slices.Contains(g.modes, m.ID) {
+				t.Modes, t.On = append(t.Modes, m), t.On || m.On
+			}
+		}
+		if len(t.Modes) > 0 {
+			tiles = append(tiles, t)
+		}
+	}
+	return tiles
+}
+
+// colorCloudflare puts the name in the company's orange. Only for our own texts.
+func colorCloudflare(s string) template.HTML {
+	return template.HTML(strings.ReplaceAll(template.HTMLEscapeString(s), "Cloudflare", `<span class="cf">Cloudflare</span>`))
 }
 
 // dnsForm is where someone types in a DNS of their own.
@@ -327,4 +368,20 @@ func (a *admin) removeDNS(w http.ResponseWriter, r *http.Request) {
 func (a *admin) clearDNS(w http.ResponseWriter, _ *http.Request) {
 	a.forgetTunnel()
 	a.showDNS(w, a.dns.ClearCache())
+}
+
+// Over is the protocol of a mode that has more than one.
+func (m dnsModeView) Over() string {
+	_, over, _ := strings.Cut(m.Name, "(")
+	return strings.TrimSuffix(over, ")")
+}
+
+// Note is about the protocol that's on, or the one a click on the tile takes.
+func (t dnsTile) Note() string {
+	for _, m := range t.Modes {
+		if m.On {
+			return m.About
+		}
+	}
+	return t.Modes[0].About
 }
