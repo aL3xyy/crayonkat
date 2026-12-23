@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -262,5 +263,36 @@ func TestAlertsFromEnvironment(t *testing.T) {
 		if rec := do(h, "POST", path, form); rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%s = %d, want it refused", path, rec.Code)
 		}
+	}
+}
+
+// With a damaged file alerts are off, and nobody would notice without a word
+// about it, on the first page too.
+func TestAlertsDamaged(t *testing.T) {
+	newTestControl(t, "") // Clears the environment.
+	path := filepath.Join(t.TempDir(), "crayonkat-alerts.json")
+	if err := os.WriteFile(path, []byte("{oops"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := alert.Start(t.Context(), func(history.OutageID, history.AlertKind) {}, func(history.CertEvent) {})
+	t.Cleanup(func() { a.Stop(t.Context()) })
+	c, err := alert.NewControl(a, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _, _ := newTestMonitors(t)
+	h := Handler(NewStore(nil), Options{Monitors: m, Alerts: c})
+	shown := func(page string) bool {
+		body := do(h, "GET", page, nil).Body.String()
+		return strings.Contains(body, "Alerts are off because CrayonKat couldn't read your alert settings")
+	}
+	if !shown("/admin") || !shown("/admin/alerts") {
+		t.Errorf("shown on Monitors: %v, on Alerts: %v", shown("/admin"), shown("/admin/alerts"))
+	}
+	if rec := do(h, "POST", "/admin/alerts", url.Values{"channel": {"discord"}, "webhook": {testHook}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("save = %d", rec.Code)
+	}
+	if shown("/admin") || shown("/admin/alerts") {
+		t.Error("still there after setting it up again")
 	}
 }

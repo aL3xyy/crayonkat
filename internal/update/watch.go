@@ -65,6 +65,9 @@ type Watcher struct {
 
 	mu    sync.Mutex
 	saved settings
+	// unread means that the file is there but couldn't be read. Then only the
+	// switch replaces it.
+	unread bool
 	// off counts the times looking was turned off. A look only keeps what it
 	// found if it didn't change meanwhile, so one that was already running
 	// can't bring back the notice someone just turned off.
@@ -84,6 +87,8 @@ type Status struct {
 
 type settings struct {
 	Off bool `json:"off,omitzero"`
+	// Newest is the newest version that was offered with a good signature.
+	Newest string `json:"newest,omitzero"`
 }
 
 // IsRelease says if v is a plain release like v1.2.3, the only kind that
@@ -110,7 +115,7 @@ func NewWatcher(current, path string) *Watcher {
 		err = json.Unmarshal(data, &w.saved)
 	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		w.saved = settings{}
+		w.saved, w.unread = settings{}, true
 		slog.Warn("update setting unreadable, looking for updates", "file", path, "err", err)
 	}
 	return w
@@ -203,6 +208,18 @@ func (w *Watcher) check(ctx context.Context, off int) error {
 	if w.found.Version != "" && !newer(l.Version, w.found.Version) {
 		return nil
 	}
+	// The same, but from before a restart. This one is an error: nothing newer is
+	// shown in the menu, and "up to date" would be wrong.
+	if IsRelease(w.saved.Newest) && newer(w.saved.Newest, l.Version) {
+		return fmt.Errorf("offered %s, but %s was out already", l.Version, w.saved.Newest)
+	}
+	if w.saved.Newest != l.Version && !w.unread {
+		next := w.saved
+		next.Newest = l.Version
+		if err := w.save(next); err != nil {
+			slog.Warn("remember the newest version", "err", err) // The update itself is fine.
+		}
+	}
 	// The version passed parseVersion, so it's safe in a URL.
 	w.found = Release{Version: l.Version, URL: repo + "/releases/tag/" + l.Version, File: l.Files[system], Notes: l.Notes}
 	slog.Info("a new version is out", "version", l.Version, "running", w.current, "download", w.found.URL)
@@ -230,19 +247,30 @@ func (w *Watcher) On() bool {
 	return !w.saved.Off
 }
 
+// save writes the settings and uses them from then on. w.mu is held.
+func (w *Watcher) save(next settings) error {
+	data, err := json.Marshal(next)
+	if err != nil {
+		return err
+	}
+	if err := files.Replace(w.path, data); err != nil {
+		return err
+	}
+	w.saved = next
+	return nil
+}
+
 // SetOn turns looking on or off and saves that. Turning it on looks right
 // away instead of up to 6 hours later. Turning it off forgets what was found
 // and when it last looked, so the notice stops: that's what someone turning
 // it off wants. Check now can still find it again.
 func (w *Watcher) SetOn(on bool) error {
 	w.mu.Lock()
-	next := settings{Off: !on}
-	data, err := json.Marshal(next)
+	next := w.saved
+	next.Off = !on
+	err := w.save(next)
 	if err == nil {
-		err = files.Replace(w.path, data)
-	}
-	if err == nil {
-		w.saved = next
+		w.unread = false
 		if !on {
 			// The last look too, or the menu would say "up to date" about
 			// a version it just forgot.

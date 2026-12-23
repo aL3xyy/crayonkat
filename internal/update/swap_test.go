@@ -46,16 +46,18 @@ func actAs(kind, dir string) {
 	case "old":
 		note("old-started", s.Failed+"|"+s.Why)
 	case "good":
+		note("app.json", "changed by the new one")
 		note("app.db", "changed by the new one")
-		if err := s.Ready(context.Background(), "v0.2.0"); err != nil {
+		if err := s.Ready(context.Background(), "v0.2.0", filepath.Join(dir, "app.db")); err != nil {
 			panic(err)
 		}
 		time.Sleep(time.Second) // Long enough to see that nobody stops it.
 		note("new-still-ran", "")
 	case "wrong version":
-		_ = s.Ready(context.Background(), "v0.1.9")
+		_ = s.Ready(context.Background(), "v0.1.9", filepath.Join(dir, "app.db"))
 		time.Sleep(time.Minute)
 	case "crashes":
+		note("app.json", "changed by the new one")
 		note("app.db", "changed by the new one")
 		note("app.db-wal", "changed by the new one")
 		os.Exit(3)
@@ -150,6 +152,16 @@ func TestSwap(t *testing.T) {
 			if err := os.WriteFile(db, []byte("history"), 0o600); err != nil {
 				t.Fatal(err)
 			}
+			settings, untouched := filepath.Join(dir, "app.json"), filepath.Join(dir, "same.json")
+			for _, path := range []string{settings, untouched} {
+				if err := os.WriteFile(path, []byte("settings"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, err := os.Stat(untouched)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if tt.inUse {
 				if err := os.WriteFile(db+"-wal", nil, 0o600); err != nil {
 					t.Fatal(err)
@@ -167,7 +179,7 @@ func TestSwap(t *testing.T) {
 			if strings.Contains(tt.why, "after 2s") {
 				s.wait = 2 * time.Second
 			}
-			if err := s.Run(db); err != nil {
+			if err := s.Run(db, settings, untouched, filepath.Join(dir, "missing.json")); err != nil {
 				t.Fatal(err)
 			}
 
@@ -191,6 +203,19 @@ func TestSwap(t *testing.T) {
 			}
 			if got, err := os.ReadFile(db); err != nil || string(got) != wantHistory {
 				t.Errorf("history = %q, %v, want %q", got, err, wantHistory)
+			}
+			wantSettings := "settings"
+			if tt.why == "" {
+				wantSettings = "changed by the new one"
+			}
+			if got, err := os.ReadFile(settings); err != nil || string(got) != wantSettings {
+				t.Errorf("settings = %q, %v, want %q", got, err, wantSettings)
+			}
+			if after, err := os.Stat(untouched); err != nil || !os.SameFile(before, after) {
+				t.Errorf("a file that didn't change was written again (%v)", err)
+			}
+			if exists(filepath.Join(dir, "missing.json")) {
+				t.Error("made a settings file that wasn't there")
 			}
 			for _, name := range gone {
 				// The new version cleans up in the background.
@@ -249,4 +274,36 @@ func TestSwapWithoutHistory(t *testing.T) {
 		t.Error("the download is left over")
 	}
 	time.Sleep(300 * time.Millisecond)
+}
+
+// The PC can go off before the old version has cleaned up. The copy of the
+// history is as big as the history, so the next start takes it away, unless
+// that start is a way back: then it may still be needed.
+func TestReadyRemovesOldCopy(t *testing.T) {
+	for _, failed := range []string{"", "v0.2.0"} {
+		t.Run("failed "+failed, func(t *testing.T) {
+			db := filepath.Join(t.TempDir(), "app.db")
+			backup := db + ".before-update"
+			for _, path := range []string{db, backup} {
+				if err := os.WriteFile(path, []byte("history"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := (Started{Failed: failed}).Ready(t.Context(), "v0.3.0", db); err != nil {
+				t.Fatal(err)
+			}
+			for range 40 {
+				if !exists(backup) {
+					break
+				}
+				time.Sleep(25 * time.Millisecond)
+			}
+			if kept := exists(backup); kept != (failed != "") {
+				t.Errorf("the copy is still there: %v", kept)
+			}
+			if !exists(db) {
+				t.Error("the history is gone")
+			}
+		})
+	}
 }

@@ -34,6 +34,7 @@ func goesTo(channel string) string {
 type alertsPage struct {
 	Nav     nav
 	FromEnv bool
+	Damaged bool   // the settings file was, so alerts are off
 	Failing string // why the last alert couldn't be sent
 
 	On                                      string // name of the channel in use, or empty
@@ -131,6 +132,7 @@ func (a *admin) renderAlerts(w http.ResponseWriter, r *http.Request, ans answer,
 		Form: form, Standard: standardTexts, Suggestions: suggestedTexts,
 		InTexts: r.PostForm.Has("down"), answer: ans,
 	}
+	p.Damaged = a.alerts.Damaged()
 	if err := a.alerts.Failing(); err != nil {
 		p.Failing = err.Error()
 	}

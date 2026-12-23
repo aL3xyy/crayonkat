@@ -355,3 +355,52 @@ func TestGet(t *testing.T) {
 		t.Error("a huge file gave no error")
 	}
 }
+
+// The same after a restart: an old release that's still signed could have a
+// hole that the newest one fixed.
+func TestWatcherRemembersTheNewest(t *testing.T) {
+	seen := func(t *testing.T, content string) (*Watcher, string) {
+		path := filepath.Join(t.TempDir(), "updates.json")
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return newTestWatcher(t, path, "v0.1.0", serve(t, "release.json.sig")), path // Offers v0.1.1.
+	}
+	t.Run("older than last time", func(t *testing.T) {
+		w, _ := seen(t, `{"newest":"v0.2.0"}`)
+		if err := w.check(t.Context(), 0); err == nil {
+			t.Error("no error, so the menu says that it's up to date")
+		}
+		if got, ok := w.Found(); ok {
+			t.Errorf("offers %s", got.Version)
+		}
+	})
+	for name, content := range map[string]string{"the same as last time": `{"newest":"v0.1.1"}`, "newer": `{"newest":"v0.1.0"}`, "nonsense": `{"newest":"zzz"}`, "first time": `{}`} {
+		t.Run(name, func(t *testing.T) {
+			w, path := seen(t, content)
+			if err := w.check(t.Context(), 0); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := w.Found(); got.Version != "v0.1.1" {
+				t.Errorf("found %q", got.Version)
+			}
+			// The switch must not forget it.
+			if err := w.SetOn(false); err != nil {
+				t.Fatal(err)
+			}
+			if data, _ := os.ReadFile(path); !strings.Contains(string(data), `"newest":"v0.1.1"`) || !strings.Contains(string(data), `"off":true`) {
+				t.Errorf("saved %s", data)
+			}
+		})
+	}
+	// Someone's typo in there may have been about the switch. Leave it to them.
+	t.Run("damaged file", func(t *testing.T) {
+		w, path := seen(t, `{"off":true`)
+		if err := w.check(t.Context(), 0); err != nil {
+			t.Fatal(err)
+		}
+		if data, _ := os.ReadFile(path); string(data) != `{"off":true` {
+			t.Errorf("replaced it with %s", data)
+		}
+	})
+}

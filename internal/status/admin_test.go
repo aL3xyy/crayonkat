@@ -217,6 +217,33 @@ func TestAdminForms(t *testing.T) {
 	}
 }
 
+// Only new names have a limit. One from before still works, or nobody could
+// change anything else about that monitor.
+func TestAdminLongName(t *testing.T) {
+	fits, tooLong, old := strings.Repeat("ü", 100), strings.Repeat("ü", 101), strings.Repeat("o", 150)
+	for _, tt := range []struct {
+		name, path, typed string
+		wantCode          int
+	}{
+		{"new", "/admin/monitors", fits, http.StatusSeeOther},
+		{"new, too long", "/admin/monitors", tooLong, http.StatusUnprocessableEntity},
+		{"new, spaces don't count", "/admin/monitors", fits + "   ", http.StatusSeeOther},
+		{"the old one stays", "/admin/monitors/" + old, old, http.StatusSeeOther},
+		{"the old one gets another long one", "/admin/monitors/" + old, tooLong, http.StatusUnprocessableEntity},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h, _ := adminServer(t, mon(old))
+			rec := do(h, "POST", tt.path, url.Values{"name": {tt.typed}, "kind": {"website"}, "address": {"x.example"}, "interval": {"5m"}})
+			if rec.Code != tt.wantCode {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantCode)
+			}
+			if rec.Code == http.StatusUnprocessableEntity && !strings.Contains(rec.Body.String(), "100 characters") {
+				t.Error("the form doesn't say why")
+			}
+		})
+	}
+}
+
 func TestAdminSecurity(t *testing.T) {
 	tests := []struct {
 		name     string

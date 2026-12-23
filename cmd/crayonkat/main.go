@@ -154,6 +154,13 @@ func run(how start, updated update.Started) (next func() error, err error) {
 		return nil, fmt.Errorf("CrayonKat is already running at %s", running)
 	}
 	defer ln.release()
+	// After the port, so it's let go before it: whoever waits for the port finds
+	// the history free.
+	letGo, err := holdHistory(ctx, dbFile, stopLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer letGo()
 	// Only the copy that got the port: a second start ends right above.
 	markRunning()
 
@@ -203,7 +210,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 	store := status.NewStore(monitors)
 	db, err := history.Open(ctx, dbFile)
 	if err != nil {
-		return nil, err
+		return nil, explainHistory(err, dbFile)
 	}
 	defer db.Close()
 	// The last checks from before the restart, so the page doesn't start empty.
@@ -211,13 +218,13 @@ func run(how start, updated update.Started) (next func() error, err error) {
 		store.Record(m.Name, res, at)
 	})
 	if err != nil {
-		return nil, err
+		return nil, explainHistory(err, dbFile)
 	}
 	writer, err := db.StartWriter(ctx, monitors)
 	if err != nil {
-		return nil, err
+		return nil, explainHistory(err, dbFile)
 	}
-	alerts, control, err := startAlerts(ctx, writer, filepath.Join(filepath.Dir(file), "crayonkat-alerts.json"))
+	alerts, control, err := startAlerts(ctx, writer, dbFile, filepath.Join(filepath.Dir(file), "crayonkat-alerts.json"))
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +267,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 			opts.Install = in
 			defer func() {
 				if s := in.Staged(); s != nil && err == nil {
-					next = func() error { return s.Run(dbFile) }
+					next = func() error { return s.Run(dbFile, settingsFiles(file)...) }
 				}
 			}()
 		}
@@ -356,7 +363,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 			// It's closed and no icon is left, so this does what Ctrl+C does.
 			defer stop()
 			ready := func() {
-				if err := updated.Ready(ctx, version()); err != nil {
+				if err := updated.Ready(ctx, version(), dbFile); err != nil {
 					slog.Error("finish the update", "err", err)
 				}
 				// After every start, not just after an update: a copy that went
@@ -399,19 +406,22 @@ func run(how start, updated update.Started) (next func() error, err error) {
 
 // startAlerts starts the alerts with the settings from the environment or the
 // dashboard. They can be off, and turned on later in the dashboard.
-func startAlerts(ctx context.Context, writer *history.Writer, path string) (*alert.Alerter, *alert.Control, error) {
+func startAlerts(ctx context.Context, writer *history.Writer, dbFile, path string) (*alert.Alerter, *alert.Control, error) {
 	alerts := alert.Start(ctx, writer.AlertSent, writer.CertWarned)
 	control, err := alert.NewControl(alerts, path)
 	if err != nil {
 		return nil, nil, fmt.Errorf("set up alerts: %w", err)
 	}
 	if err := writer.OnOutage(ctx, alerts.Notify); err != nil {
-		return nil, nil, err
+		return nil, nil, explainHistory(err, dbFile)
 	}
 	writer.OnCert(alerts.NotifyCert)
 	settings := control.Settings()
 	channel := settings.Channel
 	switch {
+	case control.Damaged():
+		slog.Error("alerts off, because their settings file was damaged. Set them up again in the dashboard")
+		return alerts, control, nil
 	case channel == "":
 		slog.Info("alerts off")
 		return alerts, control, nil

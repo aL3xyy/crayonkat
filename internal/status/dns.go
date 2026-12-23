@@ -37,6 +37,7 @@ type dnsView struct {
 	Said      string // What went wrong.
 	Ask       string // The mode that needs a yes to Cloudflare's terms.
 	Timed     bool
+	Traffic   bool // There are modes for the whole traffic, not only the DNS.
 }
 
 type dnsRowView struct {
@@ -105,6 +106,7 @@ func (v *dnsView) addTunnel(d dns.Status, s tunnel.Status) {
 			v.Modes[i].Locked = false
 		}
 	}
+	v.Traffic = true
 	for _, m := range tunnel.Modes {
 		v.Modes = append(v.Modes, dnsModeView{ID: string(m), Name: tunnelModes[m][0], About: tunnelModes[m][1], On: on && s.Mode == m,
 			Locked: !ours && m != tunnel.Proxy && (errors.Is(d.Locked, dns.ErrTunnel) || errors.Is(d.Locked, dns.ErrWarp))})

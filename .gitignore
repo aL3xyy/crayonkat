@@ -27,6 +27,8 @@ Thumbs.db
 /*.db
 /*.db-wal
 /*.db-shm
+/*.db.lock
+/*.db.before-update
 
 # Generated load-test monitor files (cmd/genmonitors)
 /load*.json
@@ -34,8 +36,10 @@ Thumbs.db
 # Pictures of your own monitors
 /crayonkat-pictures/
 
-# Where alerts go, with secrets in it
-/crayonkat-alerts.json
+# What the dashboard saves. Some of it is secret: where alerts go, and the key
+# for the traffic modes.
+/crayonkat-*.json
+/crayonkat-*.json.damaged
 
 # GoReleaser output
 /dist/

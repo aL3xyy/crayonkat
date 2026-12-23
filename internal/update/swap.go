@@ -1,11 +1,13 @@
 package update
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"strings"
 	"time"
@@ -20,6 +22,9 @@ const (
 	readyEnv  = "CRAYONKAT_UPDATE_READY"
 	failedEnv = "CRAYONKAT_UPDATE_FAILED"
 )
+
+// backupEnd is what the copy of the history has after its name.
+const backupEnd = ".before-update"
 
 // startLimit is how long a new version gets to start.
 const startLimit = 30 * time.Second
@@ -48,7 +53,10 @@ func HowStarted() Started {
 // removes the old program, but only once the old version has agreed: until
 // then that file is the only way back. Windows keeps it until the old one has
 // ended, so this tries for a while, and again at the next start.
-func (s Started) Ready(ctx context.Context, version string) error {
+//
+// The copy of the history goes too. It's only still there if the old version
+// was cut off before it could remove it.
+func (s Started) Ready(ctx context.Context, version, history string) error {
 	if s.ready != "" {
 		if err := files.Replace(s.ready, []byte(version)); err != nil {
 			return fmt.Errorf("tell the old version that this one works: %w", err)
@@ -64,6 +72,7 @@ func (s Started) Ready(ctx context.Context, version string) error {
 	go func() {
 		for range 150 {
 			if s.agreed() {
+				_ = remove(history + backupEnd)
 				if err := os.Remove(oldPath(exe)); err == nil || errors.Is(err, fs.ErrNotExist) {
 					return
 				}
@@ -101,9 +110,10 @@ type Staged struct {
 // update.
 //
 // Call it when everything is closed, as the last thing before the program
-// ends. history is the database file. An error means that nothing runs now.
-func (s *Staged) Run(history string) error {
-	old, why := s.swap(history)
+// ends. history is the database file, and settings are the files that a new
+// version may change too. An error means that nothing runs now.
+func (s *Staged) Run(history string, settings ...string) error {
+	old, why := s.swap(history, settings)
 	if why == nil {
 		return nil
 	}
@@ -116,7 +126,7 @@ func (s *Staged) Run(history string) error {
 // swap returns where the old program is, for when it failed. Normally that has
 // its name back. If Windows didn't allow that, it still has the other one. It
 // can't be told from the files: an .old can also be left from an update before.
-func (s *Staged) swap(history string) (old string, err error) {
+func (s *Staged) swap(history string, settings []string) (old string, err error) {
 	old = s.exe
 	// What has been done so far, to be undone in reverse order.
 	var undo []func() error
@@ -132,7 +142,7 @@ func (s *Staged) swap(history string) (old string, err error) {
 	// A new version may change the history so that the old one can't read it
 	// anymore. The copy is made now, because one from before the stop could
 	// miss the newest checks.
-	backup := history + ".before-update"
+	backup := history + backupEnd
 	undo = append(undo, func() error { return remove(newPath(s.exe)) }, func() error { return remove(backup) })
 	// SQLite removes this one when it closes the history. If it's still there,
 	// the newest checks are in it, and a copy of the main file would miss them.
@@ -142,6 +152,8 @@ func (s *Staged) swap(history string) (old string, err error) {
 	if err := copyFile(history, backup); err != nil {
 		return old, fmt.Errorf("copy the history: %w", err)
 	}
+
+	before := readAll(settings)
 
 	// Windows doesn't let a running program be replaced, but it can be renamed.
 	if err := remove(oldPath(s.exe)); err != nil {
@@ -175,7 +187,7 @@ func (s *Staged) swap(history string) (old string, err error) {
 		return old, err
 	}
 	if err := s.waitReady(p, ready); err != nil {
-		undo = append(undo, func() error { return restore(history, backup) })
+		undo = append(undo, func() error { return restore(history, backup) }, func() error { return putBack(before) })
 		return old, err
 	}
 	// It runs. From here on nothing may be undone, not even for a leftover.
@@ -233,6 +245,36 @@ func restore(history, backup string) error {
 		}
 	}
 	return rename(backup, history)
+}
+
+// readAll keeps the settings in memory. They're small, and some have secrets in
+// them that shouldn't be left around in a second file. One that can't be read
+// isn't a reason to stop: it only can't be put back.
+func readAll(paths []string) map[string][]byte {
+	all := make(map[string][]byte)
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				slog.Warn("keep the settings for the update", "err", err)
+			}
+			continue
+		}
+		all[path] = data
+	}
+	return all
+}
+
+// putBack writes the settings that the new version changed.
+func putBack(before map[string][]byte) error {
+	var errs []error
+	for path, data := range before {
+		if now, err := os.ReadFile(path); err == nil && bytes.Equal(now, data) {
+			continue
+		}
+		errs = append(errs, patiently(func() error { return files.Replace(path, data) }))
+	}
+	return errors.Join(errs...)
 }
 
 // remove is fine with a file that isn't there.

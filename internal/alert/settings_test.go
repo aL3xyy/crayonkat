@@ -82,10 +82,8 @@ func TestControlStart(t *testing.T) {
 		{"half of telegram", "", map[string]string{envToken: token}, "", "chat id"},
 		{"both", "", map[string]string{envWebhook: hook, envToken: token, envChat: "42"}, "", "only one"},
 		{"two webhooks", "", map[string]string{envWebhook: hook, envSlack: slackHook}, "", "only one"},
-		{"broken file", `{"channel":`, nil, "", "alerts.json"},
 		{"paused", `{"paused":true,` + saved[1:], nil, OnDiscord, ""},
-		{"broken text", `{"messages":{"down":"oops"}}`, nil, "", "{name}"},
-		{"unknown channel", `{"channel":"pigeon"}`, nil, "", "pigeon"},
+		{"a damaged file doesn't matter to the environment", `{"channel":`, map[string]string{envWebhook: hook}, OnDiscord, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -117,6 +115,54 @@ func TestControlStart(t *testing.T) {
 			}
 			if c.FromEnv && c.Update(func(*Settings) {}) == nil {
 				t.Error("Update worked, but the environment would win again after a restart")
+			}
+		})
+	}
+}
+
+// The checks and the history matter more than the alerts, so CrayonKat starts
+// anyway, says that alerts are off, and keeps the file.
+func TestControlDamaged(t *testing.T) {
+	for name, content := range map[string]string{
+		"cut off":            `{"channel":`,
+		"empty":              "",
+		"a text nobody uses": `{"channel":"discord","discord":{"webhook":"` + hook + `"},"messages":{"down":"oops"}}`,
+		"unknown channel":    `{"channel":"pigeon"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			noEnv(t)
+			path := filepath.Join(t.TempDir(), "alerts.json")
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			c, err := control(t, path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !c.Damaged() || c.Settings() != (Settings{Damaged: true}) {
+				t.Errorf("damaged = %v with %+v, want alerts off", c.Damaged(), c.Settings())
+			}
+			for _, file := range []string{path, path + ".damaged"} {
+				if got, err := os.ReadFile(file); err != nil || string(got) != content {
+					t.Errorf("%s = %q, %v, want it as it was", filepath.Base(file), got, err)
+				}
+			}
+			// Own texts alone don't bring the alerts back, a channel does.
+			if err := c.Update(func(s *Settings) { s.Messages.Down = "{name}!" }); err != nil || !c.Damaged() {
+				t.Errorf("after saving a text: %v, damaged = %v", err, c.Damaged())
+			}
+			if c, err := control(t, path); err != nil || !c.Damaged() {
+				t.Errorf("after a restart, still without a channel: %v, want it to say so", err)
+			}
+			if err := c.Update(func(s *Settings) { s.Channel, s.Discord.Webhook = OnDiscord, hook }); err != nil || c.Damaged() {
+				t.Errorf("after setting it up again: %v, damaged = %v", err, c.Damaged())
+			}
+			// Repaired by hand, with the line about the damage still in it.
+			if err := os.WriteFile(path, []byte(`{"damaged":true,"channel":"discord","discord":{"webhook":"`+hook+`"}}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if c, err := control(t, path); err != nil || c.Damaged() || c.Settings().Channel != OnDiscord {
+				t.Errorf("after a restart: %v, %+v", err, c)
 			}
 		})
 	}

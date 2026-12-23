@@ -8,11 +8,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
 	"github.com/aL3xyy/crayonkat/internal/status"
@@ -133,6 +135,84 @@ func TestTakePort(t *testing.T) {
 	defer second.release()
 	if waited := time.Since(began); waited < saving {
 		t.Errorf("got the port after %v, before the first one was done", waited)
+	}
+}
+
+// Another address isn't enough to run a second one: both would write into the
+// same history, and every check would count twice.
+func TestHoldHistory(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "crayonkat.db")
+	release, err := holdHistory(t.Context(), db, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := holdHistory(t.Context(), db, 100*time.Millisecond); err == nil {
+		again()
+		t.Error("a second one got it too")
+	} else if !strings.Contains(err.Error(), "already running") || !strings.Contains(err.Error(), db) {
+		t.Errorf("error = %q, want it to say what's wrong and where", err)
+	}
+	// Another history is fine, like before.
+	if other, err := holdHistory(t.Context(), db+"2", 0); err != nil {
+		t.Error(err)
+	} else {
+		other()
+	}
+	// Quit and started again right away: the first one is still saving.
+	const saving = 300 * time.Millisecond
+	began := time.Now()
+	time.AfterFunc(saving, release)
+	second, err := holdHistory(t.Context(), db, 10*time.Second)
+	if err != nil {
+		t.Fatalf("after the first one stopped: %v", err)
+	}
+	second()
+	if waited := time.Since(began); waited < saving {
+		t.Errorf("got it after %v, before the first one was done", waited)
+	}
+	// A disk that can't do this isn't a reason to stop. It worked before.
+	if release, err := holdHistory(t.Context(), filepath.Join(t.TempDir(), "missing", "x.db"), 0); err != nil {
+		t.Errorf("can't be locked: %v", err)
+	} else {
+		release()
+	}
+}
+
+func TestSettingsFiles(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "a [b]") // Not a pattern.
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"mine.json", "crayonkat-alerts.json", "crayonkat-menu.json", "crayonkat-alerts.json.damaged", "crayonkat.db", "other.json"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []string
+	for _, path := range settingsFiles(filepath.Join(dir, "mine.json")) {
+		if filepath.Dir(path) != dir {
+			t.Errorf("%s isn't in the folder", path)
+		}
+		got = append(got, filepath.Base(path))
+	}
+	if want := []string{"mine.json", "crayonkat-alerts.json", "crayonkat-menu.json"}; !slices.Equal(got, want) {
+		t.Errorf("settingsFiles = %v, want %v", got, want)
+	}
+}
+
+func TestExplainHistory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "crayonkat.db")
+	if err := os.WriteFile(path, []byte(strings.Repeat("not a database ", 100)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := history.Open(t.Context(), path)
+	if got := explainHistory(err, path).Error(); !strings.Contains(got, "is damaged") || !strings.Contains(got, "move") || !strings.Contains(got, path) {
+		t.Errorf("a damaged file: %s", got)
+	}
+	// Moving the file away wouldn't help here.
+	full := errors.New("disk is full")
+	if got := explainHistory(full, path); got != full {
+		t.Errorf("another error became %q", got)
 	}
 }
 

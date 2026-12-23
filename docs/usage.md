@@ -122,8 +122,8 @@ Results are saved in `crayonkat.db`, next to the monitors file, or wherever `-db
 - **Removing a site** keeps its history until it's too old. Add the same name and address again to get it back.
 - **Backup:** stop CrayonKat, then copy `crayonkat.db`, `monitors.json`, `crayonkat-alerts.json`, `crayonkat-updates.json`, `crayonkat-internet.json`, `crayonkat-connection.json`, `crayonkat-menu.json` and the `crayonkat-pictures` folder. While it runs, the newest data can still be in the `crayonkat.db-wal` file next to it.
 - **Docker:** keep the whole `/data` folder in a volume, not only the `crayonkat.db` file, because of that second file.
-- **Where not to put it:** on a network drive, where SQLite can't work safely. And don't let two CrayonKats use the same file, or every check counts twice.
-- **If the file can't be opened,** CrayonKat stops with the reason. It never deletes or replaces the file. To start over, move it away yourself.
+- **Where not to put it:** on a network drive, where SQLite can't work safely. Two CrayonKats can't use the same file, or every check would count twice: the second one says so and stops. The empty `crayonkat.db.lock` is for that.
+- **If the file is damaged,** CrayonKat stops and says which file it is. It never deletes or replaces it. To start over, move it to another folder yourself.
 - **If the disk is full,** the checks and the status page keep running, and the log says how many checks weren't saved.
 
 ## Alerts
@@ -305,6 +305,7 @@ The other modes on the DNS page send your traffic through Cloudflare's free WARP
 - **It ends with CrayonKat.** Your normal connection comes back when you quit it, and also if it crashes. Then your traffic goes the usual way without a warning, so don't rely on it where that would be dangerous.
 - **Your home network** isn't sent through it. Printers and your router's page work as before, by their IP address. Names that only your router knows, like `fritz.box`, need **Traffic only**.
 - **It doesn't connect?** Some networks block this. Then nothing is changed.
+- **On WiFi you don't trust,** no mode can protect everything. Whoever runs the WiFi can make some of your traffic skip Cloudflare. They could then see which sites you visit and read anything that isn't encrypted. Websites that use https stay encrypted.
 - **Not together** with Net Fusion or another VPN. The local proxy works next to both.
 - **Games:** the route to the server is another one, so your ping can get better or worse. The Connection page shows it.
 - **Cloudflare can change, limit or block this** at any time. CrayonKat isn't made by them.

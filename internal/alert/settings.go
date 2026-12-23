@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"sync"
 	"time"
@@ -35,6 +36,9 @@ type Settings struct {
 	Webhook  WebhookSettings  `json:"webhook,omitzero"`
 	Ntfy     NtfySettings     `json:"ntfy,omitzero"`
 	Messages Messages         `json:"messages,omitzero"`
+	// Damaged means that an earlier file was, and no channel was set up since. In
+	// the file too, or a restart would hide that alerts are off.
+	Damaged bool `json:"damaged,omitzero"`
 }
 
 // Saved says if there are details for a channel.
@@ -203,7 +207,8 @@ type Control struct {
 }
 
 // NewControl sets alerter up from the environment, or else from the file at
-// path. No file means alerts are off.
+// path. No file means alerts are off, and so does a damaged one: the checks go
+// on without them. A copy of it is kept, because the next save replaces it.
 func NewControl(alerter *Alerter, path string) (*Control, error) {
 	c := &Control{alerter: alerter, path: path}
 	var err error
@@ -212,7 +217,7 @@ func NewControl(alerter *Alerter, path string) (*Control, error) {
 	}
 	c.FromEnv = c.settings.Channel != ""
 	if !c.FromEnv {
-		if c.settings, err = loadSettings(path); err != nil {
+		if err := c.load(); err != nil {
 			return nil, err
 		}
 	}
@@ -224,19 +229,31 @@ func NewControl(alerter *Alerter, path string) (*Control, error) {
 	return c, nil
 }
 
-func loadSettings(path string) (Settings, error) {
-	var s Settings
-	b, err := os.ReadFile(path)
+// load reads the settings file. It only fails if the file can't be read or a
+// damaged one can't be copied.
+func (c *Control) load() error {
+	b, err := os.ReadFile(c.path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return s, nil
-	}
-	if err == nil {
-		err = json.Unmarshal(b, &s)
+		return nil
 	}
 	if err != nil {
-		return s, fmt.Errorf("load %s: %w", path, err)
+		return err
 	}
-	return s, nil
+	var s Settings
+	if err = json.Unmarshal(b, &s); err == nil {
+		_, err = s.send() // Someone may have edited it.
+	}
+	if err == nil {
+		s.Damaged = s.Damaged && s.Channel == ""
+		c.settings = s
+		return nil
+	}
+	c.settings.Damaged = true
+	slog.Error("alert settings damaged", "file", c.path, "copy", c.path+".damaged", "err", err)
+	if err := files.Replace(c.path+".damaged", b); err != nil {
+		return fmt.Errorf("keep a copy of the damaged %s: %w", c.path, err)
+	}
+	return nil
 }
 
 // send checks the settings and returns how alerts go out with them, or nil
@@ -264,6 +281,14 @@ func (c *Control) Settings() Settings {
 	return c.settings
 }
 
+// Damaged says that the settings file couldn't be used, so alerts are off until
+// someone sets them up again.
+func (c *Control) Damaged() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.settings.Damaged
+}
+
 // Failing returns why the last alert couldn't be sent, or nil.
 func (c *Control) Failing() error { return c.alerter.Failing() }
 
@@ -279,6 +304,7 @@ func (c *Control) Update(change func(*Settings)) error {
 	defer c.mu.Unlock()
 	s := c.settings
 	change(&s)
+	s.Damaged = s.Damaged && s.Channel == ""
 	send, err := s.send()
 	if err != nil {
 		return err

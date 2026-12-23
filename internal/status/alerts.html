@@ -27,6 +27,7 @@ data-live element from a fresh page after a change. */}}
 <main class="wrap narrow alerts">
   <div class="title-st"><h1>Alerts</h1><span class="st st-{{if and .On (not .Paused)}}up{{else}}waiting{{end}}" id="state" data-live><i></i>{{if not .On}}Off{{else if .Paused}}Paused{{else}}On, {{.On}}{{end}}</span></div>
   <p class="sub">Get a message when a site goes down, when it's back, and before its certificate expires.</p>
+  <p class="result" id="damaged" role="alert" data-live{{if not .Damaged}} hidden{{end}}>{{if .Damaged}}Alerts are off because CrayonKat couldn't read your alert settings. Set them up again below. The old file is kept as crayonkat-alerts.json.damaged.{{end}}</p>
   <p class="result" id="failing" role="alert" data-live{{if not .Failing}} hidden{{end}}>{{with .Failing}}The last alert couldn't be sent: {{.}}. CrayonKat keeps trying.{{end}}</p>
 
   {{if .FromEnv}}

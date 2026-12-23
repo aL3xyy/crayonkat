@@ -299,3 +299,25 @@ func TestDNSTilesAreDescribed(t *testing.T) {
 		t.Error("the time isn't read out")
 	}
 }
+
+// Someone picks a mode because they feel unsafe on a WiFi, so what it can't do
+// comes before the modes and not somewhere below.
+func TestDNSPageSaysWhatWiFiCanDo(t *testing.T) {
+	m, _, _ := newTestMonitors(t)
+	page := func(o Options) string {
+		o.Monitors, o.Alerts, o.DNS = m, newTestControl(t, ""), &fakeDNS{}
+		return do(Handler(NewStore(nil), o), "GET", "/admin/dns", nil).Body.String()
+	}
+	body := page(Options{Tunnel: &fakeTunnel{}})
+	note, modes := strings.Index(body, "On WiFi you don't trust"), strings.Index(body, `data-mode="`)
+	if note < 0 || modes < 0 || note > modes {
+		t.Errorf("the note is at %d and the modes at %d, want it before them", note, modes)
+	}
+	if !strings.Contains(body, "see which sites you visit") {
+		t.Error("doesn't say what can happen")
+	}
+	// Without the traffic modes there's nothing to say.
+	if strings.Contains(page(Options{}), "On WiFi you don't trust") {
+		t.Error("shown without the modes it's about")
+	}
+}

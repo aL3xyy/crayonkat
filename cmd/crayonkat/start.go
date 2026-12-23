@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -10,6 +13,8 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/aL3xyy/crayonkat/internal/files"
+	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
 )
@@ -101,6 +106,59 @@ func takePort(ctx context.Context, addr string) (port heldPort, running string, 
 	return heldPort{ln.(*net.TCPListener)}, "", nil
 }
 
+// stopLimit is how long a CrayonKat that's on its way out can take at most.
+const stopLimit = 10 * time.Second
+
+// holdHistory makes sure that no other CrayonKat uses the history file. The
+// port can't do that alone: a second one with another -addr gets its own. One
+// that's still stopping gets some time to finish.
+func holdHistory(ctx context.Context, dbFile string, wait time.Duration) (release func(), err error) {
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	for {
+		release, err := files.Lock(dbFile + ".lock")
+		if err == nil {
+			return release, nil
+		}
+		if !errors.Is(err, files.ErrLocked) {
+			// Some network drives can't do this. It was never a reason to stop,
+			// and what's really wrong shows when the history is opened.
+			slog.Warn("can't make sure that only one CrayonKat uses the history", "file", dbFile, "err", err)
+			return func() {}, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("CrayonKat is already running at another address and uses the same history, %s. Quit it first. To run both, give this one its own -monitors file in another folder", dbFile)
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// settingsFiles lists the monitors file and what the dashboard saves next to it.
+func settingsFiles(monitors string) []string {
+	list := []string{monitors}
+	dir := filepath.Dir(monitors)
+	// Not filepath.Glob, which would read a [ in the folder's name as a pattern.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		slog.Warn("list the settings files", "err", err)
+	}
+	for _, e := range entries {
+		if ok, _ := filepath.Match("crayonkat-*.json", e.Name()); ok && !e.IsDir() {
+			list = append(list, filepath.Join(dir, e.Name()))
+		}
+	}
+	return list
+}
+
+// explainHistory adds what to do when the history file is damaged.
+func explainHistory(err error, path string) error {
+	if !history.Damaged(err) {
+		return err
+	}
+	return fmt.Errorf("the history file %s is damaged. CrayonKat hasn't deleted it. To start with an empty history, move this file to another folder and start CrayonKat again. Your monitors and settings stay. Details: %w", path, err)
+}
+
 // heldPort stays taken when the server closes it, until release. The last
 // checks are saved after the server stopped, and the port is what keeps a
 // second CrayonKat away from the history until then.
@@ -135,8 +193,8 @@ func alreadyRunning(ctx context.Context, addr string) string {
 	}
 	url := "http://" + net.JoinHostPort(host, port)
 	// The other one may have started a moment ago and still be loading, or
-	// be on its way out, which takes up to 9 seconds.
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	// be on its way out.
+	ctx, cancel := context.WithTimeout(ctx, stopLimit)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

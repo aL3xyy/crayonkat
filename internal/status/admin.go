@@ -3,6 +3,7 @@ package status
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"html/template"
 	"io"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/aL3xyy/crayonkat/internal/alert"
 	"github.com/aL3xyy/crayonkat/internal/connection"
@@ -191,6 +193,8 @@ type adminPage struct {
 	// Offline is when this machine lost the internet, while it has, as a
 	// time of day. Empty while online.
 	Offline string
+	// AlertsDamaged means that alerts are off because their file was damaged.
+	AlertsDamaged bool
 }
 
 func (a *admin) list(w http.ResponseWriter, r *http.Request) {
@@ -207,6 +211,7 @@ func (a *admin) list(w http.ResponseWriter, r *http.Request) {
 			p.Offline = words.Clock(s.Since, now, "15:04")
 		}
 	}
+	p.AlertsDamaged = a.alerts != nil && a.alerts.Damaged()
 	for _, m := range a.monitors.List() {
 		row := adminRow{Name: m.Name, Picture: m.Picture, Kind: kindOf(m.Target), Target: readable(m.Target), Logo: logoFor(m.Target), Every: every(m.Interval), State: "waiting", Word: "Waiting"}
 		if c, ok := latest[m.Name]; ok {
@@ -394,6 +399,9 @@ type option struct {
 	Selected     bool
 }
 
+// maxName is the longest name, in characters, that a new monitor can have.
+const maxName = 100
+
 // maxForm is the largest form the dashboard reads. The page shrinks pictures
 // first, so this is only for browsers without JavaScript.
 const maxForm = 10 << 20
@@ -468,7 +476,13 @@ func (f monitorForm) monitor() (scheduler.Monitor, error) {
 	if err != nil {
 		return scheduler.Monitor{}, &scheduler.InvalidError{Field: "interval", Err: errors.New("pick an interval from the list")}
 	}
-	m := scheduler.Monitor{Name: strings.TrimSpace(f.Name), Target: targetFrom(f.Kind, f.Address), Interval: d}
+	name := strings.TrimSpace(f.Name)
+	// Not in scheduler.Validate, which also checks the file at the start: a longer
+	// name from before keeps working.
+	if name != f.Editing && utf8.RuneCountInString(name) > maxName {
+		return scheduler.Monitor{}, &scheduler.InvalidError{Field: "name", Err: fmt.Errorf("use a name with at most %d characters", maxName)}
+	}
+	m := scheduler.Monitor{Name: name, Target: targetFrom(f.Kind, f.Address), Interval: d}
 	// The page hides these two for the other types, but still sends them.
 	if f.Kind != "website" {
 		return m, nil

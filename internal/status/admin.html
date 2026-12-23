@@ -8,6 +8,9 @@
   {{with .Offline}}
   <p class="card notice" role="status">CrayonKat hasn't reached the internet since {{.}}. Until it's back, checks without an answer show “No internet”.</p>
   {{end}}
+  {{if .AlertsDamaged}}
+  <p class="card notice" role="alert">Alerts are off because CrayonKat couldn't read your alert settings. <a href="/admin/alerts">Set them up again</a></p>
+  {{end}}
   {{if .Rows}}
   <div class="page-h">
     <div><h1>Monitors</h1><p class="sub">{{len .Rows}} monitor{{if ne (len .Rows) 1}}s{{end}}</p></div>

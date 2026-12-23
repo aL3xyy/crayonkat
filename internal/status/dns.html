@@ -87,6 +87,10 @@ draws everything below the headline again after each click. */}}
 .dns-ask{outline:0}
 .dns-ask a{color:inherit}
 .dns-do{display:flex;gap:10px}
+/* before the modes, so it's read before picking one */
+.wifi{display:flex;gap:12px;margin:0 0 20px;padding:14px 18px;border:1px solid var(--line);border-radius:14px;background:var(--tile);color:var(--text-2);font-size:15px;line-height:1.5}
+.wifi::before{content:"";flex:none;width:10px;height:10px;margin-top:6px;border-radius:50%;background:var(--slow-b)}
+.wifi b{display:block;color:var(--text);font-weight:500}
 .know{display:grid;grid-template-columns:1fr 1fr;gap:18px 32px;margin:16px 0 0;padding:0;list-style:none}
 .know b{display:block;margin-bottom:2px;color:var(--text);font-weight:500}
 
@@ -153,7 +157,8 @@ draws everything below the headline again after each click. */}}
 </section>{{end}}
 <section class="card">
 <div class="sec-h"><div><h2 id="dns-m">Protection</h2><p class="dim">Choose what to encrypt, so your internet provider can't read it.</p></div></div>
-<div class="tiles modes" role="radiogroup" aria-labelledby="dns-m">{{range $t := .Tiles}}
+{{if .Traffic}}<p class="wifi"><span><b>On WiFi you don't trust</b>No mode can protect everything there. Whoever runs the WiFi can make some of your traffic skip {{cf "Cloudflare"}}. They could then see which sites you visit and read anything that isn't encrypted. Websites that use https stay encrypted.</span></p>
+{{end}}<div class="tiles modes" role="radiogroup" aria-labelledby="dns-m">{{range $t := .Tiles}}
   <div class="tile mode{{if .On}} on{{end}}"><span class="ic">{{template "mode-icon" .ID}}</span>{{if eq (len .Modes) 1}}{{range .Modes}}<button type="button" class="cover" role="radio" id="dns-m-{{.ID}}" aria-describedby="dns-d-{{$t.ID}}" data-mode="{{.ID}}" aria-checked="{{.On}}"{{if or $v.Busy .Locked}} disabled{{end}}><b>{{.Name}}</b></button>{{end}}<span class="dim" id="dns-d-{{.ID}}">{{cf .About}}</span>
   {{else}}<b>{{.Name}}</b><span class="dim" id="dns-d-{{.ID}}">{{cf .About}}</span><span class="over"><span class="ways">{{range .Modes}}<button type="button" role="radio" id="dns-m-{{.ID}}" aria-label="{{.Name}}" title="{{.About}}" aria-describedby="dns-d-{{$t.ID}}" data-mode="{{.ID}}" aria-checked="{{.On}}"{{if or $v.Busy .Locked}} disabled{{end}}>{{.Over}}</button>{{end}}</span><span class="dim">{{.Note}}</span></span>{{end}}</div>{{end}}
 </div>

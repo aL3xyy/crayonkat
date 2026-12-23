@@ -45,6 +45,17 @@ func Open(ctx context.Context, path string) (*DB, error) {
 	return &DB{sql: db}, nil
 }
 
+// Damaged says if err is about a file that isn't a database, or not a whole one
+// anymore.
+func Damaged(err error) bool {
+	var e *sqlite.Error
+	if !errors.As(err, &e) {
+		return false
+	}
+	code := e.Code() & 0xff // The low byte is the kind of error.
+	return code == sqlite3.SQLITE_NOTADB || code == sqlite3.SQLITE_CORRUPT
+}
+
 // Close closes the file.
 func (d *DB) Close() error { return d.sql.Close() }
 
