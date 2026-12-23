@@ -2,6 +2,11 @@
 
 The points of a version show up in the update popup, so keep them short, in plain words and without formatting.
 
+## v0.6.2
+
+- Fixed the traffic modes with DNS over TLS and DNS over HTTPS, which turned themselves off after a few seconds
+- Fixed the windows on the Connection page, which briefly appeared twice when opened
+
 ## v0.6.1
 
 - Improved security, so other Windows accounts on the same PC can no longer open your Dashboard
