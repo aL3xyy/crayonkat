@@ -3,6 +3,36 @@
 const http = require('node:http');
 const { test, expect } = require('@playwright/test');
 
+test('every channel is closed until it is clicked, and a second click closes it', async ({ page }) => {
+  await page.goto('/admin/alerts');
+  const panels = page.locator('.chan .panel');
+  const send = page.locator('#channel').getByRole('button', { name: 'Save' });
+  await expect(panels).toHaveCount(5);
+  for (const panel of await panels.all()) await expect(panel).toBeHidden();
+  await expect(send).toBeHidden(); // Nothing to save yet.
+
+  await page.getByText('Discord', { exact: true }).click();
+  await expect(page.locator('#webhook')).toBeVisible();
+  await expect(send).toBeVisible();
+  await page.getByText('Telegram', { exact: true }).click(); // One at a time.
+  await expect(page.locator('#token')).toBeVisible();
+  await expect(page.locator('#webhook')).toBeHidden();
+  await page.getByText('Telegram', { exact: true }).click();
+  await expect(page.locator('#token')).toBeHidden();
+  await expect(send).toBeHidden();
+
+  // The same with the keyboard.
+  await page.getByRole('radio', { name: /Telegram/ }).press('Space');
+  await expect(page.locator('#token')).toBeVisible();
+  await page.getByRole('radio', { name: /Telegram/ }).press('Space');
+  await expect(page.locator('#token')).toBeHidden();
+  await page.getByRole('radio', { name: /Discord/ }).press('Enter');
+  await expect(page.locator('#webhook')).toBeVisible();
+  await page.getByRole('radio', { name: /Discord/ }).press('Enter');
+  await expect(page.locator('#webhook')).toBeHidden();
+  await expect(page.locator('#channel .result')).toBeHidden(); // Nothing was saved.
+});
+
 test('a Slack link is saved, never shown again, and can be removed', async ({ page }) => {
   await page.goto('/admin/alerts');
   await page.getByRole('radio', { name: /Slack/ }).check();
@@ -19,8 +49,10 @@ test('a Slack link is saved, never shown again, and can be removed', async ({ pa
   await expect(link).toHaveValue('');
   await expect(link).toHaveAttribute('placeholder', /^Saved/);
   await page.reload();
-  await expect(page.getByRole('radio', { name: /Slack/ })).toBeChecked();
+  await expect(page.locator('#state-slack')).toHaveText('In use');
+  await expect(link).toBeHidden();
   expect(await page.content()).not.toContain('T000');
+  await page.getByRole('radio', { name: /Slack/ }).check();
 
   await page.getByText('Remove Slack').click();
   await page.locator('#forget-slack').getByRole('button').click();

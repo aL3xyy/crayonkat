@@ -20,6 +20,8 @@ const (
 	testToken = "123456:token-secret"
 )
 
+var openChannel = regexp.MustCompile(`name="channel" value="\w+" checked`)
+
 // alertServer has an Alerts page. webhook is what the environment variable
 // says, usually nothing.
 func alertServer(t *testing.T, webhook string) (http.Handler, *alert.Control) {
@@ -52,8 +54,8 @@ func TestAlertsSave(t *testing.T) {
 	h, c := alertServer(t, "")
 	save := func(form url.Values) *httptest.ResponseRecorder { return do(h, "POST", "/admin/alerts", form) }
 
-	if body := do(h, "GET", "/admin/alerts", nil).Body.String(); !strings.Contains(body, "</i>Off<") || !strings.Contains(body, `value="discord" checked`) {
-		t.Error("the first visit should say Off and offer Discord")
+	if body := do(h, "GET", "/admin/alerts", nil).Body.String(); !strings.Contains(body, "</i>Off<") || openChannel.MatchString(body) {
+		t.Error("the first visit should say Off, with every channel closed")
 	}
 	if rec := save(url.Values{"channel": {"discord"}, "webhook": {" " + testHook + "\n"}}); rec.Code != http.StatusSeeOther {
 		t.Fatalf("save = %d\n%s", rec.Code, rec.Body)
@@ -104,6 +106,9 @@ func TestAlertsSlack(t *testing.T) {
 	body := do(h, "GET", "/admin/alerts", nil).Body.String()
 	if !strings.Contains(body, "</i>On, Slack<") {
 		t.Error("the page doesn't say that alerts go to Slack")
+	}
+	if openChannel.MatchString(body) {
+		t.Error("the one in use should be closed too")
 	}
 	if strings.Contains(body, "slackSecret") {
 		t.Error("the page shows the saved link")
@@ -218,6 +223,10 @@ func TestAlertsRefused(t *testing.T) {
 			rec := do(h, "POST", tt.path, tt.form)
 			if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), tt.keeps) {
 				t.Errorf("status = %d, want 422 and %q in the page", rec.Code, tt.keeps)
+			}
+			// Or nobody would see what's wrong.
+			if ch := tt.form.Get("channel"); channelNames[ch] != "" && !strings.Contains(rec.Body.String(), `name="channel" value="`+ch+`" checked>`) {
+				t.Errorf("%s isn't open", ch)
 			}
 			r := httptest.NewRequest("POST", tt.path, strings.NewReader(tt.form.Encode()))
 			r.Host, r.RemoteAddr = "127.0.0.1:8080", "127.0.0.1:50000"

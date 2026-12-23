@@ -104,8 +104,8 @@ func (a *admin) renderAlerts(w http.ResponseWriter, r *http.Request, ans answer,
 	row := func(id string) channelRow {
 		return channelRow{
 			ID: id, Name: channelNames[id],
-			// The first visit starts with the easiest one.
-			Open:  cmp.Or(form.Channel, alert.OnDiscord) == id,
+			// Closed until someone clicks, except for the one that was just sent.
+			Open:  r.PostFormValue("channel") == id,
 			Saved: saved.Saved(id), InUse: saved.Channel == id, Paused: saved.Paused,
 		}
 	}

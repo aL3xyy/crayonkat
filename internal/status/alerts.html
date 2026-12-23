@@ -1,4 +1,4 @@
-{{/* Where alerts go and what they say. The picked channel shows its fields
+{{/* Where alerts go and what they say. The clicked channel shows its fields
 with CSS alone, so it works without JavaScript. The script copies every
 data-live element from a fresh page after a change. */}}
 {{/* The shapes are from simpleicons.org, the webhook is from lucide.dev, and ntfy's is drawn after its own. */}}
@@ -143,7 +143,7 @@ data-live element from a fresh page after a change. */}}
       </div>
     </div>
     {{if not .InTexts}}{{template "alert-result" .}}{{else}}{{template "no-result"}}{{end}}
-    {{template "alert-buttons"}}
+    <div class="panel"><div class="send">{{template "alert-buttons"}}</div></div>
   </form>
   <form id="remove" method="post" action="/admin/alerts/remove"></form>
 
@@ -263,14 +263,32 @@ data-live element from a fresh page after a change. */}}
   });
   if(!form)return;
 
-  form.addEventListener("change",function(e){
-    if(e.target.name!=="channel")return;
+  // A second click closes a channel again. The click comes before the change,
+  // so a channel that's open here was open before.
+  var open=form.elements.channel.value;
+  function shut(e){
+    if(e.target.type!=="radio"||e.target.value!==open||e.type==="keyup"&&e.key!==" ")return;
+    if(e.type==="keyup")e.preventDefault(); // Or it opens again.
+    e.target.checked=false;
+    turned();
+  }
+  form.addEventListener("click",shut);
+  form.addEventListener("keyup",shut); // Space does nothing on a radio button that's on.
+  // Enter would press Save, which nobody can see while all are closed.
+  form.addEventListener("keydown",function(e){
+    if(e.key!=="Enter"||e.target.type!=="radio")return;
+    e.preventDefault();
+    if(!e.repeat)e.target.click();
+  });
+  form.addEventListener("change",function(e){if(e.target.name==="channel")turned();});
+  function turned(){
+    open=form.elements.channel.value;
     var result=form.querySelector(".result"),space=result.hidden?0:result.offsetHeight+22; // 22 is the gap.
     say(form,null);
     look();
     // The room of the old answer closes together with the channel.
     if(space&&ckMotion.on())form.querySelector(".chans").animate({paddingBottom:[space+"px","0px"]},{duration:ckMotion.ms(450),easing:"cubic-bezier(.2,.8,.2,1)"});
-  });
+  }
   // Easy to type on a phone: no letters that look alike. 12 of 32 are 60 bits.
   el("new-topic").addEventListener("click",function(){
     var letters="abcdefghijkmnpqrstuvwxyz23456789",name="crayonkat-";

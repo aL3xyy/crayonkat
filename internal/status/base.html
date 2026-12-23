@@ -623,13 +623,14 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 .chan:has([name=channel]:checked){border-color:var(--edge)}
 .chan-h{display:flex;align-items:center;gap:14px;min-height:60px;padding:0 20px;border-radius:20px;cursor:pointer}
 .chan-h:hover{background:var(--tile)}
-/* drawn here, because the browser's own one has no dark dot on lime */
-.chan-h input{flex:none;appearance:none;display:grid;place-items:center;width:22px;height:22px;margin:0;padding:0;cursor:pointer;transition:background calc(.3s*var(--t)),border-color calc(.3s*var(--t)),box-shadow calc(.15s*var(--t))}
-.chan-h input:checked{background:var(--accent);border-color:var(--accent-edge)}
-.chan-h input::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--on-accent);transform:scale(0);transition:transform calc(.3s*var(--t)) var(--ease)}
-.chan-h input:checked::before{transform:none}
-/* high contrast mode drops the colours, and the dot with them */
-@media (forced-colors:active){.chan-h input{appearance:auto}}
+/* An arrow that turns when its channel opens. Below it's a radio button, so it
+   works with the keyboard and without JavaScript. */
+.chan-h input{order:1;flex:none;appearance:none;display:grid;place-items:center;width:28px;height:28px;margin:0 -6px 0 0;padding:0;border-color:transparent;background:none;cursor:pointer}
+.chan-h input::before{content:"";width:8px;height:8px;margin-top:-4px;border:solid var(--text-2);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform calc(.3s*var(--t)) var(--ease),margin calc(.3s*var(--t)) var(--ease)}
+.chan-h input:checked::before{margin-top:4px;transform:rotate(225deg)}
+.chan-h input:focus:not(:focus-visible){box-shadow:none}
+/* high contrast mode has its own round button */
+@media (forced-colors:active){.chan-h input{appearance:auto}.chan-h input::before{content:none}}
 /* Cloudflare's orange. On white it's too pale to read, so there it's a darker one. */
 .cf{color:light-dark(#bd4700,#f6821f)}
 .logo{flex:none;width:22px;height:22px;fill:currentColor}
@@ -644,6 +645,15 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 .panel{display:grid;grid-template-rows:0fr;visibility:hidden;opacity:0;
   transition:grid-template-rows calc(.45s*var(--t)) var(--ease),opacity calc(.3s*var(--t)),visibility calc(.45s*var(--t))}
 .chan:has([name=channel]:checked) .panel{grid-template-rows:1fr;visibility:visible;opacity:1}
+/* Save and Send test message, once there's something to save. The margin is the
+   gap above them. */
+/* flex, because a grid doesn't take a gap back */
+#channel{display:flex;flex-direction:column}
+#channel>.panel{margin:-22px 0 0;transition:grid-template-rows calc(.45s*var(--t)) var(--ease),margin calc(.45s*var(--t)) var(--ease),opacity calc(.3s*var(--t)),visibility calc(.45s*var(--t))}
+#channel:has([name=channel]:checked)>.panel{grid-template-rows:1fr;margin:0 0 -6px;visibility:visible;opacity:1}
+/* 6px of room for the focus ring, which would be cut off */
+.send{min-height:0;overflow:hidden;margin:0 -6px}
+.send .actions{padding:6px}
 .panel-in{display:grid;gap:22px;min-height:0;overflow:hidden;padding:0 20px}
 /* room below, as part of the content so it folds away too */
 .panel-in::before,.panel-in::after{content:""}
