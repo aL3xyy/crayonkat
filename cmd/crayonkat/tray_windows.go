@@ -173,7 +173,15 @@ func (t *tray) openPage() {
 		showWindow(t.page.hwnd)
 		return
 	}
+	t.openNew()
+}
+
+// openNew has wait return. The taskbar sends its messages, and those are
+// handled inside of GetMessage, which goes on waiting. It only returns for one
+// that's posted, so an empty one follows.
+func (t *tray) openNew() {
 	t.open = true
+	post(t.hwnd, 0, 0, 0)
 }
 
 // wait returns once the window should open again, or false if CrayonKat stops.
@@ -181,7 +189,7 @@ func (t *tray) openPage() {
 func (t *tray) wait() bool {
 	t.waiting = true
 	defer func() { t.open, t.waiting = false, false }()
-	// Any message wakes it up.
+	// Any posted message wakes it up.
 	defer context.AfterFunc(t.ctx, func() { post(t.hwnd, 0, 0, 0) })()
 	if t.keep.On() != t.icon { // It changed just now.
 		t.matchSetting()
@@ -220,7 +228,7 @@ func (t *tray) matchSetting() {
 		t.removeIcon()
 	}
 	if !t.icon && t.waiting {
-		t.open = true
+		t.openNew()
 	}
 }
 
@@ -499,4 +507,6 @@ func (t *tray) putBack() {
 		}
 		_, _, _ = user32.NewProc("SetWindowPlacement").Call(hwnd, uintptr(unsafe.Pointer(&p)))
 	}
+	// Or it can open behind the window that's in use.
+	_, _, _ = user32.NewProc("SetForegroundWindow").Call(hwnd)
 }

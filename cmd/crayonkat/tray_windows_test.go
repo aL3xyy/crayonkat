@@ -58,6 +58,30 @@ func TestTrayOpens(t *testing.T) {
 	}
 }
 
+// The taskbar sends its messages instead of posting them. Windows handles those
+// inside of GetMessage, which goes on waiting. So a click did nothing until
+// something else came along.
+func TestTrayOpensOnRealClick(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	tr, _ := newTestTray(t, ctx)
+	within(t, tr, cancel)
+	if !tr.stays() {
+		t.Fatal("closing the window would stop CrayonKat")
+	}
+	// From another thread, and once it waits.
+	time.AfterFunc(50*time.Millisecond, func() { send(tr.hwnd, msgTray, 0, msgLeftUp) })
+	if !tr.wait() {
+		t.Fatal("a click on the icon didn't open it")
+	}
+	// A new taskbar that takes no icon: the window has to come back.
+	tr.show = func(do uintptr, _ notifyIcon) bool { return do == iconDelete }
+	time.AfterFunc(50*time.Millisecond, func() { send(tr.hwnd, uintptr(tr.taskbarMade), 0, 0) })
+	if !tr.wait() {
+		t.Fatal("no icon and no window")
+	}
+}
+
 func TestTrayStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
