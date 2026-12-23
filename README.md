@@ -6,6 +6,10 @@
   <a href="https://github.com/aL3xyy/crayonkat/actions/workflows/ci.yml"><img src="https://github.com/aL3xyy/crayonkat/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
   <a href="https://github.com/aL3xyy/crayonkat/commits/main"><img src="https://img.shields.io/github/last-commit/aL3xyy/crayonkat" alt="Last commit"></a>
+  <a href="https://github.com/aL3xyy/crayonkat/releases/latest"><img src="https://img.shields.io/github/v/release/aL3xyy/crayonkat?label=release" alt="Latest release"></a>
+  <a href="https://github.com/aL3xyy/crayonkat/releases"><img src="https://img.shields.io/github/downloads/aL3xyy/crayonkat/total" alt="Downloads"></a>
+  <a href="#getting-started"><img src="https://img.shields.io/badge/runs%20on-Windows%20%7C%20macOS%20%7C%20Linux-blue" alt="Runs on Windows, macOS and Linux"></a>
+  <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/aL3xyy/crayonkat" alt="Go version"></a>
 </p>
 
 <p align="center">
@@ -16,7 +20,7 @@
   <img src="docs/assets/demo.gif" width="900" alt="Opening a down site on the status page, zooming into what went wrong, then Show all details: uptime, charts and outages">
 </p>
 
-CrayonKat is an open-source, self-hosted uptime monitor. Run one program on a laptop, an old PC or a Raspberry Pi, add your sites from the browser, and get a status page that shows what's up, what's down and why.
+CrayonKat is an open-source, self-hosted uptime monitor. Run one program on a laptop, an old PC or a Raspberry Pi, add your sites from the browser, and get a status page that shows what's up, what's down and why. On Windows it's also an app for your own connection: it finds out why your internet is slow, encrypts your DNS and combines several internet connections.
 
 <p align="center">
   <img src="docs/assets/screens/status.png" width="900" alt="The status page in light and dark: nine monitors, the headline says the shop is down, each row has a bar of its last 60 checks, uptime and response time">
@@ -78,7 +82,7 @@ It never touches your games: it only reads the names of running programs, and th
 
 #### Net Fusion: all your internet connections at once
 
-Use your home line and your phone together, for everything on the PC. Downloads that open many connections, like Steam, game updates and browsers, get faster. A speed test shows before and after, and two cats become one while your connections join. It pauses by itself when a game it knows starts. Windows only, from v0.4.0 on ([how](docs/usage.md#net-fusion)). It's built on [net-merge](https://github.com/net-merge/net-merge) by Rohit Mahto.
+Use your home line and your phone together, for everything on the PC. Downloads that open many connections, like Steam, game updates and browsers, get faster. A speed test shows before and after, and two cats become one while your connections join. It pauses by itself when a game it knows starts. Windows only ([how](docs/usage.md#net-fusion)). It's built on [net-merge](https://github.com/net-merge/net-merge) by Rohit Mahto.
 
 #### Alerts on Discord, Slack, Telegram, ntfy or a webhook
 
@@ -113,15 +117,16 @@ Add, edit and remove sites from the browser. Changes apply right away, no restar
 ### Why CrayonKat
 
 1. **One program, nothing else.** No database to set up, no Docker, no account to create.
-2. **Light.** About 18 MB of memory with 4 sites, about 37 MB with 1,000.
+2. **Light.** About 60 MB of memory with 4 sites, about 100 MB with 1,000 (v0.6.1 on Windows, without its window).
 3. **Tells you why, not just "down".** Timeout, connection refused, DNS failure, bad certificate or an HTTP error code.
 4. **Keeps up.** Check every 10 seconds or once a day. In a load test it kept 10,000 sites on schedule ([numbers](docs/development.md#performance)).
+5. **Yours alone.** No tracking, and your data stays on your computer. The dashboard only opens on the machine that runs it, and on Windows only in your own account. The Windows app only installs updates with the right signature.
 
 ### Getting started
 
 Download the file for your system from the [newest release](https://github.com/aL3xyy/crayonkat/releases/latest): Windows, macOS or Linux, on x86-64 or ARM64.
 
-- **Windows:** [download CrayonKat](https://github.com/aL3xyy/crayonkat/releases/latest/download/CrayonKat-Setup.exe) and double-click it. It installs without admin rights and has an uninstall. Windows may warn that it doesn't know the program, because it isn't signed with a paid certificate. Click **More info**, then **Run anyway**. It opens in its own window. From v0.4.0 on it keeps running next to the clock when you close that, so your sites are still checked. Right-click the cat there to quit, or turn this off in Settings. If you'd rather not install anything, [CrayonKat.exe](https://github.com/aL3xyy/crayonkat/releases/latest/download/CrayonKat.exe) is the same program without the setup.
+- **Windows:** [download CrayonKat](https://github.com/aL3xyy/crayonkat/releases/latest/download/CrayonKat-Setup.exe) and double-click it. It installs without admin rights and has an uninstall. Windows may warn that it doesn't know the program, because it isn't signed with a paid certificate. Click **More info**, then **Run anyway**. It opens in its own window. It keeps running next to the clock when you close that, so your sites are still checked. Right-click the cat there to quit, or turn this off in Settings. If you'd rather not install anything, [CrayonKat.exe](https://github.com/aL3xyy/crayonkat/releases/latest/download/CrayonKat.exe) is the same program without the setup.
 - **macOS:** in a terminal, `chmod +x crayonkat-darwin-arm64`, then `./crayonkat-darwin-arm64`. If macOS blocks it, allow it under **System Settings → Privacy & Security**. Use `darwin-amd64` on an Intel Mac.
 - **Linux:** `chmod +x crayonkat-linux-amd64`, then `./crayonkat-linux-amd64`. Use `linux-arm64` on a Raspberry Pi with a 64-bit system.
 
@@ -145,7 +150,8 @@ Or run it on a server with Docker: `cp monitors.example.json monitors.json`, the
 CrayonKat is early, but it works today. Coming next:
 
 - A finished Docker image to download, so a server doesn't have to build it
-- Alerts by email and webhook
+- Alerts by email
+- Release notes in the settings, from v1.0.0 on
 
 ## License and thanks
 
