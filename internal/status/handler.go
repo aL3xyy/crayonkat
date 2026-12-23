@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"time"
 
@@ -37,7 +38,7 @@ var fontFiles embed.FS
 // for times on the Connection page.
 var templates = template.Must(template.New("").
 	Funcs(template.FuncMap{"path": url.PathEscape, "units": units, "initial": initial, "logo": logo,
-		"pingColor": pingColor, "jitterColor": jitterColor, "colored": colored, "label": update.Label, "cf": colorCloudflare,
+		"pingColor": pingColor, "jitterColor": jitterColor, "colored": colored, "label": update.Label, "brand": colorBrands,
 		"looks": func() []look { return looks }, "colors": func() []swatch { return colors }}).
 	ParseFS(templateFiles, "*.html"))
 
@@ -88,6 +89,10 @@ type Options struct {
 	Riot Riot
 	// Provider knows the name of the internet provider. Nil means nobody asks.
 	Provider Provider
+	// Near knows which of Cloudflare's cities answers the pings. Nil means nobody asks.
+	Near Near
+	// Router knows what the router calls itself. Nil means nobody asks.
+	Router Router
 	// Net Fusion uses several connections at once. Nil means there's no such page.
 	Fusion Fusion
 	// Menu has the pages pinned to the top, and if the cat is shown. Nil means the usual ones, and
@@ -115,6 +120,7 @@ type Connection interface {
 	Remove(id string) error
 	Pick(id string) error
 	SetFollow(on bool) error
+	SetGoogle(on bool) error
 	CheckWay(ctx context.Context, id string) error
 	Recent(id string) (pings []connection.Ping, last int64)
 	CanPing() bool
@@ -127,6 +133,14 @@ type Connection interface {
 type Provider interface {
 	Name(network string) (name string, on bool)
 	SetOn(on bool) error
+}
+
+// Near is what the dashboard needs from provider.Near.
+type Near interface{ City(network string) string }
+
+// Router is what the dashboard needs from provider.Router.
+type Router interface {
+	Model(router netip.Addr, network string) string
 }
 
 // Servers is what the dashboard needs from servers.Catalog.

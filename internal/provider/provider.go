@@ -32,12 +32,20 @@ const (
 
 // Provider knows the name, once it's turned on.
 type Provider struct {
+	path string // Where the switch is saved.
+	on   bool   // Behind mu.
+	memory
+}
+
+// memory looks something up about a network and keeps it for a while.
+type memory struct {
 	ctx    context.Context // Ends when the program does.
-	path   string          // Where the switch is saved.
-	lookUp func(context.Context) (string, error)
+	about  string          // What it looks up, for the log.
+	lookUp func(ctx context.Context, network string) (string, error)
+	keep   time.Duration // How long an answer is good for.
+	retry  time.Duration // How long to wait after none.
 
 	mu      sync.Mutex
-	on      bool
 	network string // Which network the name is about.
 	name    string
 	tried   time.Time
@@ -51,7 +59,7 @@ type settings struct {
 
 // New returns a Provider with its switch saved at path. It starts off.
 func New(ctx context.Context, path string) *Provider {
-	p := &Provider{ctx: ctx, path: path, lookUp: func(ctx context.Context) (string, error) { return lookUp(ctx, source) }}
+	p := &Provider{path: path, memory: memory{ctx: ctx, about: "the provider's name", keep: every, retry: retry, lookUp: func(ctx context.Context, _ string) (string, error) { return lookUp(ctx, source) }}}
 	var s settings
 	data, err := os.ReadFile(path)
 	if err == nil {
@@ -81,9 +89,9 @@ func (p *Provider) SetOn(on bool) error {
 	return nil
 }
 
-func (p *Provider) forget() {
-	p.name, p.tried, p.failed = "", time.Time{}, false
-	p.asks++
+func (m *memory) forget() {
+	m.name, m.tried, m.failed = "", time.Time{}, false
+	m.asks++
 }
 
 // Name returns the name, empty if it isn't known yet, and if it's turned on.
@@ -95,55 +103,56 @@ func (p *Provider) Name(network string) (name string, on bool) {
 	if !p.on {
 		return "", false
 	}
-	if network != p.network {
-		p.network = network
-		p.forget()
-	}
-	wait := every
-	if p.failed {
-		wait = retry
-	}
-	if now := time.Now(); now.Sub(p.tried).Abs() >= wait {
-		p.tried = now
-		p.asks++
-		go p.load(p.asks)
-	}
-	return p.name, true
+	return p.get(network), true
 }
 
-func (p *Provider) load(ask int) {
-	ctx, cancel := context.WithTimeout(p.ctx, giveUp)
+// get returns what's known, and looks it up again if it's time. mu has to be
+// locked.
+func (m *memory) get(network string) string {
+	if network != m.network {
+		m.network = network
+		m.forget()
+	}
+	wait := m.keep
+	if m.failed {
+		wait = m.retry
+	}
+	if now := time.Now(); m.tried.IsZero() || now.Sub(m.tried).Abs() >= wait {
+		m.tried = now
+		m.asks++
+		go m.load(m.asks, network)
+	}
+	return m.name
+}
+
+func (m *memory) load(ask int, network string) {
+	ctx, cancel := context.WithTimeout(m.ctx, giveUp)
 	defer cancel()
-	name, err := p.lookUp(ctx)
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if ask != p.asks {
+	name, err := m.lookUp(ctx, network)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if ask != m.asks {
 		return
 	}
 	if err != nil {
-		if !p.failed && p.ctx.Err() == nil { // Once, not every minute.
-			slog.Warn("look up the provider's name", "err", err)
+		if !m.failed && m.ctx.Err() == nil { // Once, not every minute.
+			slog.Warn("look up "+m.about, "err", err)
 		}
-		p.failed = true
+		m.failed = true
 		return
 	}
-	p.name, p.failed = name, false
+	m.name, m.failed = name, false
 }
 
 // lookUp asks for this connection's public address, then who it belongs to.
 // The second question goes through Cloudflare's DNS to Team Cymru, which keeps
 // a list of all networks. They only get the first three parts of the address.
 func lookUp(ctx context.Context, source string) (string, error) {
-	trace, err := get(ctx, source+"/cdn-cgi/trace")
+	trace, err := get(ctx, http.DefaultClient, source+"/cdn-cgi/trace")
 	if err != nil {
 		return "", err
 	}
-	var addr netip.Addr
-	for line := range strings.Lines(string(trace)) {
-		if ip, ok := strings.CutPrefix(strings.TrimSpace(line), "ip="); ok {
-			addr, _ = netip.ParseAddr(ip)
-		}
-	}
+	addr, _ := netip.ParseAddr(field(trace, "ip"))
 	if !addr.Is4() {
 		return "", errors.New("no IPv4 address in the answer")
 	}
@@ -204,7 +213,7 @@ func clean(about string) string {
 
 // txt looks up a TXT record over HTTPS.
 func txt(ctx context.Context, source, name string) (string, error) {
-	data, err := get(ctx, source+"/dns-query?type=TXT&name="+url.QueryEscape(name))
+	data, err := get(ctx, http.DefaultClient, source+"/dns-query?type=TXT&name="+url.QueryEscape(name))
 	if err != nil {
 		return "", err
 	}
@@ -225,19 +234,19 @@ func txt(ctx context.Context, source, name string) (string, error) {
 	return "", errors.New("nothing known about this network")
 }
 
-func get(ctx context.Context, address string) ([]byte, error) {
+func get(ctx context.Context, client *http.Client, address string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/dns-json")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("ask Cloudflare: %s", resp.Status)
+		return nil, fmt.Errorf("%s answered %s", req.URL.Host, resp.Status)
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, 1<<16))
 }

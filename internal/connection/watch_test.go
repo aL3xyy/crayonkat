@@ -234,11 +234,14 @@ func newTestWatch(t *testing.T, n *fakeNet) *Watch {
 	return w
 }
 
+// providerWay is the home, two routers of the provider and one of somebody else.
+var providerWay = []netip.Addr{homeRouter, netip.MustParseAddr("10.0.0.1"), netip.MustParseAddr("10.0.0.2"), netip.MustParseAddr("203.0.113.1")}
+
 // onFakeTime runs test with a watch that's running and turned on, with a game
 // picked. Time is fake, so an hour of it takes no time.
 func onFakeTime(t *testing.T, test func(t *testing.T, w *Watch, n *fakeNet)) {
 	synctest.Test(t, func(t *testing.T) {
-		n := &fakeNet{router: homeRouter, dead: map[netip.Addr]bool{}}
+		n := &fakeNet{router: homeRouter, dead: map[netip.Addr]bool{}, way: providerWay}
 		w := newTestWatch(t, n)
 		if err := w.Add("cs2-mumbai"); err != nil {
 			t.Fatal(err)
@@ -991,6 +994,73 @@ func TestWatchNetFusionSwitches(t *testing.T) {
 			if o.State != Going {
 				t.Errorf("cut in two: %+v", o)
 			}
+		}
+	})
+}
+
+func TestSetGoogle(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		cloudflare, google := internetHosts[0], internetHosts[1]
+		n.set(func() { n.far = map[netip.Addr]time.Duration{cloudflare: 120 * time.Millisecond} })
+		time.Sleep(time.Minute)
+		if b := w.Status().Internet; b.Address != cloudflare || b.Numbers.Average != 120*time.Millisecond {
+			t.Fatalf("before: %+v", b)
+		}
+		if err := w.SetGoogle(true); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(5 * time.Second)
+		s := w.Status()
+		if b := s.Internet; b.Address != google || b.State != Good || b.Numbers.Average != 20*time.Millisecond || b.Numbers.Lost != 0 {
+			t.Errorf("Cloudflare's numbers are mixed in: %+v", b)
+		}
+		if s.Router.State != Good || s.Game.State != Good {
+			t.Errorf("the others started over: %+v, %+v", s.Router, s.Game)
+		}
+		if again := New(w.path, w.known).Status(); !again.On {
+			t.Errorf("the other settings are gone: %+v", again)
+		}
+		again := New(w.path, w.known)
+		if got := again.places[internet].hosts.addr(); got != google {
+			t.Errorf("after a restart it's %v", got)
+		}
+		n.set(func() { n.dead[google] = true })
+		time.Sleep(time.Minute)
+		if b := w.Status().Internet; b.Address != cloudflare {
+			t.Errorf("Google is gone, and it isn't on Cloudflare: %+v", b)
+		}
+		// An outage that takes both says nothing about Cloudflare or Google.
+		for _, long := range []time.Duration{5, 9, 30} {
+			n.set(func() { n.dead[google], n.dead[cloudflare] = false, false })
+			if err := w.SetGoogle(true); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(10 * time.Second)
+			n.set(func() { n.dead[google], n.dead[cloudflare] = true, true })
+			time.Sleep(long * time.Second)
+			n.set(func() { n.dead[google], n.dead[cloudflare] = false, false })
+			time.Sleep(5 * time.Second)
+			if b := w.Status().Internet; b.Address != google {
+				t.Errorf("%d seconds without internet, and it's on %v", long, b.Address)
+			}
+		}
+		n.set(func() { n.dead[google] = true })
+		time.Sleep(time.Minute)
+		// It went over by itself, so this has to go back though it's saved already.
+		n.set(func() { n.dead[google] = false })
+		if err := w.SetGoogle(true); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(5 * time.Second)
+		if b := w.Status().Internet; b.Address != google {
+			t.Errorf("didn't go back to Google: %+v", b)
+		}
+		if err := w.SetGoogle(false); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(5 * time.Second)
+		if b := w.Status().Internet; b.Address != cloudflare || b.Numbers.Average != 120*time.Millisecond {
+			t.Errorf("back on Cloudflare: %+v", b)
 		}
 	})
 }

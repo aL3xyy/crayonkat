@@ -1,6 +1,8 @@
 package status
 
 import (
+	"log/slog"
+	"net/http"
 	"net/netip"
 	"slices"
 	"strings"
@@ -8,15 +10,46 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/connection"
 )
 
-// through is what the internet box says about the way there: which VPN the
-// traffic takes, and who turns names into addresses. Empty parts aren't shown.
+// through is what the internet box says about the way there: who
+// answers the pings, which VPN the traffic takes, and who turns names into addresses. Empty parts aren't shown.
 type through struct {
-	VPN string
-	DNS string
+	Provider string // The ping to it.
+	Ping     string
+	Google   bool // It's Google, not Cloudflare.
+	VPN      string
+	DNS      string
 }
 
-func toThrough(s connection.Status) through {
-	return through{VPN: vpnName(s.Adapter, s.Tunnel), DNS: dnsName(s.DNS, s.Router.Address, s.Tunnel)}
+// cloudflare is the address the city is asked at too.
+var cloudflare = netip.AddrFrom4([4]byte{1, 1, 1, 1})
+
+func (a *admin) toThrough(s connection.Status) through {
+	to := dnsService(s.Internet.Address) // The pings go to two of them.
+	if a.near != nil && s.Internet.Address == cloudflare {
+		if city := a.near.City(network(s)); city != "" {
+			to += ", " + city
+		}
+	}
+	var provider string
+	if s.Provider > 0 {
+		provider = shortTime(s.Provider)
+	}
+	return through{Provider: provider, Ping: to, Google: to == "Google", VPN: vpnName(s.Adapter, s.Tunnel), DNS: dnsName(s.DNS, s.Router.Address, s.Tunnel)}
+}
+
+// pingOther changes who gets the pings for the internet box.
+func (a *admin) pingOther(w http.ResponseWriter, r *http.Request) {
+	to := r.PostFormValue("to")
+	if to != "google" && to != "cloudflare" {
+		http.Error(w, "It can only ping Cloudflare or Google.", http.StatusBadRequest)
+		return
+	}
+	if err := a.connection.SetGoogle(to == "google"); err != nil {
+		slog.Error("save ping setting", "err", err)
+		http.Error(w, "Couldn't save the change: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/admin/connection", http.StatusSeeOther)
 }
 
 // vpns are found by a part of their adapter's name, in lower case. The first

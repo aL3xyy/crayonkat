@@ -312,6 +312,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 		go func() { defer close(watched); watch.Run(ctx) }()
 		opts.Connection, opts.Servers, opts.Riot = watch, known, riot.New(ctx)
 		opts.Provider = provider.New(ctx, filepath.Join(filepath.Dir(file), "crayonkat-provider.json"))
+		opts.Near, opts.Router = provider.NewNear(ctx), provider.NewRouter(ctx)
 		opts.Monitors = status.NewMonitors(file, monitors, func(list []scheduler.Monitor, renamed scheduler.Rename) error {
 			// The history first, so it knows a new monitor before its first
 			// result. It takes a rename even while stopping, because the

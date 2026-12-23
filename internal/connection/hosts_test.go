@@ -17,7 +17,9 @@ func TestHosts(t *testing.T) {
 		{"two lost", []Ping{Lost, Lost, 200}, "1111", nil},
 		{"the host stopped", []Ping{Lost, Lost, Lost, 200, Lost, 200}, "1112122", []int{0, 1, 2, 4}},
 		{"gone for 3 seconds", []Ping{Lost, Lost, Lost, 200, 200, 200}, "1112111", nil},
-		{"gone for longer", []Ping{Lost, Lost, Lost, Lost, 200}, "111222", nil},
+		{"gone for longer", []Ping{Lost, Lost, Lost, Lost, 200, 200}, "1112211", nil},
+		{"no network in the middle", []Ping{Lost, Lost, Lost, Lost, NoNetwork, 200}, "1112221", nil},
+		{"only the other is back", []Ping{Lost, Lost, Lost, Lost, 200, Lost, Lost, Lost, 200, Lost, 200}, "111221112122", []int{5, 6, 7, 9}},
 		{"no network isn't the host's fault", []Ping{Lost, Lost, NoNetwork, Lost, Lost, 200}, "1111111", nil},
 		{"no network while checking again", []Ping{Lost, Lost, Lost, 200, NoNetwork}, "111211", nil},
 	}

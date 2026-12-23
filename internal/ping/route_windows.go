@@ -89,6 +89,9 @@ func routeOn(router netip.Addr, adapter windows.MibIfRow2) Route {
 	if s := adapter.ReceiveLinkSpeed; r.Link != "" && s != ^uint64(0) { // All ones: unknown.
 		r.Speed = s
 	}
+	if r.Link == WiFi {
+		r.WiFi = networkName(adapter.InterfaceGuid)
+	}
 	return r
 }
 

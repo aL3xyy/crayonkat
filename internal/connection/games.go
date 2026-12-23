@@ -112,6 +112,13 @@ func (r *running) newNetwork() {
 	r.router, r.internet, r.usual, r.before = nearby{}, nearby{}, nil, 0
 }
 
+// otherInternet forgets what was usual for the internet, when another host gets
+// its pings.
+func (r *running) otherInternet() {
+	r.endSpike()
+	r.internet = nearby{}
+}
+
 func (r *running) addServer(p Ping) (spike, answered bool) {
 	if p == NotMeasured {
 		r.before = 0

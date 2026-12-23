@@ -45,6 +45,8 @@ type admin struct {
 	servers    Servers
 	riot       Riot
 	provider   Provider
+	near       Near
+	router     Router
 	fusion     Fusion
 	// history is nil without a database.
 	history *history.DB
@@ -58,7 +60,7 @@ type admin struct {
 }
 
 func newAdmin(store *Store, opts Options) *admin {
-	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, background: opts.Background, dns: opts.DNS, tunnel: opts.Tunnel, connection: opts.Connection, servers: opts.Servers, menu: opts.Menu, history: opts.History, riot: opts.Riot, provider: opts.Provider, fusion: opts.Fusion, version: opts.Version, folder: opts.Folder, releases: notesFor(opts.Changelog, opts.Version)}
+	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, background: opts.Background, dns: opts.DNS, tunnel: opts.Tunnel, connection: opts.Connection, servers: opts.Servers, menu: opts.Menu, history: opts.History, riot: opts.Riot, provider: opts.Provider, near: opts.Near, router: opts.Router, fusion: opts.Fusion, version: opts.Version, folder: opts.Folder, releases: notesFor(opts.Changelog, opts.Version)}
 }
 
 func (a *admin) handler() http.Handler {
@@ -107,6 +109,7 @@ func (a *admin) handler() http.Handler {
 		mux.HandleFunc("POST /admin/connection/checkup", a.checkup)
 		mux.HandleFunc("POST /admin/connection/provider", a.showProvider)
 		mux.HandleFunc("POST /admin/connection/games", a.followGames)
+		mux.HandleFunc("POST /admin/connection/target", a.pingOther)
 		mux.HandleFunc("POST /admin/connection/way", a.checkWay)
 		mux.HandleFunc("POST /admin/connection/layout", a.arrange)
 	}

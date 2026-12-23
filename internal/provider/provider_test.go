@@ -69,7 +69,7 @@ func TestName(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := New(t.Context(), path)
 		asked, answer, fail := 0, "Home Net", error(nil)
-		p.lookUp = func(context.Context) (string, error) {
+		p.lookUp = func(context.Context, string) (string, error) {
 			asked++
 			name, err := answer, fail
 			time.Sleep(time.Second)

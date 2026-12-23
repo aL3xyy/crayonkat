@@ -56,6 +56,11 @@ func (f *fakeConnection) SetFollow(on bool) error {
 	return f.err
 }
 
+func (f *fakeConnection) SetGoogle(on bool) error {
+	f.done = append(f.done, fmt.Sprint("google ", on))
+	return f.err
+}
+
 func (f *fakeConnection) CheckWay(_ context.Context, id string) error {
 	f.done = append(f.done, "way "+id)
 	return f.err
@@ -390,5 +395,41 @@ func TestNetwork(t *testing.T) {
 	tunnel.Tunnel = true
 	if network(home) == network(tunnel) {
 		t.Errorf("a tunnel is the same network: %q", network(home))
+	}
+}
+
+func TestAboutTheServers(t *testing.T) {
+	for _, tt := range []struct {
+		server servers.Server
+		addr   string
+		want   []string
+		not    string
+	}{
+		{servers.Server{ID: "pubg-mumbai", Game: "PUBG", City: "Mumbai", StandIn: true, Host: "dynamodb.ap-south-1.amazonaws.com"}, "203.0.113.7",
+			[]string{"<span>Run by</span><b>Amazon</b><span>IP address</span><b>203.0.113.7</b>", `aria-label="About PUBG Mumbai"`, "<dt>Address</dt><dd>dynamodb.ap-south-1.amazonaws.com</dd>", "<dt>IP address</dt><dd>203.0.113.7</dd>", "PUBG's own servers don't answer pings"}, "runs both"},
+		{servers.Server{ID: "cs2-tokyo", Game: "CS2", City: "Tokyo"}, "203.0.113.9",
+			[]string{"<b>Valve</b>", "<b>203.0.113.9</b>", "Valve runs both this server and CS2"}, "<dt>Address</dt>"},
+		{servers.Server{ID: "fortnite-eu", Game: "Fortnite", City: "Europe", Host: "ping-eu.ds.on.epicgames.com"}, "",
+			[]string{"<b>Epic</b>", "Epic runs both this server and Fortnite"}, "IP address</dt>"},
+	} {
+		b := connection.Box{Server: tt.server, State: connection.Good}
+		if tt.addr != "" {
+			b.Address = netip.MustParseAddr(tt.addr)
+		}
+		m, _, _ := newTestMonitors(t)
+		h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Connection: &fakeConnection{status: connection.Status{On: true, Game: b, Servers: []connection.Box{b}}}})
+		boxes, list, _ := strings.Cut(do(h, "GET", "/admin/connection/live", nil).Body.String(), `id="servers"`)
+		for _, want := range tt.want {
+			if !strings.Contains(boxes, want) {
+				t.Errorf("%s: no %q", tt.server.ID, want)
+			}
+		}
+		if strings.Contains(boxes, tt.not) {
+			t.Errorf("%s: %q shouldn't be there", tt.server.ID, tt.not)
+		}
+		// The list below only has numbers.
+		if strings.Contains(list, "About "+tt.server.Name()) || tt.addr != "" && strings.Contains(list, tt.addr) {
+			t.Errorf("%s: the details are in the list too", tt.server.ID)
+		}
 	}
 }

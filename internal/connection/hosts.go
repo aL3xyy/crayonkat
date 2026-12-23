@@ -15,13 +15,17 @@ const tryOther = 3
 //     other one takes over. If it does answer, the connection was gone for a
 //     moment, and the lost pings stay.
 //
-// It doesn't go back by itself. Two hosts can be a few milliseconds apart, so
-// every change shows up as jitter.
+// After an outage it's the one from before it. Else it doesn't go back by itself:
+// two hosts can be a few milliseconds apart, so every change shows up as jitter.
 type hosts struct {
 	addrs []netip.Addr
 	main  int
 	step  hostStep
 	lost  []int64 // Seconds main lost in a row.
+	// gone is while none of them answers. That says nothing about before, the
+	// main one until then, so it's the main one again afterwards.
+	gone   bool
+	before int
 }
 
 type hostStep int
@@ -64,13 +68,19 @@ func (h *hosts) heard(second int64, p Ping) (hostsFault []int64) {
 	case h.step == askOther && p == Lost:
 		// Neither answers. Go on with the other one, so it's found out when
 		// either of them is back.
-		*h = hosts{addrs: h.addrs, main: h.next()}
+		if !h.gone {
+			h.gone, h.before = true, h.main
+		}
+		*h = hosts{addrs: h.addrs, main: h.next(), gone: true, before: h.before}
 		return nil
 	case h.step == askMainAgain && p == Lost:
 		hostsFault = append(h.lost, second)
 		*h = hosts{addrs: h.addrs, main: h.next()}
 		return hostsFault
 	}
-	*h = hosts{addrs: h.addrs, main: h.main}
+	if h.gone && answered {
+		h.gone, h.main = false, h.before
+	}
+	*h = hosts{addrs: h.addrs, main: h.main, gone: h.gone, before: h.before}
 	return nil
 }

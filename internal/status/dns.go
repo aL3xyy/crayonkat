@@ -132,13 +132,31 @@ func (a *admin) tunnelOn() bool {
 	return s.State != tunnel.Off && s.Mode != tunnel.Proxy
 }
 
+// known is for the ones with a logo and a color.
+func known(id string) bool { return id == "cloudflare" || id == "google" || id == "quad9" }
+
 // dnsText is the headline and what's under it.
 func dnsText(s dns.Status) (head, sub string) {
 	switch {
 	case s.Locked != nil:
 		return "Your DNS can't be changed right now", fusionSays(s.Locked)
-	case s.Mode == dns.Off:
-		return "Your DNS isn't encrypted", "Your provider can see which sites you look up. To hide them, choose DNS only or Traffic and DNS."
+	}
+	// One that someone saved has a name we don't know anything about.
+	to := ""
+	for _, c := range s.Choices {
+		if c.On && known(c.ID) {
+			to = " goes through " + c.Name
+		}
+	}
+	if s.Mode == dns.Off {
+		const how = "our provider can see which sites you look up. To hide them, choose DNS only or Traffic and DNS."
+		if to != "" {
+			return "Your DNS" + to, "It isn't encrypted, so y" + how
+		}
+		return "Your DNS isn't encrypted", "Y" + how
+	}
+	if to != "" {
+		return "Your encrypted DNS" + to, "Your provider can't read which sites you look up."
 	}
 	return "Your DNS is encrypted", "Your provider can't read which sites you look up."
 }
@@ -296,6 +314,9 @@ var dnsTiles = []struct {
 	{dnsTile{ID: "proxy", Name: "Local proxy", About: "Only sends the apps you choose through Cloudflare. In each app, set the proxy to " + tunnel.ProxyAddr + " (SOCKS5 or HTTP)."}, []string{string(tunnel.Proxy)}},
 }
 
+// Known is whether it has a logo of its own.
+func (r dnsRowView) Known() bool { return known(r.ID) }
+
 // Tiles puts the modes there are into their tiles.
 func (v dnsView) Tiles() []dnsTile {
 	var tiles []dnsTile
@@ -313,9 +334,15 @@ func (v dnsView) Tiles() []dnsTile {
 	return tiles
 }
 
-// colorCloudflare puts the name in the company's orange. Only for our own texts.
-func colorCloudflare(s string) template.HTML {
-	return template.HTML(strings.ReplaceAll(template.HTMLEscapeString(s), "Cloudflare", `<span class="cf">Cloudflare</span>`))
+var brands = strings.NewReplacer(
+	"Cloudflare", `<span class="cf">Cloudflare</span>`,
+	"Google", `<span class="goog"><i>G</i><i>o</i><i>o</i><i>g</i><i>l</i><i>e</i></span>`,
+	"Quad9", `<span class="quad">Quad9</span>`,
+)
+
+// colorBrands puts the names of companies in their colors. Only for our own texts.
+func colorBrands(s string) template.HTML {
+	return template.HTML(brands.Replace(template.HTMLEscapeString(s)))
 }
 
 // dnsForm is where someone types in a DNS of their own.

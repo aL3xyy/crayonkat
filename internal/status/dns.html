@@ -4,10 +4,14 @@ draws everything below the headline again after each click. */}}
 <html lang="en">
 <head>{{template "head" "DNS"}}
 <style>
-/* Its logo, for the tile and behind the name in the headline. */
+/* The logos, for the tiles and behind the names in the headline. The shapes of
+   Cloudflare and Quad9 are from simpleicons.org. */
 .dns{--cf-logo:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 6 24 11.6'%3E%3Cpath fill='%23f38020' d='M16.5088 16.8447c.1475-.5068.0908-.9707-.1553-1.3154-.2246-.3164-.6045-.499-1.0615-.5205l-8.6592-.1123a.1559.1559 0 0 1-.1333-.0713c-.0283-.042-.0351-.0986-.021-.1553.0278-.084.1123-.1484.2036-.1562l8.7359-.1123c1.0351-.0489 2.1601-.8868 2.5537-1.9136l.499-1.3013c.0215-.0561.0293-.1128.0147-.168-.5625-2.5463-2.835-4.4453-5.5499-4.4453-2.5039 0-4.6284 1.6177-5.3876 3.8614-.4927-.3658-1.1187-.5625-1.794-.499-1.2026.119-2.1665 1.083-2.2861 2.2856-.0283.31-.0069.6128.0635.894C1.5683 13.171 0 14.7754 0 16.752c0 .1748.0142.3515.0352.5273.0141.083.0844.1475.1689.1475h15.9814c.0909 0 .1758-.0645.2032-.1553l.12-.4268z'/%3E%3Cpath fill='%23faae40' d='M19.2656 11.2813c-.0771 0-.1611 0-.2383.0112-.0566 0-.1054.0415-.127.0976l-.3378 1.1744c-.1475.5068-.0918.9707.1543 1.3164.2256.3164.6055.498 1.0625.5195l1.8437.1133c.0557 0 .1055.0263.1329.0703.0283.043.0351.1074.0214.1562-.0283.084-.1132.1485-.204.1553l-1.921.1123c-1.041.0488-2.1582.8867-2.5527 1.914l-.1406.3585c-.0283.0713.0215.1416.0986.1416h6.5977c.0771 0 .1474-.0489.169-.126.1122-.4082.1757-.837.1757-1.2803 0-2.6025-2.125-4.727-4.7344-4.727'/%3E%3C/svg%3E")}
-.dns h1 .cf{white-space:nowrap}
-.dns h1 .cf::after{content:"";display:inline-block;width:1.500em;height:.725em;margin-left:.32em;background:var(--cf-logo) center/contain no-repeat}
+.dns{--goog-logo:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='%23ea4335' d='M24 9.500c3.540 0 6.710 1.220 9.210 3.600l6.850-6.850C35.900 2.380 30.470 0 24 0 14.620 0 6.510 5.380 2.560 13.220l7.980 6.190C12.430 13.720 17.740 9.500 24 9.500z'/%3E%3Cpath fill='%234285f4' d='M46.980 24.550c0-1.570-.150-3.090-.380-4.550H24v9.020h12.940c-.580 2.960-2.260 5.480-4.780 7.180l7.730 6c4.510-4.180 7.090-10.360 7.090-17.650z'/%3E%3Cpath fill='%23fbbc05' d='M10.530 28.590c-.480-1.450-.760-2.990-.760-4.590s.270-3.140.760-4.590l-7.980-6.190C.920 16.460 0 20.120 0 24c0 3.880.920 7.540 2.560 10.780l7.970-6.190z'/%3E%3Cpath fill='%2334a853' d='M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.300-8.160 2.300-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z'/%3E%3C/svg%3E");--quad-logo:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23dc205e' d='M6.822 24h5.608l6.331-9.48c1.463-2.185 2.288-4.197 2.288-6.4C21.05 3.458 17.144 0 12 0 6.822 0 2.95 3.493 2.95 8.207c0 4.507 3.459 8 8.345 8 .413 0 .757-.018 1.083-.07zM12 12.129c-2.426 0-4.215-1.634-4.215-3.957 0-2.34 1.79-3.957 4.215-3.957 2.409 0 4.215 1.617 4.215 3.957 0 2.323-1.806 3.957-4.215 3.957z'/%3E%3C/svg%3E")}
+.dns h1 :is(.cf,.goog,.quad){white-space:nowrap}
+.dns h1 :is(.cf,.goog,.quad)::after{content:"";display:inline-block;width:.8em;height:.8em;margin-left:.32em;vertical-align:-.06em;background:var(--goog-logo) center/contain no-repeat}
+.dns h1 .quad::after{background-image:var(--quad-logo)}
+.dns h1 .cf::after{width:1.500em;height:.725em;vertical-align:baseline;background-image:var(--cf-logo)}
 .dns h2{margin:0;font-size:18px}
 .dns .card{padding:26px 28px 28px;margin-bottom:24px}
 .dns .dim{color:var(--text-2)}
@@ -31,9 +35,10 @@ draws everything below the headline again after each click. */}}
 .tile.on::before{content:"";position:absolute;top:18px;right:18px;width:22px;height:22px;border-radius:50%;background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.400l2.700 2.700L12 5.500'/%3E%3C/svg%3E") center/14px no-repeat}
 .ic,.logo{flex:none;display:grid;place-items:center;width:40px;height:40px;margin-bottom:10px;border-radius:12px;background:var(--surface);border:1px solid var(--line);color:var(--text)}
 .ic svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.logo svg{width:24px;height:24px}
-.logo:not(.google,.quad9) svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.logo svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .logo.cloudflare{background:var(--surface) var(--cf-logo) center/28px no-repeat}
+.logo.google{background:var(--surface) var(--goog-logo) center/24px no-repeat}
+.logo.quad9{background:var(--surface) var(--quad-logo) center/24px no-repeat}
 .logo.letter{font-weight:600}
 /* the whole tile is the button */
 .cover::after{content:"";position:absolute;inset:0;border-radius:20px;cursor:pointer}
@@ -118,14 +123,14 @@ draws everything below the headline again after each click. */}}
 <body>
 {{template "top" .Nav}}
 <main class="wrap dns">
-  <section class="sum s-up" data-cat>{{.Cat}}<div class="sum-t"><h1 id="dns-head">{{cf .Part.Head}}</h1><p class="sub" id="dns-sub">{{cf .Part.Sub}}</p></div></section>
+  <section class="sum s-up" data-cat>{{.Cat}}<div class="sum-t"><h1 id="dns-head">{{brand .Part.Head}}</h1><p class="sub" id="dns-sub">{{brand .Part.Sub}}</p></div></section>
   {{if .Supported}}<div id="dns">{{template "dns-part" .Part}}</div>
   <section class="card">
     <h2>Good to know</h2>
     <ul class="know dim">
       <li><b>DNS only stays on</b>It keeps working after you quit CrayonKat. Your provider can still see which addresses you connect to.</li>
-      <li><b>The other modes stop when you quit</b>They need CrayonKat running. Your ping in games can go up or down, because {{cf "Cloudflare"}} uses a different route.</li>
-      <li><b>One at a time</b>Net Fusion can't run while all your traffic goes through {{cf "Cloudflare"}}.</li>
+      <li><b>The other modes stop when you quit</b>They need CrayonKat running. Your ping in games can go up or down, because {{brand "Cloudflare"}} uses a different route.</li>
+      <li><b>One at a time</b>Net Fusion can't run while all your traffic goes through {{brand "Cloudflare"}}.</li>
       <li><b>Hotel or train WiFi?</b>If the login page doesn't open, choose Off under Protection and Automatic under DNS server.</li>
     </ul>
   </section>
@@ -143,7 +148,7 @@ draws everything below the headline again after each click. */}}
 </html>{{end}}
 
 {{/* Takes a dnsView. */}}
-{{define "dns-part"}}<div id="dns-now" data-head="{{.Head}}" data-sub="{{.Sub}}"{{if .Busy}} data-busy{{end}} hidden></div>
+{{define "dns-part"}}<div id="dns-now"{{if .Busy}} data-busy{{end}} hidden><span>{{brand .Head}}</span><span>{{brand .Sub}}</span></div>
 {{$v := .}}<p class="dns-said" role="status">{{with .Doing}}{{.}}{{else}}{{.Said}}{{end}}</p>
 {{with .Ask}}<section class="card dns-ask" id="dns-ask" tabindex="-1">
 <h2>Before you turn this on</h2>
@@ -157,17 +162,17 @@ draws everything below the headline again after each click. */}}
 </section>{{end}}
 <section class="card">
 <div class="sec-h"><div><h2 id="dns-m">Protection</h2><p class="dim">Choose what to encrypt, so your internet provider can't read it.</p></div></div>
-{{if .Traffic}}<p class="wifi"><span><b>On WiFi you don't trust</b>No mode can protect everything there. Whoever runs the WiFi can make some of your traffic skip {{cf "Cloudflare"}}. They could then see which sites you visit and read anything that isn't encrypted. Websites that use https stay encrypted.</span></p>
+{{if .Traffic}}<p class="wifi"><span><b>On WiFi you don't trust</b>No mode can protect everything there. Whoever runs the WiFi can make some of your traffic skip {{brand "Cloudflare"}}. They could then see which sites you visit and read anything that isn't encrypted. Websites that use https stay encrypted.</span></p>
 {{end}}<div class="tiles modes" role="radiogroup" aria-labelledby="dns-m">{{range $t := .Tiles}}
-  <div class="tile mode{{if .On}} on{{end}}"><span class="ic">{{template "mode-icon" .ID}}</span>{{if eq (len .Modes) 1}}{{range .Modes}}<button type="button" class="cover" role="radio" id="dns-m-{{.ID}}" aria-describedby="dns-d-{{$t.ID}}" data-mode="{{.ID}}" aria-checked="{{.On}}"{{if or $v.Busy .Locked}} disabled{{end}}><b>{{.Name}}</b></button>{{end}}<span class="dim" id="dns-d-{{.ID}}">{{cf .About}}</span>
-  {{else}}<b>{{.Name}}</b><span class="dim" id="dns-d-{{.ID}}">{{cf .About}}</span><span class="over"><span class="ways">{{range .Modes}}<button type="button" role="radio" id="dns-m-{{.ID}}" aria-label="{{.Name}}" title="{{.About}}" aria-describedby="dns-d-{{$t.ID}}" data-mode="{{.ID}}" aria-checked="{{.On}}"{{if or $v.Busy .Locked}} disabled{{end}}>{{.Over}}</button>{{end}}</span><span class="dim">{{.Note}}</span></span>{{end}}</div>{{end}}
+  <div class="tile mode{{if .On}} on{{end}}"><span class="ic">{{template "mode-icon" .ID}}</span>{{if eq (len .Modes) 1}}{{range .Modes}}<button type="button" class="cover" role="radio" id="dns-m-{{.ID}}" aria-describedby="dns-d-{{$t.ID}}" data-mode="{{.ID}}" aria-checked="{{.On}}"{{if or $v.Busy .Locked}} disabled{{end}}><b>{{.Name}}</b></button>{{end}}<span class="dim" id="dns-d-{{.ID}}">{{brand .About}}</span>
+  {{else}}<b>{{.Name}}</b><span class="dim" id="dns-d-{{.ID}}">{{brand .About}}</span><span class="over"><span class="ways">{{range .Modes}}<button type="button" role="radio" id="dns-m-{{.ID}}" aria-label="{{.Name}}" title="{{.About}}" aria-describedby="dns-d-{{$t.ID}}" data-mode="{{.ID}}" aria-checked="{{.On}}"{{if or $v.Busy .Locked}} disabled{{end}}>{{.Over}}</button>{{end}}</span><span class="dim">{{.Note}}</span></span>{{end}}</div>{{end}}
 </div>
 </section>
 <section class="card">
-<div class="sec-h"><div><h2 id="dns-s">DNS server</h2><p class="dim">{{if .Locked}}{{cf .Locked}}{{else}}Finds the address behind names like example.com.{{with .Card}} Changes apply to {{.}}, the connection you're using now.{{end}}{{end}}</p></div>
+<div class="sec-h"><div><h2 id="dns-s">DNS server</h2><p class="dim">{{if .Locked}}{{brand .Locked}}{{else}}Finds the address behind names like example.com.{{with .Card}} Changes apply to {{.}}, the connection you're using now.{{end}}{{end}}</p></div>
   {{if .Rows}}<button type="button" class="btn btn-ghost btn-sm" id="dns-compare"{{if or .Busy .Locked}} disabled{{end}}>{{if .Timed}}Compare again{{else}}Compare speeds{{end}}</button>{{end}}</div>
 <div class="tiles" role="radiogroup" aria-labelledby="dns-s">{{range .Rows}}
-  <div class="tile{{if .On}} on{{end}}{{if .Saved}} own{{end}}">{{template "dns-logo" .}}<button type="button" class="cover" role="radio" id="dns-{{.ID}}" data-pick="{{.ID}}" aria-checked="{{.On}}"{{if or $v.Busy $v.Locked}} disabled{{end}} aria-describedby="dns-i-{{.ID}}{{if .Time}} dns-t-{{.ID}}{{end}}">{{if eq .ID "cloudflare"}}<b>{{cf .Name}}</b>{{else}}<b>{{.Name}}</b>{{end}}</button><span class="info" id="dns-i-{{.ID}}">{{with .Addr}}<span class="addr">{{.}}</span>{{end}}{{with .About}}<span class="dim">{{.}}</span>{{end}}{{range .Notes}}<span class="note">{{.}}</span>{{end}}</span>{{if .Time}}<span class="t-foot" id="dns-t-{{.ID}}"><span>{{.Time}}</span>{{if .Fastest}}<span class="st"><i></i>Fastest</span>{{end}}</span>{{end}}{{if .Saved}}<button type="button" class="rm-own" data-remove="{{.ID}}" aria-label="Remove {{.Name}}"{{if $v.Busy}} disabled{{end}}>Remove</button>{{end}}</div>{{end}}
+  <div class="tile{{if .On}} on{{end}}{{if .Saved}} own{{end}}">{{template "dns-logo" .}}<button type="button" class="cover" role="radio" id="dns-{{.ID}}" data-pick="{{.ID}}" aria-checked="{{.On}}"{{if or $v.Busy $v.Locked}} disabled{{end}} aria-describedby="dns-i-{{.ID}}{{if .Time}} dns-t-{{.ID}}{{end}}">{{if .Known}}<b>{{brand .Name}}</b>{{else}}<b>{{.Name}}</b>{{end}}</button><span class="info" id="dns-i-{{.ID}}">{{with .Addr}}<span class="addr">{{.}}</span>{{end}}{{with .About}}<span class="dim">{{.}}</span>{{end}}{{range .Notes}}<span class="note">{{.}}</span>{{end}}</span>{{if .Time}}<span class="t-foot" id="dns-t-{{.ID}}"><span>{{.Time}}</span>{{if .Fastest}}<span class="st"><i></i>Fastest</span>{{end}}</span>{{end}}{{if .Saved}}<button type="button" class="rm-own" data-remove="{{.ID}}" aria-label="Remove {{.Name}}"{{if $v.Busy}} disabled{{end}}>Remove</button>{{end}}</div>{{end}}
   <button type="button" class="tile add" id="dns-new"><span class="ic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></span><b>Add your own</b><span class="dim">Save any DNS server under a name.</span></button>
 </div>
 {{if .Timed}}<p class="dim timed">This is the time for one lookup. Your router remembers recent lookups, so it's often the fastest.</p>{{end}}
@@ -179,10 +184,8 @@ draws everything below the headline again after each click. */}}
 </div>
 </section>{{end}}
 
-{{/* The shapes of Cloudflare and Quad9 are from simpleicons.org. Takes a dnsRowView. */}}
-{{define "dns-logo"}}{{if eq .ID "cloudflare"}}<span class="logo cloudflare"></span>
-{{- else if eq .ID "google"}}<span class="logo google"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#ea4335" d="M24 9.500c3.540 0 6.710 1.220 9.210 3.600l6.850-6.850C35.900 2.380 30.470 0 24 0 14.620 0 6.510 5.380 2.560 13.220l7.980 6.190C12.430 13.720 17.740 9.500 24 9.500z"/><path fill="#4285f4" d="M46.980 24.550c0-1.570-.150-3.090-.380-4.550H24v9.020h12.940c-.580 2.960-2.260 5.480-4.780 7.180l7.730 6c4.510-4.180 7.090-10.360 7.090-17.650z"/><path fill="#fbbc05" d="M10.530 28.590c-.480-1.450-.760-2.990-.760-4.590s.270-3.140.760-4.590l-7.980-6.190C.920 16.460 0 20.120 0 24c0 3.880.920 7.540 2.560 10.780l7.970-6.190z"/><path fill="#34a853" d="M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.300-8.160 2.300-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z"/></svg></span>
-{{- else if eq .ID "quad9"}}<span class="logo quad9"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#dc205e" d="M6.822 24h5.608l6.331-9.48c1.463-2.185 2.288-4.197 2.288-6.4C21.05 3.458 17.144 0 12 0 6.822 0 2.95 3.493 2.95 8.207c0 4.507 3.459 8 8.345 8 .413 0 .757-.018 1.083-.07zM12 12.129c-2.426 0-4.215-1.634-4.215-3.957 0-2.34 1.79-3.957 4.215-3.957 2.409 0 4.215 1.617 4.215 3.957 0 2.323-1.806 3.957-4.215 3.957z"/></svg></span>
+{{/* Takes a dnsRowView. */}}
+{{define "dns-logo"}}{{if .Known}}<span class="logo {{.ID}}"></span>
 {{- else if .Saved}}<span class="logo letter" aria-hidden="true">{{initial .Name}}</span>
 {{- else}}<span class="logo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 9h11v4h-11zM5 11h.010M7.500 11h.010M11 9V6.500M5.600 5a3.600 3.600 0 0 1 4.800 0M4 3.200a6 6 0 0 1 8 0"/></svg></span>{{end}}{{end}}
 
@@ -225,19 +228,10 @@ draws everything below the headline again after each click. */}}
       if(mine===asked)box.querySelector(".dns-said").textContent="CrayonKat isn't responding. Is it still running?";
     });
   }
-  // Cloudflare in its color, like the server does it.
-  function paint(el,text){
-    el.textContent="";
-    text.split("Cloudflare").forEach(function(part,i){
-      if(i){var name=document.createElement("span");name.className="cf";name.textContent="Cloudflare";el.append(name);}
-      el.append(part);
-    });
-  }
   // The headline is outside, so the cat next to it doesn't start over.
   function show(mine){
     var now=document.getElementById("dns-now");
-    paint(document.getElementById("dns-head"),now.dataset.head);
-    paint(document.getElementById("dns-sub"),now.dataset.sub);
+    ["dns-head","dns-sub"].forEach(function(id,i){document.getElementById(id).innerHTML=now.children[i].innerHTML});
     if(now.hasAttribute("data-busy"))setTimeout(function(){if(mine===asked)ask("/admin/dns/part")},500);
   }
   box.addEventListener("click",function(e){

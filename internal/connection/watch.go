@@ -69,6 +69,7 @@ type settings struct {
 	On      bool     `json:"on,omitzero"`
 	Servers []string `json:"servers,omitempty"` // IDs in the catalog, as they were added.
 	Picked  string   `json:"picked,omitempty"`  // The one the headline is about.
+	Google  bool     `json:"google,omitzero"`   // Ping it for the internet, and not Cloudflare.
 
 	NoFollow bool              `json:"no_follow,omitzero"` // Don't look which game runs.
 	Last     map[string]string `json:"last,omitempty"`     // The server picked last, for each game.
@@ -117,8 +118,11 @@ type Watch struct {
 	link    ping.Link
 	tunnel  bool // Through a tunnel, see ping.Route.
 	network int  // Counts up with every other network, so a slow check can tell.
+	wifi    string
 	adapter string
 	dns     []netip.Addr // Never changed in place, Status hands it out.
+	near    near
+	nearOn  int // The network it's about.
 	shown   steady
 
 	linkBefore ping.Link // The one until linkSince. The game's pings are counted a bit late.
@@ -146,14 +150,16 @@ type Status struct {
 	Err      error  // Why it can't ping at all, though it's on.
 	Verdict  Verdict
 	Link     ping.Link // WiFi or cable, "" if it can't tell.
+	WiFi     string    // Its name, "" if it isn't known.
 	Tunnel   bool      // Through a tunnel like the Cloudflare 1.1.1.1 app's.
 	Adapter  string    // What Windows calls the adapter in use, the tunnel's if there's one.
 	DNS      []netip.Addr
 	Router   Box
 	Internet Box
-	Servers  []Box // In the order they were added.
-	Game     Box   // The picked one of them. Its state is None if there's none.
-	Way      Way   // To the picked one. Checked is zero if it wasn't yet.
+	Provider time.Duration // The usual ping to one of its routers, 0 if it isn't known.
+	Servers  []Box         // In the order they were added.
+	Game     Box           // The picked one of them. Its state is None if there's none.
+	Way      Way           // To the picked one. Checked is zero if it wasn't yet.
 }
 
 // Box is one place, summed up over the last 30 seconds.
@@ -230,17 +236,25 @@ func (w *Watch) forget() {
 	clear(w.ways)
 	w.tell(w.log.stop())
 	w.looked, w.link, w.tunnel, w.shown, w.err = time.Time{}, "", false, steady{}, nil
-	w.adapter, w.dns = "", nil
+	w.adapter, w.dns, w.wifi, w.near = "", nil, "", near{}
 	w.places = []place{
-		router: {},
-		// These hosts are known to answer pings. If they don't, it's never
-		// because they ignore them.
-		internet: {hosts: hosts{addrs: internetHosts}, answered: true},
+		router:   {},
+		internet: w.saved.internet(),
 	}
 	for _, id := range w.saved.Servers {
 		s, _ := w.known.Find(id)
 		w.places = append(w.places, serverPlace(s))
 	}
+}
+
+// internet is the place with nothing measured. Its hosts are known to answer
+// pings. If they don't, it's never because they ignore them.
+func (s settings) internet() place {
+	h := hosts{addrs: internetHosts}
+	if s.Google {
+		h.main = 1
+	}
+	return place{hosts: h, answered: true}
 }
 
 func serverPlace(s servers.Server) place {
@@ -307,7 +321,7 @@ func (w *Watch) Run(ctx context.Context) {
 // is back, so there are never two of these at work.
 func (w *Watch) measure(ctx context.Context) error {
 	w.mu.Lock()
-	pingers := make([]pinger, len(w.places))
+	pingers := make([]pinger, len(w.places)+1) // The last one is for the provider.
 	w.mu.Unlock()
 	for i := range pingers {
 		p, err := w.open()
@@ -321,14 +335,23 @@ func (w *Watch) measure(ctx context.Context) error {
 	}
 	var wg sync.WaitGroup
 	defer wg.Wait() // Runs before the Close calls above.
-	for i, p := range pingers {
+	places := pingers[:len(pingers)-1]
+	each := time.Second / time.Duration(len(places))
+	for i, p := range places {
 		wg.Go(func() {
 			// Spread over the second, so they don't leave as a burst.
-			offset := time.Duration(i) * time.Second / time.Duration(len(pingers))
+			offset := time.Duration(i) * each
 			eachSecond(ctx, w.now, offset, func(second int64) { w.ping(ctx, i, p, second) })
 		})
 	}
-	if len(pingers) > firstServer {
+	wg.Go(func() {
+		// Half a second away from the internet's ping. A search gets as far as
+		// the same address, and two pings to it at once can lose an answer. The
+		// bit more keeps it off the router's ping.
+		offset := (internet*each + 550*time.Millisecond) % time.Second
+		eachSecond(ctx, w.now, offset, func(second int64) { w.pingProvider(ctx, pingers[len(places)], second) })
+	})
+	if len(places) > firstServer {
 		wg.Go(func() { w.keepAddresses(ctx) })
 	}
 	wg.Go(func() { w.watchGames(ctx) })
@@ -630,7 +653,7 @@ func (w *Watch) findRouter(ctx context.Context) error {
 		w.linkBefore, w.linkSince = w.link, now
 	}
 	w.looked, w.link, w.tunnel = time.Now(), route.Link, route.Tunnel
-	w.adapter, w.dns = route.Adapter, route.DNS
+	w.adapter, w.dns, w.wifi = route.Adapter, route.DNS, route.WiFi
 	// Without a router there's nothing to keep, not even the seconds without
 	// a network before it.
 	if moved {
@@ -701,7 +724,10 @@ func (w *Watch) Status() Status {
 	}
 	if s.On {
 		s.Err, s.Verdict, s.Link, s.Tunnel, s.Router, s.Internet = w.err, w.shown.shown, w.link, w.tunnel, box(router), box(internet)
-		s.Adapter, s.DNS = w.adapter, w.dns
+		s.Adapter, s.DNS, s.WiFi = w.adapter, w.dns, w.wifi
+		if w.nearOn == w.network && !w.tunnel {
+			s.Provider = w.near.Ping()
+		}
 	}
 	return s
 }
@@ -728,6 +754,29 @@ func (w *Watch) SetOn(on bool) error {
 	case w.wake <- struct{}{}:
 	default: // It's already waking up.
 	}
+	return nil
+}
+
+// SetGoogle pings Google for the internet or Cloudflare again, and saves that.
+// If that one stops answering, it still goes over to the other.
+func (w *Watch) SetGoogle(on bool) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	next := w.saved
+	next.Google = on
+	if err := w.save(next); err != nil {
+		return err
+	}
+	fresh := next.internet()
+	if w.places[internet].hosts.addr() == fresh.hosts.addr() {
+		return nil
+	}
+	// The numbers of one say nothing about the other. What the old one did is
+	// handed over first, and a ping still on its way is left out, see ping.
+	w.count(w.now().Unix())
+	w.playing.sum.otherInternet()
+	w.noteAll(internet)
+	w.places[internet] = fresh
 	return nil
 }
 

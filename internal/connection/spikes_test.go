@@ -164,3 +164,29 @@ func TestSpikesOnNewNetwork(t *testing.T) {
 		})
 	}
 }
+
+// The other host's usual ping says nothing about this one's.
+func TestSpikeAfterSetGoogle(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		h := hearSessions(w)
+		n.set(func() { n.far = map[netip.Addr]time.Duration{first: 120 * time.Millisecond} })
+		if err := w.SetGoogle(true); err != nil {
+			t.Fatal(err)
+		}
+		n.play("CS2")
+		time.Sleep(2*time.Minute + 950*time.Millisecond)
+		if err := w.SetGoogle(false); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(25 * time.Second)
+		n.set(func() { n.far[mumbai] = 200 * time.Millisecond })
+		time.Sleep(4 * time.Second)
+		n.set(func() { delete(n.far, mumbai) })
+		time.Sleep(time.Minute)
+		n.play()
+		time.Sleep(20 * time.Second)
+		if got := h.ended(); len(got) != 1 || got[0].Causes != (SpikeCauses{GameServer: 1}) || got[0].Spikes != 1 {
+			t.Errorf("sessions = %+v", got)
+		}
+	})
+}

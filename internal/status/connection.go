@@ -1,6 +1,7 @@
 package status
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -84,8 +85,10 @@ func (p connectionPage) Set() string {
 // hop is one box: the router, the internet or the game server.
 type hop struct {
 	ID, Name string
-	Link     ping.Link // Only on the router.
-	Game     string    // Only on game servers.
+	Link     ping.Link // Only on the router, like the two after it.
+	WiFi     string    // Its name, or just "WiFi".
+	Model    string
+	Game     string // Only on game servers.
 	About    string
 	State    string // Like above, "" if there's nothing to say.
 	Word     string
@@ -93,8 +96,10 @@ type hop struct {
 	// Broken stops the pulse on the line before it.
 	Broken             bool
 	Ping, Jitter, Loss string
-	Naming             string  // On the internet: if the provider's name is "on" or "off". Empty without that choice.
-	Through            through // Only on the internet.
+	Naming             string         // On the internet: if the provider's name is "on" or "off". Empty without that choice.
+	Through            through        // Only on the internet.
+	Server             servers.Server // Only on the game's box, like IP.
+	IP                 string         // The address that's pinged now, empty if it isn't known.
 }
 
 func (a *admin) connectionView(ctx context.Context) connectionPage {
@@ -115,7 +120,10 @@ func (a *admin) connectionView(ctx context.Context) connectionPage {
 	p.Cat = a.menu.cat(gaming)
 	p.Lead, p.Word, p.Tail, p.Note = verdictText(s)
 	router := toHop("router", "Your router", s.Router)
-	router.Link = s.Link
+	router.Link, router.WiFi = s.Link, cmp.Or(s.WiFi, "WiFi")
+	if a.router != nil {
+		router.Model = a.router.Model(s.Router.Address, string(s.Link)+" "+s.WiFi)
+	}
 	if s.Router.State == connection.None {
 		router.About = "None on this network"
 	}
@@ -131,13 +139,17 @@ func (a *admin) connectionView(ctx context.Context) connectionPage {
 			internet.About = name
 		}
 	}
-	internet.Through = toThrough(s)
+	internet.Through = a.toThrough(s)
 	p.Hops = []hop{router, internet}
 	// Only a server the player added. Nobody should find one here that they
 	// don't play on.
 	if s.Game.State != connection.None {
 		game := toHop("game", s.Game.Server.Name(), s.Game)
 		game.About, game.Game = s.Game.Server.Note(), s.Game.Server.Game
+		game.Server = s.Game.Server
+		if s.Game.Address.IsValid() {
+			game.IP = s.Game.Address.String()
+		}
 		p.Hops = append(p.Hops, game)
 	}
 	for _, b := range s.Servers {

@@ -100,6 +100,17 @@ func (s Server) Note() string {
 	return ""
 }
 
+// Owner is the company that runs it.
+func (s Server) Owner() string {
+	switch {
+	case strings.HasSuffix(s.Host, ".amazonaws.com"):
+		return "Amazon"
+	case strings.HasSuffix(s.Host, ".epicgames.com"):
+		return "Epic"
+	}
+	return "Valve" // Also those with a Near, which is always one of Valve's.
+}
+
 // Catalog is the list with addresses that are up to date.
 type Catalog struct {
 	path   string // Where the newest addresses are saved.

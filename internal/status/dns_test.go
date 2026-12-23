@@ -150,9 +150,9 @@ func TestTunnelModes(t *testing.T) {
 	page(`data-mode="all-udp" aria-checked="true">`, "Your VPN controls")
 	page(`data-mode="https" aria-checked="false">`, `data-mode="https" aria-checked="true"`)
 	page(`data-pick="quad9" aria-checked="false" disabled`, "")
-	page("Your traffic goes through Cloudflare", "")
+	page(`Your traffic goes through <span class="cf">Cloudflare</span>`, "")
 	f.status.Quiet = true
-	page("Cloudflare isn&#39;t responding", "")
+	page(`<span class="cf">Cloudflare</span> isn&#39;t responding`, "")
 	f.status = tunnel.Status{State: tunnel.On, Mode: tunnel.Proxy, Accepted: true}
 	page("127.0.0.1:40000", "")
 
@@ -228,6 +228,37 @@ func TestOwnDNSOnPage(t *testing.T) {
 	}
 }
 
+// google is the name in its colors, one for each letter.
+const google = `<span class="goog"><i>G</i><i>o</i><i>o</i><i>g</i><i>l</i><i>e</i></span>`
+
+// The headline names who answers, if it's one everybody knows.
+func TestDNSHeadline(t *testing.T) {
+	for _, tt := range []struct {
+		id, name string
+		mode     dns.Mode
+		saved    bool
+		want     string
+	}{
+		{"google", "Google", dns.OnlyTLS, false, "Your encrypted DNS goes through " + google},
+		{"google", "Google", dns.Off, false, "Your DNS goes through " + google},
+		{"quad9", "Quad9", dns.OnlyHTTPS, false, `Your encrypted DNS goes through <span class="quad">Quad9</span>`},
+		{"cloudflare", "Cloudflare", dns.Off, false, `Your DNS goes through <span class="cf">Cloudflare</span>`},
+		{dns.Auto, "Automatic", dns.Off, false, "Your DNS isn&#39;t encrypted"},
+		{"my-a", "My Google", dns.Off, true, "Your DNS isn&#39;t encrypted"},
+	} {
+		m, _, _ := newTestMonitors(t)
+		d := &fakeDNS{status: dns.Status{Card: "Ethernet", Mode: tt.mode, Choices: []dns.Choice{{ID: "other", Name: "Other"}, {ID: tt.id, Name: tt.name, On: true, Saved: tt.saved}}}}
+		h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), DNS: d})
+		body := do(h, "GET", "/admin/dns", nil).Body.String()
+		if want := `<h1 id="dns-head">` + tt.want + `</h1>`; !strings.Contains(body, want) {
+			t.Errorf("%s, %s: no %s", tt.id, tt.mode, want)
+		}
+		if tt.mode == dns.Off && !strings.Contains(body, "provider can see which sites you look up") {
+			t.Errorf("%s: doesn't say that it isn't encrypted", tt.id)
+		}
+	}
+}
+
 func TestDNSTiles(t *testing.T) {
 	m, _, _ := newTestMonitors(t)
 	d := &fakeDNS{status: dns.Status{Card: "Ethernet", Mode: dns.OnlyTLS, Modes: []dns.Mode{dns.Off, dns.OnlyHTTPS, dns.OnlyTLS}, Choices: []dns.Choice{
@@ -258,8 +289,11 @@ func TestDNSTiles(t *testing.T) {
 	}
 }
 
-func TestColorCloudflare(t *testing.T) {
-	if got := colorCloudflare(`<i>Cloudflare's & Cloudflare`); got != `&lt;i&gt;<span class="cf">Cloudflare</span>&#39;s &amp; <span class="cf">Cloudflare</span>` {
+func TestColorBrands(t *testing.T) {
+	if got := colorBrands(`<i>Google or Quad9`); got != `&lt;i&gt;`+google+` or <span class="quad">Quad9</span>` {
+		t.Error(got)
+	}
+	if got := colorBrands(`<i>Cloudflare's & Cloudflare`); got != `&lt;i&gt;<span class="cf">Cloudflare</span>&#39;s &amp; <span class="cf">Cloudflare</span>` {
 		t.Error(got)
 	}
 }
