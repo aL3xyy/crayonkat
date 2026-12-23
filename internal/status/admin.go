@@ -86,6 +86,9 @@ func (a *admin) handler() http.Handler {
 		mux.HandleFunc("POST /admin/dns", a.pickDNS)
 		// A POST, because it asks servers on the internet.
 		mux.HandleFunc("POST /admin/dns/compare", a.compareDNS)
+		mux.HandleFunc("POST /admin/dns/own", a.addDNS)
+		mux.HandleFunc("POST /admin/dns/own/remove", a.removeDNS)
+		mux.HandleFunc("POST /admin/dns/clear", a.clearDNS)
 	}
 	if a.connection != nil {
 		mux.HandleFunc("GET /admin/connection", a.connectionPage)

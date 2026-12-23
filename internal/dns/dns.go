@@ -83,6 +83,13 @@ type system interface {
 	ask(card string, servers []server, drop []netip.Addr) error
 	// listed is true if a server is on that list.
 	listed(a netip.Addr) bool
+	// askClear makes Windows forget the answers it remembers, with admin rights.
+	// ask does that too.
+	askClear() error
+	// remember puts a test name among those answers. false if that didn't work.
+	remember() bool
+	// remembers is true while it's still there.
+	remembers() bool
 }
 
 // Choice is one DNS to pick.
@@ -93,6 +100,9 @@ type Choice struct {
 	Timed           bool
 	Time            time.Duration // Of one lookup. 0 if it didn't answer.
 	Fastest         bool
+	Saved           bool // Typed in here, so it can be removed.
+	Home            bool // Has a private address, so it only answers on its own network.
+	NoIPv6          bool // This network has IPv6 and the DNS has no address for it.
 }
 
 // Status is what the page shows.
@@ -106,6 +116,7 @@ type Status struct {
 	Changed bool   // By CrayonKat, so Reset can put it back.
 	Before  string // What the PC had, in words.
 	Locked  error  // Why it can't be changed from here.
+	Note    string // What to know about the last change, though it worked.
 	Err     error
 }
 
@@ -162,8 +173,12 @@ type Switch struct {
 	busy  bool
 	doing Step
 	err   error
+	note  string
 	saved map[string]change // By adapter. Never changed in place.
 	times map[netip.Addr]time.Duration
+
+	mine    []saved // Typed in by hand. Never changed in place.
+	mineErr error   // Why they can't be saved.
 }
 
 func newSwitch(path string, sys system, lookUp func(context.Context, string) (time.Duration, error)) *Switch {
@@ -172,6 +187,7 @@ func newSwitch(path string, sys system, lookUp func(context.Context, string) (ti
 	if path == "" {
 		return s
 	}
+	s.readMine()
 	data, err := os.ReadFile(path)
 	if err == nil {
 		err = json.Unmarshal(data, &s.saved)
@@ -197,14 +213,14 @@ func (s *Switch) Status() Status {
 	c, err := s.card()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st := Status{Card: c.name, Busy: s.busy, Doing: s.doing, Locked: c.locked, Err: s.err, Choices: s.choices(c), Mode: mode(c), Modes: s.modes()}
+	st := Status{Card: c.name, Busy: s.busy, Doing: s.doing, Locked: c.locked, Err: s.err, Note: s.note, Choices: s.choices(c), Mode: mode(c), Modes: s.modes()}
 	if errors.Is(c.locked, ErrWarp) {
 		for i := range st.Choices {
 			st.Choices[i].On = false // WARP's is asked, whatever is set here.
 		}
 	}
 	if last, ok := s.last(c); ok {
-		st.Changed, st.Before = true, words(c, last.Before)
+		st.Changed, st.Before = true, s.words(c, last.Before)
 	}
 	if err != nil {
 		st.Err, st.Choices = err, nil
@@ -267,10 +283,10 @@ func (s *Switch) last(c card) (change, bool) {
 	return last, true
 }
 
-// words says which DNS these servers are.
-func words(c card, servers []server) string {
+// words says which DNS these servers are. Needs s.mu.
+func (s *Switch) words(c card, servers []server) string {
 	c.set = servers
-	switch id := chosen(c); id {
+	switch id := s.chosen(c); id {
 	case Auto:
 		if c.fixed {
 			return "None"
@@ -279,7 +295,8 @@ func words(c card, servers []server) string {
 	case Own:
 		return servers[0].addr.String()
 	default:
-		name := services[slices.IndexFunc(services, func(v service) bool { return v.id == id })].name
+		v, _ := s.service(id)
+		name := v.name
 		if h := howAll(servers); h != UDP {
 			name += " over " + strings.ToUpper(string(h))
 		}
@@ -289,7 +306,7 @@ func words(c card, servers []server) string {
 
 // choices are all DNS to pick on this adapter. Needs s.mu.
 func (s *Switch) choices(c card) []Choice {
-	now := chosen(c)
+	now := s.chosen(c)
 	var list []Choice
 	switch {
 	case !c.fixed:
@@ -297,8 +314,10 @@ func (s *Switch) choices(c card) []Choice {
 	case now == Auto:
 		list = []Choice{{ID: Auto, Name: "None", About: "Nothing is set on this PC"}}
 	}
-	for _, v := range services {
-		list = append(list, Choice{ID: v.id, Name: v.name, About: v.about, Addrs: v.v4})
+	for _, v := range s.all() {
+		list = append(list, Choice{ID: v.id, Name: v.name, About: v.about, Addrs: v.v4, Saved: v.own(),
+			Home:   slices.ContainsFunc(slices.Concat(v.v4, v.v6), netip.Addr.IsPrivate),
+			NoIPv6: c.ipv6 && len(v.v6) == 0})
 	}
 	if own := s.own(c); len(own) > 0 {
 		list = append(list, Choice{ID: Own, Name: "Your own", About: "Set by hand before", Addrs: addrsOf(own)})
@@ -316,12 +335,12 @@ func (s *Switch) choices(c card) []Choice {
 // own are the servers someone had set by hand, none if there weren't any.
 // Needs s.mu.
 func (s *Switch) own(c card) []server {
-	if chosen(c) == Own {
+	if s.chosen(c) == Own {
 		return c.set
 	}
 	was := c
 	was.set = s.saved[c.id].Before
-	if chosen(was) == Own {
+	if s.chosen(was) == Own {
 		return was.set
 	}
 	return nil
@@ -330,9 +349,15 @@ func (s *Switch) own(c card) []server {
 // chosen is the ID of the DNS that's set on an adapter.
 // A service set for only one of IPv4 and IPv6 counts as someone's own, so it can
 // be picked to set the other one too. The same if only some of it is encrypted.
-func chosen(c card) string {
+// A saved one without IPv6 has nothing to add. Needs s.mu.
+func (s *Switch) chosen(c card) string {
 	if len(c.set) == 0 {
 		return Auto
+	}
+	for _, v := range s.mine {
+		if slices.Equal(c.set, unsafely(v.service().on(c))) {
+			return v.ID
+		}
 	}
 	if len(only4(c.set)) == 0 || c.ipv6 && len(only6(c.set)) == 0 || howAll(c.set) == "" {
 		return Own
@@ -340,7 +365,7 @@ func chosen(c card) string {
 	return whose(c.set)
 }
 
-// whose is the ID of the service that all of the servers belong to.
+// whose is the ID of the built-in service that all of the servers belong to.
 func whose(set []server) string {
 	for _, v := range services {
 		if len(set) > 0 && !slices.ContainsFunc(set, func(s server) bool { return !slices.Contains(v.v4, s.addr) && !slices.Contains(v.v6, s.addr) }) {
@@ -372,16 +397,18 @@ func markFastest(list []Choice) {
 }
 
 // how is the way the service of an adapter is asked. The router's or someone's own
-// DNS says nothing about the next one, so that starts with UDP.
-func how(c card) How {
-	if isService(chosen(c)) {
+// DNS says nothing about the next one, so that starts with UDP. Needs s.mu.
+func (s *Switch) how(c card) How {
+	if s.isService(s.chosen(c)) {
 		return howAll(c.set)
 	}
 	return UDP
 }
 
-func isService(id string) bool {
-	return slices.ContainsFunc(services, func(v service) bool { return v.id == id })
+// isService needs s.mu.
+func (s *Switch) isService(id string) bool {
+	_, ok := s.service(id)
+	return ok
 }
 
 // Pick changes the DNS and keeps how it's asked. It returns right away: Windows
@@ -396,18 +423,22 @@ func (s *Switch) Pick(id string) error {
 	if s.busy {
 		return ErrBusy
 	}
-	return s.pick(c, id, how(c))
+	return s.pick(c, id, s.how(c))
 }
 
 // Forget drops the last error, for when someone went on with something else.
 func (s *Switch) Forget() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.err = nil
+	s.err, s.note = nil, ""
 }
 
 // pick starts the change. Needs s.mu, and that nothing else is going on.
 func (s *Switch) pick(c card, id string, h How) error {
+	v, isService := s.service(id)
+	if v.own() {
+		h = UDP // It has no address for the encrypted ways.
+	}
 	servers, err := s.servers(c, id, h)
 	if err != nil {
 		return err
@@ -415,8 +446,8 @@ func (s *Switch) pick(c card, id string, h How) error {
 	if c.locked != nil {
 		return c.locked
 	}
-	s.err = nil
-	if id == chosen(c) && (!isService(id) || h == how(c)) || slices.Equal(servers, c.set) {
+	s.err, s.note = nil, ""
+	if id == s.chosen(c) && (!isService || h == s.how(c)) || slices.Equal(servers, c.set) {
 		return nil
 	}
 	old, had := s.saved[c.id]
@@ -436,7 +467,7 @@ func (s *Switch) pick(c card, id string, h How) error {
 		return err
 	}
 	// Going back isn't tried: that has to work with a broken DNS too.
-	first := isService(id) && h != UDP
+	first := isService && (h != UDP || v.own())
 	drop := s.unlist()
 	s.busy, s.doing = true, Asking
 	if first {
@@ -444,12 +475,18 @@ func (s *Switch) pick(c card, id string, h How) error {
 	}
 	go func() {
 		var err error
+		var note string
+		cached := false
 		if first {
-			err = s.tryFirst(servers, h)
+			note, err = s.tryFirst(servers, h)
 		}
 		never := err != nil
 		if err == nil {
+			cached = s.sys.remember()
 			err = s.apply(c.id, servers, drop)
+		}
+		if err == nil && cached && !s.forgotten() {
+			note = strings.TrimSpace(note + " Windows still remembers old answers. Press Clear cache.")
 		}
 		if err != nil {
 			slog.Warn("change the DNS", "adapter", c.name, "to", id, "err", err)
@@ -470,28 +507,60 @@ func (s *Switch) pick(c card, id string, h How) error {
 			}
 		}
 		s.busy, s.doing, s.err = false, "", err
+		if err == nil {
+			s.note = note
+		}
 	}()
 	return nil
 }
 
-// tryFirst makes sure the network lets it through. If it didn't, the PC would be
-// without any DNS, because Windows doesn't go back to UDP by itself.
-func (s *Switch) tryFirst(servers []server, h How) error {
+// tryFirst makes sure somebody answers. If not, the PC would be without any DNS:
+// Windows doesn't go back to the old one, or to UDP, by itself. note says which
+// ones are silent when it goes on anyway.
+func (s *Switch) tryFirst(servers []server, h How) (note string, err error) {
 	defer func() {
 		s.mu.Lock()
 		s.doing = Asking
 		s.mu.Unlock()
 	}()
+	if h == UDP {
+		return s.tryAll(servers)
+	}
 	var failed []error
 	for _, v := range only4(servers) {
 		err := s.try(context.Background(), v)
 		if err == nil {
-			return nil
+			return "", nil
 		}
 		failed = append(failed, err)
 	}
 	slog.Warn("try the encrypted DNS", "how", h, "err", errors.Join(failed...))
-	return fmt.Errorf("it doesn't answer over %s on this network, so nothing was changed", strings.ToUpper(string(h)))
+	return "", fmt.Errorf("it doesn't answer over %s on this network, so nothing was changed", strings.ToUpper(string(h)))
+}
+
+// tryAll asks the ones someone typed in, each of them: a typing mistake in the
+// second one would only be noticed on the day the first one is off.
+func (s *Switch) tryAll(servers []server) (note string, err error) {
+	failed := make([]error, len(servers))
+	var wg sync.WaitGroup
+	for i, v := range servers {
+		wg.Go(func() { failed[i] = s.try(context.Background(), v) })
+	}
+	wg.Wait()
+	var silent []string
+	for i, v := range servers {
+		if failed[i] != nil {
+			silent = append(silent, v.addr.String())
+		}
+	}
+	if len(silent) == 0 {
+		return "", nil
+	}
+	slog.Warn("try the new DNS", "err", errors.Join(failed...))
+	if len(silent) == len(servers) {
+		return "", errors.New("this DNS doesn't answer on this network, so nothing was changed")
+	}
+	return "It works, but there's no answer from " + strings.Join(silent, " and ") + ".", nil
 }
 
 // servers are the ones behind an ID, none for automatic. Needs s.mu.
@@ -512,15 +581,8 @@ func (s *Switch) servers(c card, id string, h How) ([]server, error) {
 		}
 		return c.set, nil // Nothing to go back to.
 	}
-	for _, v := range services {
-		if v.id != id {
-			continue
-		}
-		all, way := v.v4, map[How]string{HTTPS: v.https, TLS: v.tls}[h]
-		if c.ipv6 {
-			all = slices.Concat(v.v4, v.v6)
-		}
-		return with(all, way), nil
+	if v, ok := s.service(id); ok {
+		return with(v.on(c), map[How]string{HTTPS: v.https, TLS: v.tls}[h]), nil
 	}
 	return nil, ErrUnknown
 }

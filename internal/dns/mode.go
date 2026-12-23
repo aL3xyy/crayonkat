@@ -53,6 +53,14 @@ func mode(c card) Mode {
 	return Off
 }
 
+// usesMine is true with a saved DNS, also if it was set before there was IPv6.
+// Needs s.mu.
+func (s *Switch) usesMine(c card) bool {
+	return slices.ContainsFunc(s.mine, func(v saved) bool {
+		return slices.Equal(c.set, unsafely(v.V4)) || slices.Equal(c.set, unsafely(slices.Concat(v.V4, v.V6)))
+	})
+}
+
 // SetMode asks a service the encrypted way, or the usual way when that's turned
 // off. It returns right away, and Status tells how it goes.
 func (s *Switch) SetMode(m Mode) error {
@@ -68,18 +76,20 @@ func (s *Switch) SetMode(m Mode) error {
 	if !slices.Contains(s.modes(), m) {
 		return errNoMode
 	}
-	id := chosen(c)
-	s.err = nil
+	id := s.chosen(c)
+	s.err, s.note = nil, ""
 	switch {
+	case m != Off && s.usesMine(c):
+		return errNoSecure
 	case m != Off:
 		if id == Own {
 			id = whose(c.set) // Only a part of it can be set.
 		}
-		if !isService(id) {
+		if !s.isService(id) {
 			id = services[0].id
 		}
 		return s.pick(c, id, encrypted[m])
-	case isService(id):
+	case s.isService(id):
 		return s.pick(c, id, UDP)
 	case mode(c) != Off:
 		return errByHand

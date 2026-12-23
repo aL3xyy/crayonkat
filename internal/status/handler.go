@@ -139,6 +139,9 @@ type DNS interface {
 	Pick(id string) error
 	SetMode(m dns.Mode) error
 	Compare(ctx context.Context) error
+	Add(t dns.Typed) (id string, err error)
+	Remove(id string) error
+	ClearCache() error
 	Forget()
 }
 

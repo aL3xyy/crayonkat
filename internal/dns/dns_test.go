@@ -24,6 +24,11 @@ type fake struct {
 	list  []netip.Addr // For TLS.
 	err   error
 	stuck bool // The change never shows up.
+
+	cached  bool // The test name.
+	keeps   bool // The cache isn't cleared, whatever the helper does.
+	offline bool // No name can be looked up.
+	cleared int
 }
 
 func (f *fake) card() (card, error) {
@@ -52,6 +57,8 @@ func (f *fake) ask(id string, servers []server, drop []netip.Addr) error {
 			f.set(slices.Concat(only4(servers), only6(f.now.set)))
 			time.Sleep(time.Second)
 			f.set(servers)
+			time.Sleep(time.Second)
+			f.clear()
 		}()
 	}
 	return f.err
@@ -338,7 +345,7 @@ func TestPickCompletesHalf(t *testing.T) {
 	// Without IPv6 one address is enough.
 	c := cable()
 	c.set = plain("1.1.1.1")
-	if got := chosen(c); got != "cloudflare" {
+	if got := newSwitch("", &fake{}, nil).chosen(c); got != "cloudflare" {
 		t.Errorf("without IPv6: %q", got)
 	}
 }
@@ -477,4 +484,36 @@ func TestResetAfterTrouble(t *testing.T) {
 			})
 		})
 	}
+}
+
+func (f *fake) clear() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cached = f.cached && f.keeps
+	f.cleared++
+}
+
+func (f *fake) askClear() error {
+	time.Sleep(3 * time.Second)
+	if f.err != nil {
+		return f.err
+	}
+	go func() {
+		time.Sleep(time.Second)
+		f.clear()
+	}()
+	return nil
+}
+
+func (f *fake) remember() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cached = !f.offline
+	return f.cached
+}
+
+func (f *fake) remembers() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.cached
 }

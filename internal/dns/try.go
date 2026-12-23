@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"time"
 
@@ -19,8 +20,7 @@ import (
 
 const tryWithin = 4 * time.Second
 
-// tryServer looks up a name the encrypted way, to know if this network lets it
-// through. No roots means the ones of this PC.
+// tryServer looks up a name, to know if the server answers on this network. No roots means the ones of this PC.
 func tryServer(ctx context.Context, s server, roots *x509.CertPool) error {
 	ctx, cancel := context.WithTimeout(ctx, tryWithin)
 	defer cancel()
@@ -32,10 +32,13 @@ func tryServer(ctx context.Context, s server, roots *x509.CertPool) error {
 		return err
 	}
 	var reply []byte
-	if s.how() == TLS {
+	switch s.how() {
+	case TLS:
 		reply, err = askTLS(ctx, s, query, roots)
-	} else {
+	case HTTPS:
 		reply, err = askHTTPS(ctx, s, query, roots)
+	case UDP:
+		reply, err = askUDP(ctx, netip.AddrPortFrom(s.addr, 53).String(), query)
 	}
 	if err != nil {
 		return err
@@ -103,4 +106,31 @@ func askHTTPS(ctx context.Context, s server, query []byte, roots *x509.CertPool)
 		return nil, errors.New("it answered with " + resp.Status)
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+}
+
+// askUDP asks the usual way. A packet can get lost, so it asks again every second.
+func askUDP(ctx context.Context, to string, query []byte) ([]byte, error) {
+	c, err := (&net.Dialer{}).DialContext(ctx, "udp", to)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	buf := make([]byte, 4096)
+	for {
+		if _, err := c.Write(query); err != nil {
+			return nil, err
+		}
+		_ = c.SetReadDeadline(time.Now().Add(time.Second))
+		n, err := c.Read(buf)
+		if err == nil {
+			return buf[:n], nil
+		}
+		var late net.Error
+		if !errors.As(err, &late) || !late.Timeout() {
+			return nil, err
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
 }

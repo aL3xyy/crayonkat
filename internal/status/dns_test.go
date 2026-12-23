@@ -3,6 +3,7 @@ package status
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -17,14 +18,20 @@ type fakeDNS struct {
 	picked   string
 	mode     dns.Mode
 	compared int
+	typed    dns.Typed
+	removed  string
+	cleared  int
 	err      error
 }
 
-func (f *fakeDNS) Status() dns.Status            { return f.status }
-func (f *fakeDNS) Pick(id string) error          { f.picked = id; return f.err }
-func (f *fakeDNS) SetMode(m dns.Mode) error      { f.mode = m; return f.err }
-func (f *fakeDNS) Forget()                       { f.status.Err = nil }
-func (f *fakeDNS) Compare(context.Context) error { f.compared++; return f.err }
+func (f *fakeDNS) Status() dns.Status              { return f.status }
+func (f *fakeDNS) Pick(id string) error            { f.picked = id; return f.err }
+func (f *fakeDNS) SetMode(m dns.Mode) error        { f.mode = m; return f.err }
+func (f *fakeDNS) Forget()                         { f.status.Err = nil }
+func (f *fakeDNS) Compare(context.Context) error   { f.compared++; return f.err }
+func (f *fakeDNS) Add(t dns.Typed) (string, error) { f.typed = t; return "my-new", f.err }
+func (f *fakeDNS) Remove(id string) error          { f.removed = id; return f.err }
+func (f *fakeDNS) ClearCache() error               { f.cleared++; return f.err }
 
 func TestDNSPage(t *testing.T) {
 	m, _, _ := newTestMonitors(t)
@@ -168,4 +175,54 @@ func TestTunnelModes(t *testing.T) {
 	// With someone else's VPN nothing can be picked.
 	f.status = tunnel.Status{State: tunnel.Off}
 	page(`data-mode="all-udp" aria-checked="false" disabled`, "")
+}
+
+func TestOwnDNSOnPage(t *testing.T) {
+	m, _, _ := newTestMonitors(t)
+	d := &fakeDNS{status: dns.Status{Card: "Ethernet", Mode: dns.OnlyHTTPS, Modes: []dns.Mode{dns.Off, dns.OnlyHTTPS}, Choices: []dns.Choice{
+		{ID: "google", Name: "Google", On: true, Addrs: []netip.Addr{netip.MustParseAddr("8.8.8.8")}},
+		{ID: "my-a", Name: `<b>Home</b>`, Saved: true, Home: true, NoIPv6: true, Addrs: []netip.Addr{netip.MustParseAddr("192.168.1.3")}},
+	}}}
+	h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), DNS: d})
+	body := do(h, "GET", "/admin/dns", nil).Body.String()
+	for _, want := range []string{`data-pick="my-a"`, `data-remove="my-a"`, "&lt;b&gt;Home&lt;/b&gt;", "Only works on its own network", "Not encrypted", "asks your router too", `id="dns-clear"`, `name="v6b"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %q in %s", want, body)
+		}
+	}
+	if strings.Contains(body, `data-remove="google"`) {
+		t.Error("a built-in one can be removed")
+	}
+	d.status.Mode = dns.Off
+	if body := do(h, "GET", "/admin/dns", nil).Body.String(); strings.Contains(body, "Not encrypted") {
+		t.Error("nothing is encrypted, so there's nothing to lose")
+	}
+
+	form := url.Values{"name": {"Work"}, "v4": {"10.0.0.1"}, "v4b": {"10.0.0.2"}, "v6": {"fd00::1"}, "v6b": {"fd00::2"}}
+	r := do(h, "POST", "/admin/dns/own", form)
+	if r.Code != 200 || d.typed != (dns.Typed{Name: "Work", V4: "10.0.0.1", V4b: "10.0.0.2", V6: "fd00::1", V6b: "fd00::2"}) || !strings.Contains(r.Body.String(), `data-new="my-new"`) || strings.Contains(r.Body.String(), "10.0.0.1") {
+		t.Errorf("%d, saved %+v: %s", r.Code, d.typed, r.Body)
+	}
+	// What's typed in stays, with the reason next to the field.
+	d.err = dns.Wrong{"v4": "that isn't an IPv4 address"}
+	r = do(h, "POST", "/admin/dns/own", form)
+	for _, want := range []string{"That isn&#39;t an IPv4 address.", `value="10.0.0.1"`, `value="Work"`, `aria-invalid="true"`} {
+		if r.Code != 422 || !strings.Contains(r.Body.String(), want) {
+			t.Errorf("%d, no %q in %s", r.Code, want, r.Body)
+		}
+	}
+	d.err = errors.New("the disk is full")
+	if r := do(h, "POST", "/admin/dns/own", form); r.Code != 422 || !strings.Contains(r.Body.String(), "The disk is full.") {
+		t.Errorf("%d: %s", r.Code, r.Body)
+	}
+	d.err = nil
+	do(h, "POST", "/admin/dns/own/remove", url.Values{"id": {"my-a"}})
+	do(h, "POST", "/admin/dns/clear", nil)
+	if d.removed != "my-a" || d.cleared != 1 {
+		t.Errorf("removed %q, cleared %d times", d.removed, d.cleared)
+	}
+	d.status.Note = "It works, but there's no answer from 192.168.1.4."
+	if body := do(h, "GET", "/admin/dns/part", nil).Body.String(); !strings.Contains(body, "no answer from 192.168.1.4.") {
+		t.Errorf("the note is missing: %s", body)
+	}
 }

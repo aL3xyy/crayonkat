@@ -18,6 +18,7 @@ type dnsPage struct {
 	Cat       template.HTML
 	Supported bool
 	Part      dnsView
+	Form      dnsForm
 }
 
 // dnsView is what changes on it.
@@ -39,6 +40,7 @@ type dnsView struct {
 type dnsRowView struct {
 	ID, Name, About string
 	On, Fastest     bool
+	Saved           bool   // It can be removed.
 	Time            string // Empty before the first comparison.
 }
 
@@ -136,8 +138,8 @@ func dnsText(s dns.Status) (head, sub string) {
 }
 
 var dnsDoing = map[dns.Step]string{
-	dns.Trying: "Trying if this network lets it through…",
-	dns.Asking: "Click Yes in the window that opened. Windows needs your OK to change it.",
+	dns.Trying: "Trying if it answers on this network…",
+	dns.Asking: "Click Yes in the window that opened. Windows needs your OK for this.",
 }
 
 func toDNSView(s dns.Status, err error) dnsView {
@@ -146,17 +148,23 @@ func toDNSView(s dns.Status, err error) dnsView {
 		err = s.Err
 	}
 	v.Said = fusionSays(err)
+	if v.Said == "" {
+		v.Said = s.Note
+	}
 	v.Head, v.Sub = dnsText(s)
 	for _, m := range s.Modes {
 		v.Modes = append(v.Modes, dnsModeView{ID: string(m), Name: dnsModes[m][0], About: dnsModes[m][1], On: m == s.Mode, Locked: s.Locked != nil})
 	}
 	for _, c := range s.Choices {
-		r := dnsRowView{ID: c.ID, Name: c.Name, About: c.About, On: c.On, Fastest: c.Fastest}
+		r := dnsRowView{ID: c.ID, Name: c.Name, About: c.About, On: c.On, Fastest: c.Fastest, Saved: c.Saved}
 		if len(c.Addrs) > 0 && c.ID != dns.Auto {
 			r.About = c.Addrs[0].String()
 			if c.About != "" {
 				r.About += " · " + c.About
 			}
+		}
+		if c.Saved {
+			r.About += savedText(c, s.Mode)
 		}
 		if c.Timed {
 			v.Timed, r.Time = true, "No answer"
@@ -174,6 +182,7 @@ func (a *admin) dnsPage(w http.ResponseWriter, r *http.Request) {
 	p.Part.Head, p.Part.Sub = "CrayonKat can't change the DNS here", "It works on Windows so far. The rest of CrayonKat works here."
 	if a.dns != nil {
 		p.Part = a.dnsNow(nil)
+		p.Form = toDNSForm(dns.Typed{}, nil)
 	}
 	render(w, "dns", p, http.StatusOK)
 }
@@ -249,4 +258,73 @@ func (a *admin) compareDNS(w http.ResponseWriter, r *http.Request) {
 		slog.Warn("compare DNS", "err", err)
 	}
 	a.showDNS(w, err)
+}
+
+// savedText is what to know before picking a DNS someone typed in.
+func savedText(c dns.Choice, now dns.Mode) string {
+	s := ""
+	if now != dns.Off {
+		s += " · Not encrypted"
+	}
+	if c.Home {
+		s += " · Only works on its own network"
+	}
+	if c.NoIPv6 {
+		s += " · Windows asks your router too, over IPv6"
+	}
+	return s
+}
+
+// dnsForm is where someone types in a DNS of their own.
+type dnsForm struct {
+	Name dnsField
+	Rows [][]dnsField
+	Said string // What went wrong with all of it.
+	New  string // The ID it got.
+}
+
+type dnsField struct{ ID, Label, Value, Like, Err string }
+
+func toDNSForm(t dns.Typed, err error) dnsForm {
+	var wrong dns.Wrong
+	f := dnsForm{}
+	if err != nil && !errors.As(err, &wrong) {
+		f.Said = fusionSays(err)
+	}
+	field := func(id, label, value, like string) dnsField {
+		v := dnsField{ID: id, Label: label, Value: value, Like: like}
+		if why := wrong[id]; why != "" {
+			v.Err = fusionSays(errors.New(why))
+		}
+		return v
+	}
+	f.Name = field("name", "Name", t.Name, "Home")
+	f.Rows = [][]dnsField{
+		{field("v4", "IPv4", t.V4, "192.168.1.3"), field("v4b", "Second IPv4 (optional)", t.V4b, "192.168.1.4")},
+		{field("v6", "IPv6 (optional)", t.V6, "fd00::3"), field("v6b", "Second IPv6 (optional)", t.V6b, "fd00::4")},
+	}
+	return f
+}
+
+// addDNS answers with the form: empty if it's saved, or with what to change.
+func (a *admin) addDNS(w http.ResponseWriter, r *http.Request) {
+	t := dns.Typed{Name: r.PostFormValue("name"), V4: r.PostFormValue("v4"), V4b: r.PostFormValue("v4b"), V6: r.PostFormValue("v6"), V6b: r.PostFormValue("v6b")}
+	id, err := a.dns.Add(t)
+	w.Header().Set("Cache-Control", "no-store")
+	if err != nil {
+		render(w, "dns-form", toDNSForm(t, err), http.StatusUnprocessableEntity)
+		return
+	}
+	f := toDNSForm(dns.Typed{}, nil)
+	f.New = id
+	render(w, "dns-form", f, http.StatusOK)
+}
+
+func (a *admin) removeDNS(w http.ResponseWriter, r *http.Request) {
+	a.showDNS(w, a.dns.Remove(r.PostFormValue("id")))
+}
+
+func (a *admin) clearDNS(w http.ResponseWriter, _ *http.Request) {
+	a.forgetTunnel()
+	a.showDNS(w, a.dns.ClearCache())
 }

@@ -202,7 +202,7 @@ func TestResetKeepsTheWay(t *testing.T) {
 func TestHalfEncryptedIsNotIt(t *testing.T) {
 	c := cable()
 	c.set, _ = parseServers("1.1.1.1" + cfHTTPS + ",1.0.0.1")
-	if got := chosen(c); got != Own {
+	if got := newSwitch("", &fake{}, nil).chosen(c); got != Own {
 		t.Errorf("%q", got)
 	}
 }

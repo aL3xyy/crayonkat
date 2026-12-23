@@ -7,6 +7,8 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -198,8 +200,11 @@ func (thisPC) ask(id string, servers []server, drop []netip.Addr) error {
 }
 
 // RunHelper is the copy of CrayonKat with admin rights. It sets the DNS of one
-// adapter and is done.
+// adapter, or only clears the cache, and is done.
 func RunHelper(arg string) error {
+	if arg == clearArg {
+		return clearCache()
+	}
 	id, servers, drop, err := parseOrder(arg)
 	if err != nil {
 		return err
@@ -218,7 +223,8 @@ func RunHelper(arg string) error {
 	if err := setByHand(g, forIPv6, only6(servers)); err != nil && len(only6(servers)) > 0 {
 		return err
 	}
-	return dropTLS(servers, drop)
+	// The old DNS gave the answers that are in there.
+	return errors.Join(dropTLS(servers, drop), clearCache())
 }
 
 func setByHand(id windows.GUID, flags uint64, servers []server) error {
@@ -246,4 +252,60 @@ func setByHand(id windows.GUID, flags uint64, servers []server) error {
 		return fmt.Errorf("change the DNS: %w", windows.Errno(code))
 	}
 	return nil
+}
+
+// clearArg is the helper's argument for only clearing the cache.
+const clearArg = "clear-cache"
+
+func (thisPC) askClear() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return elevate.Run(exe, HelperFlag+" "+clearArg)
+}
+
+// clearCache is for the helper. The calls in Windows that do the same say it
+// worked without admin rights too, and clear nothing.
+func clearCache() error {
+	dir, err := windows.GetSystemDirectory()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	// With its whole path, so no other ipconfig is started.
+	cmd := exec.CommandContext(ctx, filepath.Join(dir, "ipconfig.exe"), "/flushdns")
+	cmd.SysProcAttr = &windows.SysProcAttr{HideWindow: true}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("ipconfig: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+const testName = "example.com"
+
+func (thisPC) remember() bool {
+	done := make(chan bool, 1)
+	go func() { done <- lookUp(testName, 0) }()
+	select {
+	case ok := <-done:
+		return ok
+	case <-time.After(2 * time.Second): // With a broken DNS it takes long.
+		return false
+	}
+}
+
+func (thisPC) remembers() bool { return lookUp(testName, onlyCached) }
+
+const onlyCached = 0x10 // DNS_QUERY_NO_WIRE_QUERY
+
+// lookUp asks Windows for a name, like every other program does.
+func lookUp(name string, options uint32) bool {
+	var list *windows.DNSRecord
+	if err := windows.DnsQuery(name, windows.DNS_TYPE_A, options, nil, &list, nil); err != nil {
+		return false
+	}
+	windows.DnsRecordListFree(list, 1) // DnsFreeRecordList
+	return true
 }

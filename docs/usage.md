@@ -227,6 +227,10 @@ DNS turns names like `example.com` into addresses. The **DNS** page switches bet
 - **Windows asks each time,** because it needs admin rights. A small helper gets them, sets the DNS and ends.
 - **Reset** puts back what the PC had before CrayonKat's first change, also after a restart. If you change the DNS in the Windows settings in between, that counts as the new start.
 - **If you had set one by hand,** it's saved and shows up as "Your own", so you can go back to it.
+- **Add your own** saves a DNS under a name, like one at home that blocks ads. It needs a name and an IPv4 address, IPv6 is optional. CrayonKat asks it before switching, and changes nothing if there's no answer. It can't be encrypted yet, so picking it turns HTTPS or TLS off.
+- **Without an IPv6 address** Windows also asks your router over IPv6, if your network has it. An ad blocker then misses some lookups.
+- **On another network** a DNS at home doesn't answer, and no website opens. Go back to Automatic there.
+- **Clear cache** makes Windows forget the addresses it looked up. Every change on this page does that too. Windows asks for your OK. Browsers keep a few addresses of their own.
 - **Off** asks the usual way, over UDP. Your provider and anyone on the same WiFi can see which sites you look up.
 - **DNS only (HTTPS)** and **DNS only (TLS)** encrypt that. They work with Cloudflare, Google and Quad9, and nothing has to be installed. HTTPS needs Windows 11, TLS needs version 24H2. The addresses you then connect to can still be seen.
 - **DNS only stays on** when you close CrayonKat.

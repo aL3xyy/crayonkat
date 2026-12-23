@@ -24,4 +24,7 @@ type nowhere struct{}
 
 func (nowhere) card() (card, error)                      { return card{}, errors.ErrUnsupported }
 func (nowhere) listed(netip.Addr) bool                   { return false }
+func (nowhere) askClear() error                          { return errors.ErrUnsupported }
+func (nowhere) remember() bool                           { return false }
+func (nowhere) remembers() bool                          { return false }
 func (nowhere) ask(string, []server, []netip.Addr) error { return errors.ErrUnsupported }

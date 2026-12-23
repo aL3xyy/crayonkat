@@ -25,16 +25,35 @@ draws everything below the headline again after each click. */}}
 .dns-row{grid-template-columns:20px minmax(0,1fr) auto}
 .dns-row.by{grid-template-columns:20px minmax(0,1fr) auto auto}
 .dns-row:disabled:not([aria-checked=true]){opacity:.5}
-.dns-said{margin:-8px 0 24px}
+/* stays in view: the buttons it answers to are further down */
+.dns-said{position:sticky;top:12px;z-index:5;margin:-8px 0 24px;border:1px solid var(--edge)}
 .dns-ask{padding-bottom:24px;outline:0}
 .dns-ask a{color:inherit}
 .dns-do{display:flex;gap:10px}
+/* a DNS someone typed in, with its Remove button */
+.dns-line{display:flex;align-items:center;gap:14px;border-top:1px solid var(--line)}
+.dns-line .dns-row{flex:1;min-width:0;border-top:0}
+.dns-own summary{display:flex;align-items:center;justify-content:space-between;gap:16px;list-style:none;cursor:pointer;border-radius:14px}
+.dns-own summary::-webkit-details-marker{display:none}
+.dns-own summary h2{margin:0 0 4px}
+.dns-own summary .dim{display:block}
+.dns-own{padding-bottom:24px}
+.dns-own summary svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform calc(.2s*var(--t))}
+.dns-own [open] summary svg{transform:rotate(180deg)}
+.dns-own form{display:grid;gap:18px;margin-top:20px}
+.dns-own input{width:100%;min-width:0}
+.dns-two{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+@media (max-width:640px){.dns-two{grid-template-columns:1fr}.dns-line{flex-wrap:wrap;padding-bottom:12px}.dns-line .dns-row{flex-basis:100%}}
 </style></head>
 <body>
 {{template "top" .Nav}}
 <main class="wrap">
   <section class="sum s-up" data-cat>{{.Cat}}<div class="sum-t"><h1 id="dns-head">{{.Part.Head}}</h1><p class="sub" id="dns-sub">{{.Part.Sub}}</p></div></section>
   {{if .Supported}}<div id="dns">{{template "dns-part" .Part}}</div>
+  <section class="card dns-card dns-own"><details id="dns-add">
+    <summary><span><h2>Add your own</h2><span class="dim">Like one at home that blocks ads, or the one from work</span></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.500 6l4.500 4.500L12.500 6"/></svg></summary>
+    <div id="dns-form">{{template "dns-form" .Form}}</div>
+  </details></section>
   <section class="card dns-card">
     <h2>Good to know</h2>
     <ul class="dim">
@@ -76,19 +95,33 @@ draws everything below the headline again after each click. */}}
 <h2 id="dns-s">DNS server</h2>
 <p class="dim">Turns names like example.com into addresses. With a faster one, websites open a bit quicker.</p>
 <div role="radiogroup" aria-labelledby="dns-s">{{range .Rows}}
-  <button type="button" class="dns-row by" role="radio" id="dns-{{.ID}}" data-pick="{{.ID}}" aria-checked="{{.On}}"{{if or $v.Busy $v.Locked}} disabled{{end}}><i aria-hidden="true"></i><span><b>{{.Name}}</b><span class="dim">{{.About}}</span></span><span>{{if .Fastest}}<span class="st"><i></i>Fastest</span>{{end}}</span><span>{{.Time}}</span></button>{{end}}
+  {{if .Saved}}<div class="dns-line">{{end}}<button type="button" class="dns-row by" role="radio" id="dns-{{.ID}}" data-pick="{{.ID}}" aria-checked="{{.On}}"{{if or $v.Busy $v.Locked}} disabled{{end}}><i aria-hidden="true"></i><span><b>{{.Name}}</b><span class="dim">{{.About}}</span></span><span>{{if .Fastest}}<span class="st"><i></i>Fastest</span>{{end}}</span><span>{{.Time}}</span></button>{{if .Saved}}<button type="button" class="btn btn-ghost btn-sm" data-remove="{{.ID}}" aria-label="Remove {{.Name}}"{{if $v.Busy}} disabled{{end}}>Remove</button></div>{{end}}{{end}}
 </div>
 <div class="set-row"><span class="dim">{{if .Locked}}{{.Locked}}{{else if .Timed}}The usual time for one lookup. Your router remembers sites it was asked for, so it's often the fastest.{{else}}Asks each of them for five well-known sites{{end}}</span>
   <button type="button" class="btn btn-ghost btn-sm" id="dns-compare"{{if or .Busy .Locked}} disabled{{end}}>{{if .Timed}}Compare again{{else}}Compare speeds{{end}}</button></div>
 <div class="set-row"><span><b>Reset</b><span class="dim">{{if .Changed}}Back to what this PC had: {{.Before}}{{else}}Nothing to undo, CrayonKat hasn't changed it{{end}}</span></span>
   <button type="button" class="btn btn-ghost btn-sm" id="dns-reset" data-pick="reset"{{if or .Busy .Locked (not .Changed)}} disabled{{end}}>Reset</button></div>
+<div class="set-row"><span><b>Clear cache</b><span class="dim">Windows remembers the addresses it looked up. Every change here clears them. Your browser keeps a few of its own.</span></span>
+  <button type="button" class="btn btn-ghost btn-sm" id="dns-clear"{{if .Busy}} disabled{{end}}>Clear cache</button></div>
 {{if not .Locked}}<div class="set-row"><span class="dim">Only for {{.Card}}, the connection you use now</span></div>{{end}}
 </section>{{end}}{{end}}
 
+{{/* Takes a dnsForm. It's outside of what's drawn again, so nobody loses what they typed. */}}
+{{define "dns-form"}}<form novalidate{{with .New}} data-new="{{.}}"{{end}}>
+{{with .Said}}<p class="err" role="alert">{{.}}</p>{{end}}
+{{template "dns-field" .Name}}
+{{range .Rows}}<div class="dns-two">{{range .}}{{template "dns-field" .}}{{end}}</div>
+{{end}}<div class="dns-do"><button class="btn btn-primary btn-sm">Save</button></div>
+</form>{{end}}
+
+{{define "dns-field"}}<div class="field{{if .Err}} bad{{end}}"><label for="dns-f-{{.ID}}">{{.Label}}</label>
+<input id="dns-f-{{.ID}}" name="{{.ID}}" value="{{.Value}}" placeholder="{{.Like}}" maxlength="100" spellcheck="false" autocomplete="off"{{if .Err}} aria-invalid="true" aria-describedby="dns-e-{{.ID}}"{{end}}>
+{{with .Err}}<p class="err" id="dns-e-{{$.ID}}">{{.}}</p>{{end}}</div>{{end}}
+
 {{define "dns-script"}}<script>
 (function(){
-  var box=document.getElementById("dns"),asked=0;
-  function ask(path,body){
+  var box=document.getElementById("dns"),add=document.getElementById("dns-add"),form=document.getElementById("dns-form"),asked=0;
+  function ask(path,body,then){
     var mine=++asked;
     fetch(path,body?{method:"POST",body:new URLSearchParams(body)}:{cache:"no-store"}).then(function(r){
       if(!r.ok)throw 0;
@@ -101,6 +134,7 @@ draws everything below the headline again after each click. */}}
       if(terms){terms.focus();terms.scrollIntoView({block:"nearest"});}
       else if(was&&document.getElementById(was))document.getElementById(was).focus();
       show(mine);
+      if(then)then();
     }).catch(function(){
       if(mine===asked)box.querySelector(".dns-said").textContent="CrayonKat isn't running.";
     });
@@ -119,7 +153,33 @@ draws everything below the headline again after each click. */}}
     if("cancel" in b.dataset)return ask("/admin/dns/part");
     if(b.dataset.mode)return ask("/admin/dns",{mode:b.dataset.mode});
     if(b.dataset.pick)return ask("/admin/dns",{pick:b.dataset.pick});
+    if(b.id==="dns-clear")return ask("/admin/dns/clear",{now:1});
+    if(b.dataset.remove){
+      // The addresses are gone after it, so one wrong click isn't enough.
+      if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Really remove?";return;}
+      return ask("/admin/dns/own/remove",{id:b.dataset.remove},function(){add.querySelector("summary").focus()});
+    }
+    if(b.id!=="dns-compare")return;
     b.disabled=true;b.textContent="Comparing…";ask("/admin/dns/compare",{now:1});
+  });
+  form.addEventListener("submit",function(e){
+    e.preventDefault();
+    var save=form.querySelector("button");
+    var body=new URLSearchParams(new FormData(e.target));
+    save.disabled=true;
+    fetch("/admin/dns/own",{method:"POST",body:body}).then(function(r){
+      if(!r.ok&&r.status!==422)throw 0;
+      return r.text();
+    }).then(function(html){
+      form.innerHTML=html;
+      var id=form.firstElementChild.dataset.new,bad=form.querySelector("[aria-invalid]");
+      if(!id){if(bad)bad.focus();return;}
+      add.open=false;
+      ask("/admin/dns/part",null,function(){var row=document.getElementById("dns-"+id);if(row)row.focus();});
+    }).catch(function(){
+      save.disabled=false;
+      box.querySelector(".dns-said").textContent="CrayonKat isn't running.";
+    });
   });
   // It can be changed in Windows or the WARP app meanwhile.
   document.addEventListener("visibilitychange",function(){if(!document.hidden)ask("/admin/dns/part")});
