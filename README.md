@@ -98,7 +98,7 @@ Uptime over 24 hours, 7 days and 30 days, every outage with its length and reaso
 
 #### Encrypted DNS
 
-On Windows, the **DNS** page switches to Cloudflare, Google or Quad9, and can encrypt your lookups over HTTPS or TLS. It compares how fast they answer, and one click puts back what you had ([how](docs/usage.md#dns)).
+On Windows, the **DNS** page switches to Cloudflare, Google, Quad9 or one you add yourself. Lookups to the first three can be encrypted, over HTTPS or TLS. It compares how fast they answer, clears the DNS cache, and one click puts back what you had ([how](docs/usage.md#dns)).
 
 It can also send all your traffic through Cloudflare's free WARP network, or only the programs you choose over a local proxy. You don't need their app for that ([how](docs/usage.md#traffic-through-cloudflare)).
 

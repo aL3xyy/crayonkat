@@ -2,6 +2,14 @@
 
 The points of a version show up in the update popup, so keep them short, in plain words and without formatting.
 
+## v0.5.0
+
+- Added Slack as an alert channel, alongside Discord and Telegram
+- Added support for custom DNS servers, with optional IPv6 addresses
+- Added a button to clear the Windows DNS cache, which is now also cleared after every DNS change
+- Redesigned the DNS page with a simpler layout and fewer options to choose between
+- Improved the Connection page, which now highlights Cloudflare when it is your VPN or DNS provider
+
 ## v0.4.2
 
 - Needs about 200 MB less memory while only the icon next to the clock is left

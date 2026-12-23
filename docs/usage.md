@@ -228,7 +228,7 @@ The **Net Fusion** page uses all your internet connections at once, like your ho
 
 ## DNS
 
-DNS turns names like `example.com` into addresses. The **DNS** page switches between the one your router gives you, Cloudflare, Google and Quad9, and can encrypt what you look up. It works on Windows only.
+DNS turns names like `example.com` into addresses. The **DNS** page switches between the one your router gives you, Cloudflare, Google, Quad9 and your own, and can encrypt what you look up. It works on Windows only.
 
 - **What it changes:** the setting in Windows, for the connection you use now. WiFi and cable each have their own. It stays after you close or uninstall CrayonKat, and **Automatic** puts the usual one back.
 - **Windows asks each time,** because it needs admin rights. A small helper gets them, sets the DNS and ends.
