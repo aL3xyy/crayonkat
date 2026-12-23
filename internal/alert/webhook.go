@@ -1,0 +1,107 @@
+package alert
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+)
+
+// Webhook posts alerts as JSON to an address the user picked, for programs
+// and services CrayonKat doesn't know. docs/usage.md describes the JSON.
+type Webhook struct{ address *url.URL }
+
+// NewWebhook checks that the address can be used. It doesn't contact anyone.
+// Unlike with the other channels it can be any server, also one at home without
+// https.
+func NewWebhook(address string) (*Webhook, error) {
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Hostname() == "" || !validPort(u.Port()) {
+		// Without the address: it can have a password or a key in it.
+		return nil, &InvalidError{"address", errors.New("the webhook address is missing or incomplete, it looks like https://example.com/hook")}
+	}
+	return &Webhook{u}, nil
+}
+
+func validPort(port string) bool {
+	if port == "" {
+		return true
+	}
+	n, err := strconv.Atoi(port)
+	return err == nil && n > 0 && n <= 65535
+}
+
+// Check has nothing to ask. Nobody knows what a request would set off there, so
+// a wrong address shows up with the first message.
+func (w *Webhook) Check(context.Context) error { return nil }
+
+// webhookError says in our own words why nothing was sent. Go's errors can have
+// any part of the address in them, or what the server answered. Each part can
+// be the secret, so nothing of them is passed on.
+func webhookError(err error) error {
+	var timeout net.Error
+	var name *net.DNSError
+	var cert *tls.CertificateVerificationError
+	var dial *net.OpError
+	switch {
+	case errors.Is(err, context.Canceled):
+		return context.Canceled
+	case errors.As(err, &timeout) && timeout.Timeout():
+		return errors.New("no answer in time, is the internet connection working?")
+	case errors.As(err, &name):
+		return errors.New("the host name of the webhook can't be found")
+	case errors.As(err, &cert):
+		return errors.New("the certificate of the webhook's server isn't valid")
+	case errors.Is(err, http.ErrSchemeMismatch):
+		return errors.New("the webhook's server doesn't speak https there, only http")
+	case errors.As(err, &dial) && dial.Op == "dial":
+		return errors.New("can't connect to the webhook's server")
+	}
+	return errors.New("the webhook's server gave no usable answer")
+}
+
+// webhookEvent is one thing that happened. Other people's programs read it:
+// add fields if needed, but don't rename any.
+type webhookEvent struct {
+	Type    string    `json:"type"` // "down", "up" or "certificate"
+	Name    string    `json:"name"`
+	Reason  string    `json:"reason,omitzero"` // For down and up, like "TIMEOUT".
+	Since   time.Time `json:"since,omitzero"`  // When it went down.
+	Until   time.Time `json:"until,omitzero"`  // When it was back, for up.
+	Expires time.Time `json:"expires,omitzero"`
+}
+
+// Send posts the text, and what it's about in a form that programs can read.
+func (w *Webhook) Send(ctx context.Context, a Alert) error {
+	events := []webhookEvent{} // Not nil, or it would be null in the JSON.
+	for _, o := range a.Due.Outages {
+		ev := webhookEvent{Type: "down", Name: o.Name, Reason: string(o.Reason), Since: o.Start.UTC()}
+		if !o.End.IsZero() {
+			ev.Type, ev.Until = "up", o.End.UTC()
+		}
+		events = append(events, ev)
+	}
+	for _, c := range a.Due.Certs {
+		events = append(events, webhookEvent{Type: "certificate", Name: c.Name, Expires: c.Expiry.UTC()})
+	}
+	resp, err := request(ctx, http.MethodPost, w.address.String(), map[string]any{
+		"text": a.Text, "test": a.Test, "events": events,
+	})
+	if err != nil {
+		return webhookError(err)
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode / 100 {
+	case 2:
+		return nil
+	case 3:
+		return errors.New("the webhook points to another address, use that one instead")
+	}
+	// Not what the server wrote: it could repeat the address.
+	return retryAfter(resp, fmt.Errorf("the webhook answered %d %s", resp.StatusCode, http.StatusText(resp.StatusCode)))
+}

@@ -86,7 +86,7 @@ The handler only answers `GET /` exactly, so `/favicon.ico` and random paths get
 
 ## Alerts
 
-**Channel:** Discord, Slack or Telegram, one at a time. All are free, arrive on a phone instantly, and need a single HTTP call. Discord (added 2026-12-19) only needs one link. One at a time, because "this alert was sent" is stored once per outage; two channels where only one works would need that per channel.
+**Channel:** Discord, Slack, Telegram or a webhook, one at a time. The first three are free, arrive on a phone instantly, and need a single HTTP call. Discord (added 2026-12-19) only needs one link. One at a time, because "this alert was sent" is stored once per outage; two channels where only one works would need that per channel.
 
 **Configuration** is on the dashboard's Alerts page (added 2026-12-19; a file to edit was too hard to find). It's saved in `crayonkat-alerts.json`, readable only by its owner, not in `monitors.json`, which people share and paste.
 
@@ -102,6 +102,7 @@ Without the dashboard there are environment variables, which win over the file:
 
 - `CRAYONKAT_DISCORD_WEBHOOK`: the link, or
 - `CRAYONKAT_SLACK_WEBHOOK`: the link, or
+- `CRAYONKAT_WEBHOOK_URL`: the address, or
 - `CRAYONKAT_TELEGRAM_TOKEN`: the bot's token
 - `CRAYONKAT_TELEGRAM_CHAT_ID`: where messages go
 
@@ -110,6 +111,13 @@ If nothing is set, alerts are off, and the startup log says so. Half of the Tele
 At startup CrayonKat asks the channel if it works (`getChat`, or a `GET` on the webhook), so a typo shows up in the log right away and not during the first outage. That happens in the background and never stops the program: without internet, the checks still have to run.
 
 Slack (added 2026-12-23) has no way to ask, so it gets an empty text, which never shows up in the channel. It looks at the link before the text: a made-up link got `no_team` (tried 2026-12-23), so `no_text` should mean that the link is fine. That half is from the docs, it hasn't been tried with a real workspace.
+
+**The plain webhook** (added 2026-12-23) is for everything else, so it breaks two rules of the others:
+
+- **Any address is fine,** also `http` and one at home, because that's where people's own programs run. Only someone at this computer can set it. Redirects aren't followed, and what the server answers is never shown, only the status code. Errors are in our own words, because Go's can have the address in them.
+- **The whole address is a secret,** also the host name. Some services put the key there.
+
+It gets the text and the events behind it, so a program doesn't have to read sentences. The names in the JSON can't change anymore, other people's programs depend on them. At startup it isn't checked: nobody knows what a request would set off, and a plain connection says little (behind a proxy it even fails when the messages work).
 
 **Rules:**
 

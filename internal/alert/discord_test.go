@@ -48,7 +48,7 @@ func channelOf(t *testing.T) *Discord {
 
 func TestDiscordSend(t *testing.T) {
 	r, body := fakeDiscord(t, http.StatusNoContent, "")
-	if err := channelOf(t).Send(t.Context(), "🔴 @everyone *my_shop* is down"); err != nil {
+	if err := channelOf(t).Send(t.Context(), Alert{Text: "🔴 @everyone *my_shop* is down"}); err != nil {
 		t.Fatal(err)
 	}
 	if want := "/api/webhooks/123/" + hookSecret; r.Method != "POST" || r.URL.Path != want {
@@ -87,7 +87,7 @@ func TestDiscordEscape(t *testing.T) {
 func TestDiscordMessageFits(t *testing.T) {
 	_, body := fakeDiscord(t, http.StatusNoContent, "")
 	for _, text := range []string{strings.Repeat("🐈", 3000), strings.Repeat("_", 1999), strings.Repeat("a", maxDiscord)} {
-		if err := channelOf(t).Send(t.Context(), text); err != nil {
+		if err := channelOf(t).Send(t.Context(), Alert{Text: text}); err != nil {
 			t.Fatal(err)
 		}
 		n := len(utf16.Encode([]rune((*body)["content"].(string))))
@@ -114,7 +114,7 @@ func TestDiscordErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fakeDiscord(t, tt.code, tt.answer)
-			err := channelOf(t).Send(t.Context(), "hi")
+			err := channelOf(t).Send(t.Context(), Alert{Text: "hi"})
 			check(t, err, tt.want, tt.wantWait)
 			if strings.Contains(err.Error(), hookSecret) {
 				t.Errorf("error shows the secret: %v", err)
@@ -125,7 +125,7 @@ func TestDiscordErrors(t *testing.T) {
 		old := discordAPI
 		discordAPI = "http://127.0.0.1:1"
 		defer func() { discordAPI = old }()
-		err := channelOf(t).Send(t.Context(), "hi")
+		err := channelOf(t).Send(t.Context(), Alert{Text: "hi"})
 		check(t, err, "refused", 0)
 		if strings.Contains(err.Error(), hookSecret) {
 			t.Errorf("error shows the secret: %v", err)

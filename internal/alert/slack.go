@@ -7,9 +7,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
-	"time"
 )
 
 // slackAPI is a variable so tests can use a server of their own.
@@ -49,8 +47,8 @@ func (s *Slack) Check(ctx context.Context) error {
 var slackEscape = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 
 // Send sends a text message. Slack takes far longer ones than we write.
-func (s *Slack) Send(ctx context.Context, text string) error {
-	_, err := s.post(ctx, text)
+func (s *Slack) Send(ctx context.Context, a Alert) error {
+	_, err := s.post(ctx, a.Text)
 	return err
 }
 
@@ -96,8 +94,5 @@ func (s *Slack) post(ctx context.Context, text string) (reason string, err error
 	} else {
 		reason, err = "", fmt.Errorf("slack answered %s without a readable reason", resp.Status)
 	}
-	if wait, _ := strconv.Atoi(resp.Header.Get("Retry-After")); wait > 0 {
-		err = &WaitError{For: time.Duration(wait) * time.Second, Err: err}
-	}
-	return reason, err
+	return reason, retryAfter(resp, err)
 }

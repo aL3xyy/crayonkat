@@ -20,6 +20,7 @@ const (
 	OnDiscord  = "discord"
 	OnSlack    = "slack"
 	OnTelegram = "telegram"
+	OnWebhook  = "webhook"
 )
 
 // Settings say where alerts go and what they say. Details of a channel that
@@ -30,6 +31,7 @@ type Settings struct {
 	Discord  DiscordSettings  `json:"discord,omitzero"`
 	Slack    SlackSettings    `json:"slack,omitzero"`
 	Telegram TelegramSettings `json:"telegram,omitzero"`
+	Webhook  WebhookSettings  `json:"webhook,omitzero"`
 	Messages Messages         `json:"messages,omitzero"`
 }
 
@@ -42,6 +44,8 @@ func (s Settings) Saved(channel string) bool {
 		return s.Slack != SlackSettings{}
 	case OnTelegram:
 		return s.Telegram != TelegramSettings{}
+	case OnWebhook:
+		return s.Webhook != WebhookSettings{}
 	}
 	return false
 }
@@ -57,6 +61,8 @@ func (s *Settings) Forget(channel string) {
 		s.Slack = SlackSettings{}
 	case OnTelegram:
 		s.Telegram = TelegramSettings{}
+	case OnWebhook:
+		s.Webhook = WebhookSettings{}
 	}
 	if s.Channel != "" && !s.Saved(s.Channel) {
 		s.Channel, s.Paused = "", false
@@ -79,9 +85,21 @@ type TelegramSettings struct {
 	Chat  string `json:"chat"`
 }
 
+// WebhookSettings are what NewWebhook takes.
+type WebhookSettings struct {
+	Address string `json:"address"`
+}
+
+// Alert is one message. Most channels only send the text.
+type Alert struct {
+	Text string
+	Due  Due  // What the text is about.
+	Test bool // Nothing happened, someone is trying it out.
+}
+
 // Channel is somewhere to send alerts.
 type Channel interface {
-	Send(ctx context.Context, text string) error
+	Send(ctx context.Context, a Alert) error
 	Check(ctx context.Context) error
 }
 
@@ -109,6 +127,12 @@ func (s Settings) channel() (Channel, error) {
 			return nil, err
 		}
 		return t, nil
+	case OnWebhook:
+		w, err := NewWebhook(s.Webhook.Address)
+		if err != nil {
+			return nil, err
+		}
+		return w, nil
 	}
 	return nil, fmt.Errorf("unknown alert channel %q", s.Channel)
 }
@@ -121,6 +145,7 @@ const (
 	envChat    = "CRAYONKAT_TELEGRAM_CHAT_ID"
 	envWebhook = "CRAYONKAT_DISCORD_WEBHOOK"
 	envSlack   = "CRAYONKAT_SLACK_WEBHOOK"
+	envAddress = "CRAYONKAT_WEBHOOK_URL"
 )
 
 // fromEnv returns the settings from the environment. Channel is empty when
@@ -130,8 +155,9 @@ func fromEnv() (Settings, error) {
 		Discord:  DiscordSettings{os.Getenv(envWebhook)},
 		Slack:    SlackSettings{os.Getenv(envSlack)},
 		Telegram: TelegramSettings{os.Getenv(envToken), os.Getenv(envChat)},
+		Webhook:  WebhookSettings{os.Getenv(envAddress)},
 	}
-	for _, ch := range []string{OnDiscord, OnSlack, OnTelegram} {
+	for _, ch := range []string{OnDiscord, OnSlack, OnTelegram, OnWebhook} {
 		if !s.Saved(ch) {
 			continue
 		}
@@ -206,7 +232,7 @@ func (s Settings) send() (SendFunc, error) {
 		return nil, nil
 	}
 	return func(ctx context.Context, due Due) error {
-		return ch.Send(ctx, s.Messages.about(due, time.Now()))
+		return ch.Send(ctx, Alert{Text: s.Messages.about(due, time.Now()), Due: due})
 	}, nil
 }
 
@@ -280,6 +306,7 @@ func (c *Control) Test(ctx context.Context, change func(*Settings)) error {
 	site := history.OutageEvent{Name: "Example site", Start: now.Add(-12 * time.Minute), Reason: probe.ReasonTimeout}
 	back := site
 	back.End, back.DownSent = now, true
-	return ch.Send(ctx, "👋 Test from CrayonKat, nothing is wrong. Alerts look like this:\n\n"+
-		s.Messages.about(Due{Outages: []history.OutageEvent{site, back}}, now))
+	due := Due{Outages: []history.OutageEvent{site, back}}
+	text := "👋 Test from CrayonKat, nothing is wrong. Alerts look like this:\n\n" + s.Messages.about(due, now)
+	return ch.Send(ctx, Alert{Text: text, Due: due, Test: true})
 }

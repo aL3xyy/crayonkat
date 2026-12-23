@@ -198,7 +198,7 @@ begin
   AddOnline(Y, 'To check your websites', 'It opens the sites and servers you add, as often as you choose. It also tests Cloudflare and Google, to know if your own internet is down.');
   AddOnline(Y, 'To watch your connection', 'Once you turn on the Connection page, it pings your router, Cloudflare or Google and game servers every second: Valorant, CS2, Call of Duty, Fortnite, PUBG, Rainbow Six Siege, Marvel Rivals, The Finals, Deadlock and Team Fortress 2. If a game''s own servers don''t answer pings, it uses one from Amazon or Valve nearby. Valve and Riot also tell it new addresses and known problems.');
   AddOnline(Y, 'To stay up to date', 'It asks GitHub every 6 hours if there''s a new version. You can turn that off in Settings.');
-  AddOnline(Y, 'Only when you use it', 'Alerts go to the service you set up, like Discord, Slack or Telegram. Speed tests and WARP use Cloudflare, Net Fusion tests your lines with Cloudflare and Google, and the DNS page uses Cloudflare, Google, Quad9 or the one you add. Your provider''s name comes from Cloudflare and Team Cymru, who gets part of your IP address for it.');
+  AddOnline(Y, 'Only when you use it', 'Alerts go to the service you set up, like Discord, Slack, Telegram or a webhook. Speed tests and WARP use Cloudflare, Net Fusion tests your lines with Cloudflare and Google, and the DNS page uses Cloudflare, Google, Quad9 or the one you add. Your provider''s name comes from Cloudflare and Team Cymru, who gets part of your IP address for it.');
 end;
 
 function UninstallKey: String;

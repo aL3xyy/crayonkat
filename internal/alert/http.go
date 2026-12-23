@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -59,9 +60,33 @@ func (e *WaitError) Error() string { return e.Err.Error() }
 
 func (e *WaitError) Unwrap() error { return e.Err }
 
+// retryAfter adds the break that the receiver asked for in a header.
+func retryAfter(resp *http.Response, err error) error {
+	if wait := waitFor(resp.Header.Get("Retry-After"), time.Now()); wait > 0 {
+		return &WaitError{For: wait, Err: err}
+	}
+	return err
+}
+
+// maxWait keeps a wrong answer from holding back alerts for days.
+const maxWait = time.Hour
+
+// waitFor reads a Retry-After header: seconds, or a date.
+func waitFor(value string, now time.Time) time.Duration {
+	if seconds, err := strconv.Atoi(value); err == nil {
+		// Limited first, or a huge number would overflow.
+		return time.Duration(min(max(seconds, 0), int(maxWait/time.Second))) * time.Second
+	}
+	at, err := http.ParseTime(value)
+	if err != nil {
+		return 0
+	}
+	return min(max(at.Sub(now), 0), maxWait)
+}
+
 // InvalidError says which setting is wrong, so the page can show it next to
 // that field. Field is "webhook" (Discord), "slack", "token",
-// "chat", "down" or "up".
+// "chat", "address", "down" or "up".
 type InvalidError struct {
 	Field string
 	Err   error

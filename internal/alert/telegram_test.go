@@ -50,7 +50,7 @@ func bot(t *testing.T) *Telegram {
 
 func TestTelegramSend(t *testing.T) {
 	path, body := fakeTelegram(t, 200, `{"ok":true}`)
-	if err := bot(t).Send(t.Context(), "shop is <down> & out"); err != nil {
+	if err := bot(t).Send(t.Context(), Alert{Text: "shop is <down> & out"}); err != nil {
 		t.Fatal(err)
 	}
 	if want := "/bot" + token + "/sendMessage"; *path != want {
@@ -84,12 +84,12 @@ func TestTelegramErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fakeTelegram(t, tt.code, tt.answer)
-			check(t, bot(t).Send(t.Context(), "hi"), tt.want, tt.wantWait)
+			check(t, bot(t).Send(t.Context(), Alert{Text: "hi"}), tt.want, tt.wantWait)
 		})
 	}
 	t.Run("nobody there", func(t *testing.T) {
 		useAPI(t, "http://127.0.0.1:1")
-		check(t, bot(t).Send(t.Context(), "hi"), "refused", 0)
+		check(t, bot(t).Send(t.Context(), Alert{Text: "hi"}), "refused", 0)
 	})
 	t.Run("no answer", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
@@ -100,7 +100,7 @@ func TestTelegramErrors(t *testing.T) {
 		useAPI(t, srv.URL)
 		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 		defer cancel()
-		check(t, bot(t).Send(ctx, "hi"), "no answer in time", 0)
+		check(t, bot(t).Send(ctx, Alert{Text: "hi"}), "no answer in time", 0)
 	})
 }
 

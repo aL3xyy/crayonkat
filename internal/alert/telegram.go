@@ -44,10 +44,10 @@ func (t *Telegram) Check(ctx context.Context) error {
 }
 
 // Send sends a plain text message.
-func (t *Telegram) Send(ctx context.Context, text string) error {
+func (t *Telegram) Send(ctx context.Context, a Alert) error {
 	return t.call(ctx, "sendMessage", map[string]any{
 		"chat_id": t.chat,
-		"text":    text,
+		"text":    a.Text,
 		// A site named like its address would get a preview of the site.
 		"link_preview_options": map[string]any{"is_disabled": true},
 	}, nil)

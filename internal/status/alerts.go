@@ -21,16 +21,25 @@ import (
 const alertTimeout = 8 * time.Second
 
 // channelNames is how the pages call each channel.
-var channelNames = map[string]string{alert.OnDiscord: "Discord", alert.OnSlack: "Slack", alert.OnTelegram: "Telegram"}
+var channelNames = map[string]string{alert.OnDiscord: "Discord", alert.OnSlack: "Slack", alert.OnTelegram: "Telegram", alert.OnWebhook: "Webhook"}
+
+// goesTo is a channel inside of a sentence, after "to".
+func goesTo(channel string) string {
+	if channel == alert.OnWebhook {
+		return "your webhook"
+	}
+	return channelNames[channel]
+}
 
 type alertsPage struct {
 	Nav     nav
 	FromEnv bool
 	Failing string // why the last alert couldn't be sent
 
-	On                       string // name of the channel in use, or empty
-	Paused                   bool
-	Discord, Slack, Telegram channelRow
+	On                                string // name of the channel in use, or empty
+	To                                string // the same inside of a sentence
+	Paused                            bool
+	Discord, Slack, Telegram, Webhook channelRow
 
 	// Form is what the fields show: what's saved without the secrets, or what
 	// was just typed.
@@ -89,7 +98,7 @@ func (a *admin) alertsPage(w http.ResponseWriter, r *http.Request) {
 func (a *admin) renderAlerts(w http.ResponseWriter, r *http.Request, ans answer, code int) {
 	saved := a.alerts.Settings()
 	form := saved
-	form.Discord.Webhook, form.Slack.Webhook, form.Telegram.Token = "", "", "" // Never sent to the browser.
+	form.Discord.Webhook, form.Slack.Webhook, form.Telegram.Token, form.Webhook.Address = "", "", "", "" // Never sent to the browser.
 	typedAlerts(r)(&form)
 	row := func(id string) channelRow {
 		return channelRow{
@@ -101,8 +110,8 @@ func (a *admin) renderAlerts(w http.ResponseWriter, r *http.Request, ans answer,
 	}
 	p := alertsPage{
 		Nav: a.nav(r, "alerts"), FromEnv: a.alerts.FromEnv,
-		On: channelNames[saved.Channel], Paused: saved.Paused,
-		Discord: row(alert.OnDiscord), Slack: row(alert.OnSlack), Telegram: row(alert.OnTelegram),
+		On: channelNames[saved.Channel], To: goesTo(saved.Channel), Paused: saved.Paused,
+		Discord: row(alert.OnDiscord), Slack: row(alert.OnSlack), Telegram: row(alert.OnTelegram), Webhook: row(alert.OnWebhook),
 		Form: form, Standard: standardTexts, Suggestions: suggestedTexts,
 		InTexts: r.PostForm.Has("down"), answer: ans,
 	}
@@ -137,6 +146,8 @@ func typedAlerts(r *http.Request) func(*alert.Settings) {
 		case alert.OnTelegram:
 			s.Telegram.Token = cmp.Or(field("token"), s.Telegram.Token)
 			s.Telegram.Chat = field("chat")
+		case alert.OnWebhook:
+			s.Webhook.Address = cmp.Or(field("address"), s.Webhook.Address)
 		}
 	}
 }
@@ -164,7 +175,7 @@ func (a *admin) updateAlerts(w http.ResponseWriter, r *http.Request, change func
 		return
 	}
 	s := a.alerts.Settings()
-	msg := "Saved. Alerts go to " + channelNames[s.Channel] + "."
+	msg := "Saved. Alerts go to " + goesTo(s.Channel) + "."
 	switch {
 	case s.Channel == "":
 		msg = "Saved. Alerts are off until you set up a channel."
@@ -183,6 +194,9 @@ func (a *admin) testAlerts(w http.ResponseWriter, r *http.Request) {
 	}
 	channel := cmp.Or(r.PostFormValue("channel"), a.alerts.Settings().Channel)
 	ans := answer{OK: true, Message: "Sent. Look for it on " + channelNames[channel] + "."}
+	if channel == alert.OnWebhook {
+		ans.Message = "Sent, and your webhook took it."
+	}
 	if wantsJSON(r) {
 		writeJSON(w, ans, http.StatusOK)
 		return

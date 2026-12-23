@@ -47,7 +47,7 @@ func slackOf(t *testing.T) *Slack {
 
 func TestSlackSend(t *testing.T) {
 	r, body := fakeSlack(t, http.StatusOK, "ok")
-	if err := slackOf(t).Send(t.Context(), "🔴 <!channel> *Tom & Co* is down"); err != nil {
+	if err := slackOf(t).Send(t.Context(), Alert{Text: "🔴 <!channel> *Tom & Co* is down"}); err != nil {
 		t.Fatal(err)
 	}
 	if want := "/services/T000/B000/" + slackSecret; r.Method != "POST" || r.URL.Path != want {
@@ -99,7 +99,7 @@ func TestSlackErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fakeSlack(t, tt.code, tt.answer)
-			err := slackOf(t).Send(t.Context(), "hi")
+			err := slackOf(t).Send(t.Context(), Alert{Text: "hi"})
 			check(t, err, tt.want, tt.wantWait)
 			if strings.Contains(err.Error(), slackSecret) {
 				t.Errorf("error shows the secret: %v", err)
@@ -110,7 +110,7 @@ func TestSlackErrors(t *testing.T) {
 		old := slackAPI
 		slackAPI = "http://127.0.0.1:1"
 		defer func() { slackAPI = old }()
-		err := slackOf(t).Send(t.Context(), "hi")
+		err := slackOf(t).Send(t.Context(), Alert{Text: "hi"})
 		check(t, err, "refused", 0)
 		if strings.Contains(err.Error(), slackSecret) {
 			t.Errorf("error shows the secret: %v", err)

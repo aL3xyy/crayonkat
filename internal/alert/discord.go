@@ -55,9 +55,9 @@ func escape(text string) string {
 }
 
 // Send sends a text message.
-func (d *Discord) Send(ctx context.Context, text string) error {
+func (d *Discord) Send(ctx context.Context, a Alert) error {
 	return d.call(ctx, http.MethodPost, map[string]any{
-		"content": fit(escape(text), maxDiscord),
+		"content": fit(escape(a.Text), maxDiscord),
 		// Or a site named @everyone would ring every phone on the server.
 		"allowed_mentions": map[string]any{"parse": []string{}},
 		"flags":            1 << 2, // No preview of sites named like their address.

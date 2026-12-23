@@ -35,6 +35,7 @@ func newTestControl(t *testing.T, webhook string) *alert.Control {
 	t.Setenv("CRAYONKAT_TELEGRAM_CHAT_ID", "")
 	t.Setenv("CRAYONKAT_DISCORD_WEBHOOK", webhook)
 	t.Setenv("CRAYONKAT_SLACK_WEBHOOK", "")
+	t.Setenv("CRAYONKAT_WEBHOOK_URL", "")
 	a := alert.Start(t.Context(), func(history.OutageID, history.AlertKind) {}, func(history.CertEvent) {})
 	t.Cleanup(func() { a.Stop(t.Context()) })
 	c, err := alert.NewControl(a, filepath.Join(t.TempDir(), "alerts.json"))
@@ -109,6 +110,23 @@ func TestAlertsSlack(t *testing.T) {
 	}
 }
 
+// The address of a webhook is a secret like the others.
+func TestAlertsWebhook(t *testing.T) {
+	h, c := alertServer(t, "")
+	want := alert.Settings{Channel: "webhook", Webhook: alert.WebhookSettings{Address: "http://192.168.1.5/hook-secret"}}
+	for _, address := range []string{want.Webhook.Address, ""} { // An empty one keeps the saved one.
+		if rec := do(h, "POST", "/admin/alerts", url.Values{"channel": {"webhook"}, "address": {address}}); rec.Code != http.StatusSeeOther {
+			t.Fatalf("save = %d\n%s", rec.Code, rec.Body)
+		}
+		if c.Settings() != want {
+			t.Errorf("settings = %+v, want %+v", c.Settings(), want)
+		}
+	}
+	if body := do(h, "GET", "/admin/alerts", nil).Body.String(); !strings.Contains(body, "</i>On, Webhook<") || strings.Contains(body, "hook-secret") {
+		t.Error("the page should say Webhook, without the address")
+	}
+}
+
 func TestAlertsPauseAndRemove(t *testing.T) {
 	h, c := alertServer(t, "")
 	page := func() string { return do(h, "GET", "/admin/alerts", nil).Body.String() }
@@ -157,6 +175,7 @@ func TestAlertsRefused(t *testing.T) {
 	}{
 		{"bad webhook", "/admin/alerts", url.Values{"channel": {"discord"}, "webhook": {"https://evil.example/x"}}, "webhook", "https://evil.example/x"},
 		{"bad slack link", "/admin/alerts", url.Values{"channel": {"slack"}, "slack": {testHook}}, "slack", testHook},
+		{"bad address", "/admin/alerts", url.Values{"channel": {"webhook"}, "address": {"ftp://example.com"}}, "address", "ftp://example.com"},
 		{"no token", "/admin/alerts/test", url.Values{"channel": {"telegram"}, "chat": {"42"}}, "token", "42"},
 		{"no chat", "/admin/alerts", url.Values{"channel": {"telegram"}, "token": {testToken}}, "chat", testToken},
 		{"unknown channel", "/admin/alerts", url.Values{"channel": {"pigeon"}}, "", "pigeon"},

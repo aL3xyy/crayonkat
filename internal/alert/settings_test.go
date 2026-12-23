@@ -23,7 +23,7 @@ func control(t *testing.T, path string) (*Control, error) {
 }
 
 func noEnv(t *testing.T) {
-	for _, k := range []string{envToken, envChat, envWebhook, envSlack} {
+	for _, k := range []string{envToken, envChat, envWebhook, envSlack, envAddress} {
 		t.Setenv(k, "")
 	}
 }
@@ -75,6 +75,7 @@ func TestControlStart(t *testing.T) {
 		{"file", saved, nil, OnDiscord, ""},
 		{"discord from the environment", "", map[string]string{envWebhook: hook}, OnDiscord, ""},
 		{"slack from the environment", "", map[string]string{envSlack: slackHook}, OnSlack, ""},
+		{"a webhook from the environment", "", map[string]string{envAddress: "https://example.com/x"}, OnWebhook, ""},
 		{"the environment wins", saved, map[string]string{envToken: token, envChat: "42"}, OnTelegram, ""},
 		{"half of telegram", "", map[string]string{envToken: token}, "", "chat id"},
 		{"both", "", map[string]string{envWebhook: hook, envToken: token, envChat: "42"}, "", "only one"},
@@ -122,16 +123,17 @@ func TestControlStart(t *testing.T) {
 func TestForget(t *testing.T) {
 	full := Settings{
 		Channel: OnDiscord, Paused: true, Messages: Messages{Down: "{name}!"},
-		Discord: DiscordSettings{hook}, Slack: SlackSettings{slackHook}, Telegram: TelegramSettings{token, "42"},
+		Discord: DiscordSettings{hook}, Slack: SlackSettings{slackHook}, Telegram: TelegramSettings{token, "42"}, Webhook: WebhookSettings{"https://example.com/x"},
 	}
 	tests := []struct {
 		name, channel string
 		want          Settings
 	}{
 		// Not paused anymore, or the next channel would start out silent.
-		{"the one in use", OnDiscord, Settings{Slack: full.Slack, Telegram: full.Telegram, Messages: full.Messages}},
-		{"the other one", OnTelegram, Settings{Channel: OnDiscord, Paused: true, Discord: full.Discord, Slack: full.Slack, Messages: full.Messages}},
-		{"slack", OnSlack, Settings{Channel: OnDiscord, Paused: true, Discord: full.Discord, Telegram: full.Telegram, Messages: full.Messages}},
+		{"the one in use", OnDiscord, Settings{Slack: full.Slack, Telegram: full.Telegram, Webhook: full.Webhook, Messages: full.Messages}},
+		{"the other one", OnTelegram, Settings{Channel: OnDiscord, Paused: true, Discord: full.Discord, Slack: full.Slack, Webhook: full.Webhook, Messages: full.Messages}},
+		{"slack", OnSlack, Settings{Channel: OnDiscord, Paused: true, Discord: full.Discord, Telegram: full.Telegram, Webhook: full.Webhook, Messages: full.Messages}},
+		{"webhook", OnWebhook, func() Settings { s := full; s.Webhook = WebhookSettings{}; return s }()},
 		{"unknown", "pigeon", full},
 	}
 	for _, tt := range tests {

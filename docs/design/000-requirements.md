@@ -7,7 +7,7 @@ Status: Written in Phase 0, brought up to date 2026-12-20 · what changed is lis
 - **SQLite instead of Postgres** ([ADR 0002](../adr/0002-sqlite-for-history.md)). CrayonKat is one program on one machine, and a file next to it needs nothing extra installed or running.
 - **A web UI is in.** A dashboard adds monitors and sets up alerts, and a status page shows them. Friends without a terminal couldn't use CrayonKat otherwise.
 - **Download and run instead of `docker compose up`.** One file per system, a double-click on Windows ([design note 007](007-releases-and-updates.md)). Servers can use the Dockerfile and `compose.yaml`.
-- **Alerts on Discord, Slack and Telegram.** Discord was easier to set up for friends. Email isn't built yet.
+- **Alerts on Discord, Slack, Telegram or a webhook.** Discord was easier to set up for friends. Email isn't built yet.
 - **DOWN and certificates that run out send a message.** A slow site (DEGRADED) only shows on the pages.
 - **Checks every minute by default**, not every 5. A check is cheap, and 5 minutes made an outage take 10 to alert.
 - **A monitor can look for a text on the page**, next to the expected status code. Some broken sites answer with a 200.
@@ -68,7 +68,7 @@ Regional failures stay visible on their own, even when the overall status is UP.
 
 ## Alerting
 
-- **Discord, Slack or Telegram** (all free, a simple HTTPS API, no approval process, only some Slack workspaces need an admin to say yes). One channel at a time.
+- **Discord, Slack, Telegram or a webhook** (all free, a simple HTTPS API, no approval process, only some Slack workspaces need an admin to say yes). One channel at a time.
 - **Email** as a second, independent channel, so alerts still arrive if the first is down *(planned)*
 - **Check interval:** 1 min by default, configurable per monitor (10 s at the shortest)
 - **Confirm before alerting:** 2 failures in a row → about 1–2 min from an outage to the alert

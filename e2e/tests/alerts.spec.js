@@ -1,4 +1,6 @@
-// The Alerts page with Slack. Nothing is sent, the test has no sites that are down.
+// The Alerts page. Nothing leaves this computer: the test has no sites that are
+// down, and the only message goes to a server of its own.
+const http = require('node:http');
 const { test, expect } = require('@playwright/test');
 
 test('a Slack link is saved, never shown again, and can be removed', async ({ page }) => {
@@ -24,4 +26,27 @@ test('a Slack link is saved, never shown again, and can be removed', async ({ pa
   await page.locator('#forget-slack').getByRole('button').click();
   await expect(page.locator('#state')).toHaveText('Off');
   await expect(link).toHaveAttribute('placeholder', /^https:/);
+});
+
+test('a webhook gets the test message as JSON, before it is saved', async ({ page }) => {
+  let got;
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => { body += d; });
+    req.on('end', () => { got = { url: req.url, body: JSON.parse(body) }; res.end(); });
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  try {
+    await page.goto('/admin/alerts');
+    await page.getByRole('radio', { name: /Webhook/ }).check();
+    await page.getByLabel('Address').fill(`http://127.0.0.1:${server.address().port}/hook`);
+    await page.locator('#channel').getByRole('button', { name: 'Send test message' }).click();
+    await expect(page.locator('#channel .result')).toHaveText('Sent, and your webhook took it.');
+    expect(got.url).toBe('/hook');
+    expect(got.body.test).toBe(true);
+    expect(got.body.events.map((e) => e.type)).toEqual(['down', 'up']);
+    await expect(page.locator('#state')).toHaveText('Off');
+  } finally {
+    server.close();
+  }
 });

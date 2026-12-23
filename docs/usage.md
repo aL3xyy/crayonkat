@@ -128,11 +128,12 @@ Results are saved in `crayonkat.db`, next to the monitors file, or wherever `-db
 
 ## Alerts
 
-CrayonKat can send a message to Discord, Slack or Telegram when a site goes down, when it's back, and before its certificate runs out. Open **Alerts** in the dashboard, pick one, and follow the steps there. **Send test message** tries it before you save. Nothing has to be restarted, and a site that's already down is reported right away.
+CrayonKat can send a message to Discord, Slack, Telegram or a webhook when a site goes down, when it's back, and before its certificate runs out. Open **Alerts** in the dashboard, pick one, and follow the steps there. **Send test message** tries it before you save. Nothing has to be restarted, and a site that's already down is reported right away.
 
 - **Discord:** in the channel's settings, open Integrations → Webhooks → New Webhook, and copy its link.
 - **Slack:** make an app at [api.slack.com/apps](https://api.slack.com/apps) (Create New App), switch on Incoming Webhooks, click Add New Webhook to Workspace, pick a channel, and copy the Webhook URL. In some workspaces an admin has to allow it. Slack hasn't been tried with a real workspace yet, so please open an issue if something doesn't work.
 - **Telegram:** write `/newbot` to [@BotFather](https://t.me/BotFather) and paste the token it answers with. Then press Start in your new bot, and CrayonKat finds the chat on its own. For a group, add the bot to it and send a message starting with `/` there. Telegram hasn't been tried with a real bot yet, so please open an issue if something doesn't work.
+- **Webhook:** for every other program or service. Paste its address, and it gets each message as [JSON](#webhook).
 
 On the same page:
 
@@ -157,6 +158,12 @@ CRAYONKAT_SLACK_WEBHOOK=https://hooks.slack.com/services/…
 or
 
 ```
+CRAYONKAT_WEBHOOK_URL=https://example.com/hook
+```
+
+or
+
+```
 CRAYONKAT_TELEGRAM_TOKEN=123456:ABC-def
 CRAYONKAT_TELEGRAM_CHAT_ID=987654321
 ```
@@ -170,7 +177,7 @@ Put them in a file named `crayonkat.env` that only you can read (`chmod 600 cray
 - **systemd:** `EnvironmentFile=/path/to/crayonkat.env` in the service
 - **Docker:** `compose.yaml` reads it on its own, and `docker run` takes `--env-file crayonkat.env`. Leave out quotes around the values
 
-The log says `alerts on` when the channel answers. Settings that can't be right stop CrayonKat with an error.
+The log says `alerts on` when the channel answers. A webhook isn't asked first, so a wrong address only shows up with the first message. Settings that can't be right stop CrayonKat with an error.
 
 **What gets sent:**
 
@@ -178,9 +185,31 @@ The log says `alerts on` when the channel answers. Settings that can't be right 
 - **Certificate:** 14, 7, 3 and 1 days before it runs out, once each, for `https://` and `tls://` sites. A site you add with 5 days left gets one message right away, then the ones for 3 and 1. A renewed certificate starts over. Certificates that are only valid for a few days get warnings every time, because they're always close to the end.
 - Sites that go down within a few seconds share one message, with a line for each.
 - Messages have the site's name, never its address.
-- If Discord, Slack or Telegram can't be reached, CrayonKat tries again until it works, and the Alerts page says why it didn't. If the site is back by then, you get one message that says it was down.
+- If the channel can't be reached, CrayonKat tries again until it works, and the Alerts page says why it didn't. If the site is back by then, you get one message that says it was down.
 - A restart doesn't repeat an alert. After a crash, one can arrive twice.
 - If the machine or its internet is off, no alert can get out. CrayonKat can't report its own outage.
+
+### Webhook
+
+Each message is a `POST` with JSON like this:
+
+```json
+{
+  "text": "🔴 Shop is down since 14:02 (timeout)",
+  "test": false,
+  "events": [
+    {"type": "down", "name": "Shop", "reason": "TIMEOUT", "since": "2026-03-01T13:02:00Z"}
+  ]
+}
+```
+
+- `text` is what the other channels show, with your own words if you wrote some.
+- `events` has one entry for each site, and `type` says what happened: `down`, `up` (also has `until`) or `certificate` (has `name` and `expires`). Times are in UTC. More fields can be added later, so skip the ones you don't know.
+- `test` is true for the test message. Its sites are made up.
+- **Any answer from 200 to 299** counts as received. With anything else CrayonKat tries again, and with a `Retry-After` header it waits that long, up to an hour. The same message can then arrive twice.
+- **Redirects aren't followed,** because the address can have a secret in it.
+- A name and password work too, as `https://name:password@example.com/hook`.
+- Your sites' addresses are never in it, only their names.
 
 ## No internet
 
