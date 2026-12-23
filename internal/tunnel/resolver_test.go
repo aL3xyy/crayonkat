@@ -50,10 +50,22 @@ func long(_ context.Context, query []byte) ([]byte, error) {
 
 func startResolver(t *testing.T, ask func(context.Context, []byte) ([]byte, error)) string {
 	t.Helper()
-	r, err := newResolver("127.0.0.1:0", ask)
-	// The port is free for TCP, but Windows may keep the same one for UDP.
-	for i := 0; err != nil && i < 20; i++ {
-		r, err = newResolver("127.0.0.1:0", ask)
+	// It needs the same port for TCP and UDP. Windows can keep a block of 100
+	// UDP ports for itself and gives out TCP ports in a row, so a port that's
+	// free for TCP can be taken for UDP, and the next ones too. The other way
+	// round it's free for UDP from the start.
+	var r *resolver
+	var err error
+	for range 20 {
+		var free net.PacketConn
+		if free, err = net.ListenPacket("udp", "127.0.0.1:0"); err != nil {
+			continue
+		}
+		addr := free.LocalAddr().String()
+		_ = free.Close()
+		if r, err = newResolver(addr, ask); err == nil {
+			break
+		}
 	}
 	if err != nil {
 		t.Fatal(err)
