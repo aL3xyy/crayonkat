@@ -90,6 +90,7 @@ type wholePC struct {
 
 	dns  *resolver
 	rule *wf.Session
+	six  *wf.Session // Keeps IPv6 in, if the tunnel can't take it.
 }
 
 func start(ctx context.Context, o order, quiet func(bool)) (*wholePC, error) {
@@ -147,8 +148,18 @@ func (w *wholePC) setUp(o order) error {
 	if err := w.addresses(windows.AF_INET, netip.PrefixFrom(w.own, 32)); err != nil {
 		return fmt.Errorf("give the tunnel its address: %w", err)
 	}
-	// Without IPv6 in Windows, there's nothing of it to send through either.
+	// Usually that's because IPv6 is off in Windows, and then the block does
+	// nothing. In case it's something else, IPv6 must not go out next to the
+	// tunnel without anyone noticing. Sites with IPv4 too open over that.
 	has6 := w.addresses(windows.AF_INET6, netip.PrefixFrom(six, 128)) == nil
+	if !has6 {
+		err := w.blockIPv6()
+		// With the Windows filter service off, there's no block. That only matters
+		// if IPv6 has a way out.
+		if _, no := ping.WayOut6(); err != nil && no == nil {
+			return fmt.Errorf("keep IPv6 from going out next to the tunnel: %w", err)
+		}
+	}
 	if err := w.setDNS(o.Mode); err != nil {
 		return err
 	}
@@ -244,32 +255,16 @@ func (w *wholePC) setDNS(m Mode) error {
 // adapter at once, so the router's would still see each name. The rule is gone
 // with this program, however it ends.
 func (w *wholePC) onlyOurDNS() error {
-	s, err := wf.New(&wf.Options{Name: "CrayonKat", Description: "Keeps DNS in the tunnel", Dynamic: true})
+	s, rule, err := newRules("DNS", "Keeps DNS in the tunnel")
 	if err != nil {
 		return err
 	}
 	w.rule = s
-	guid, err := windows.GenerateGUID()
-	if err != nil {
-		return err
-	}
-	layer := wf.SublayerID(guid)
-	if err := s.AddSublayer(&wf.Sublayer{ID: layer, Name: "CrayonKat DNS", Weight: math.MaxUint16}); err != nil {
-		return err
-	}
 	dns := &wf.Match{Field: wf.FieldIPRemotePort, Op: wf.MatchTypeEqual, Value: uint16(53)}
 	add := func(name string, at wf.LayerID, weight uint64, do wf.Action, more ...*wf.Match) error {
-		id, err := windows.GenerateGUID()
-		if err != nil {
-			return err
-		}
-		return s.AddRule(&wf.Rule{ID: wf.RuleID(id), Name: "CrayonKat: " + name, Layer: at, Sublayer: layer, Weight: weight,
-			Conditions: append([]*wf.Match{dns}, more...), Action: do})
+		return rule(name, at, weight, do, append([]*wf.Match{dns}, more...)...)
 	}
 	inside := &wf.Match{Field: wf.FieldIPLocalInterface, Op: wf.MatchTypeEqual, Value: uint64(w.luid)}
-	to := func(p string) *wf.Match {
-		return &wf.Match{Field: wf.FieldIPRemoteAddress, Op: wf.MatchTypePrefix, Value: netip.MustParsePrefix(p)}
-	}
 	four, six := wf.LayerALEAuthConnectV4, wf.LayerALEAuthConnectV6
 	return errors.Join(
 		add("DNS in the tunnel", four, 10, wf.ActionPermit, inside),
@@ -280,6 +275,65 @@ func (w *wholePC) onlyOurDNS() error {
 		add("other DNS", four, 1, wf.ActionBlock),
 		add("other DNS", six, 1, wf.ActionBlock),
 	)
+}
+
+type addRule func(name string, at wf.LayerID, weight uint64, do wf.Action, when ...*wf.Match) error
+
+// newRules starts a set of firewall rules. Closing the session removes them, and
+// so does the end of this program.
+func newRules(name, about string) (*wf.Session, addRule, error) {
+	s, err := wf.New(&wf.Options{Name: "CrayonKat", Description: about, Dynamic: true})
+	if err != nil {
+		return nil, nil, err
+	}
+	guid, err := windows.GenerateGUID()
+	if err == nil {
+		err = s.AddSublayer(&wf.Sublayer{ID: wf.SublayerID(guid), Name: "CrayonKat " + name, Weight: math.MaxUint16})
+	}
+	if err != nil {
+		_ = s.Close()
+		return nil, nil, err
+	}
+	return s, func(name string, at wf.LayerID, weight uint64, do wf.Action, when ...*wf.Match) error {
+		id, err := windows.GenerateGUID()
+		if err != nil {
+			return err
+		}
+		return s.AddRule(&wf.Rule{ID: wf.RuleID(id), Name: "CrayonKat: " + name, Layer: at, Sublayer: wf.SublayerID(guid), Weight: weight, Conditions: when, Action: do})
+	}, nil
+}
+
+func to(prefix string) *wf.Match {
+	return &wf.Match{Field: wf.FieldIPRemoteAddress, Op: wf.MatchTypePrefix, Value: netip.MustParsePrefix(prefix)}
+}
+
+// blockIPv6 only leaves the IPv6 that never goes to the internet.
+func (w *wholePC) blockIPv6() error {
+	s, add, err := newRules("IPv6", "Keeps IPv6 from going out next to the tunnel")
+	if err != nil {
+		return err
+	}
+	w.six = s
+	var failed []error
+	// The second one is for connections from outside. The answers to those would
+	// go out next to the tunnel too.
+	for _, at := range []wf.LayerID{wf.LayerALEAuthConnectV6, wf.LayerALEAuthRecvAcceptV6} {
+		failed = append(failed,
+			add("IPv6 on this PC", at, 10, wf.ActionPermit, to("::1/128")),
+			add("IPv6 at home", at, 10, wf.ActionPermit, to("fe80::/10")),
+			add("private IPv6", at, 10, wf.ActionPermit, to("fc00::/7")),
+			add("IPv6 to everyone at home", at, 10, wf.ActionPermit, to("ff00::/8")),
+			add("other IPv6", at, 1, wf.ActionBlock),
+		)
+	}
+	return errors.Join(failed...)
+}
+
+func (w *wholePC) openIPv6() {
+	if w.six != nil {
+		_ = w.six.Close()
+		w.six = nil
+	}
 }
 
 func (w *wholePC) closeDNS() {
@@ -305,4 +359,5 @@ func (w *wholePC) Close() {
 	}
 	w.closeDNS()
 	w.engine.dev.Close()
+	w.openIPv6()
 }

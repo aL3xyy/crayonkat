@@ -70,6 +70,7 @@ type card struct {
 	set      []server     // By hand, IPv4 first. Empty means automatic.
 	given    []netip.Addr // What the router hands out.
 	ipv6     bool         // It has IPv6, so that needs the same DNS too.
+	only6    bool         // The network has no IPv4, so only the IPv6 servers can be reached.
 	fixed    bool         // Its IP address is set by hand, so a router gives it no DNS.
 	locked   error        // Why its DNS can't be changed from here.
 }
@@ -315,11 +316,18 @@ func (s *Switch) choices(c card) []Choice {
 		list = []Choice{{ID: Auto, Name: "None", About: "No DNS server is set on this PC"}}
 	}
 	for _, v := range s.all() {
-		list = append(list, Choice{ID: v.id, Name: v.name, About: v.about, Addrs: v.v4, Saved: v.own(),
+		reach := v.v4
+		if c.only6 && len(v.v6) > 0 {
+			reach = v.v6
+		}
+		list = append(list, Choice{ID: v.id, Name: v.name, About: v.about, Addrs: reach, Saved: v.own(),
 			Home:   slices.ContainsFunc(slices.Concat(v.v4, v.v6), netip.Addr.IsPrivate),
 			NoIPv6: c.ipv6 && len(v.v6) == 0})
 	}
 	if own := s.own(c); len(own) > 0 {
+		if six := only6(own); c.only6 && len(six) > 0 {
+			own = six
+		}
 		list = append(list, Choice{ID: Own, Name: "Your own", About: "Set in Windows before", Addrs: addrsOf(own)})
 	}
 	for i := range list {
@@ -478,7 +486,7 @@ func (s *Switch) pick(c card, id string, h How) error {
 		var note string
 		cached := false
 		if first {
-			note, err = s.tryFirst(servers, h)
+			note, err = s.tryFirst(c, servers, h)
 		}
 		never := err != nil
 		if err == nil {
@@ -517,7 +525,7 @@ func (s *Switch) pick(c card, id string, h How) error {
 // tryFirst makes sure somebody answers. If not, the PC would be without any DNS:
 // Windows doesn't go back to the old one, or to UDP, by itself. note says which
 // ones are silent when it goes on anyway.
-func (s *Switch) tryFirst(servers []server, h How) (note string, err error) {
+func (s *Switch) tryFirst(c card, servers []server, h How) (note string, err error) {
 	defer func() {
 		s.mu.Lock()
 		s.doing = Asking
@@ -526,8 +534,12 @@ func (s *Switch) tryFirst(servers []server, h How) (note string, err error) {
 	if h == UDP {
 		return s.tryAll(servers)
 	}
+	reachable := only4(servers)
+	if c.only6 {
+		reachable = only6(servers)
+	}
 	var failed []error
-	for _, v := range only4(servers) {
+	for _, v := range reachable {
 		err := s.try(context.Background(), v)
 		if err == nil {
 			return "", nil

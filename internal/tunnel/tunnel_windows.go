@@ -27,6 +27,10 @@ func New(ctx context.Context, path string) *Switch {
 			r, err := ping.RouteTo(netip.AddrFrom4([4]byte{1, 1, 1, 1}))
 			return err == nil && r.Tunnel
 		},
+		only6: func() bool {
+			_, ok := ping.OnlyIPv6()
+			return ok
+		},
 	})
 }
 

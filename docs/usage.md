@@ -305,6 +305,7 @@ The other modes on the DNS page send your traffic through Cloudflare's free WARP
 - **It ends with CrayonKat.** Your normal connection comes back when you quit it, and also if it crashes. Then your traffic goes the usual way without a warning, so don't rely on it where that would be dangerous.
 - **Your home network** isn't sent through it. Printers and your router's page work as before, by their IP address. Names that only your router knows, like `fritz.box`, need **Traffic only**.
 - **It doesn't connect?** Some networks block this. Then nothing is changed.
+- **IPv6** goes through Cloudflare too. If Windows can't set that up, CrayonKat blocks IPv6 while the mode is on, so nothing goes around Cloudflare. Sites that also have IPv4 open as usual. On a network that only has IPv6, these modes can't connect.
 - **On WiFi you don't trust,** no mode can protect everything. Whoever runs the WiFi can make some of your traffic skip Cloudflare. They could then see which sites you visit and read anything that isn't encrypted. Websites that use https stay encrypted.
 - **Not together** with Net Fusion or another VPN. The local proxy works next to both.
 - **Games:** the route to the server is another one, so your ping can get better or worse. The Connection page shows it.

@@ -2,6 +2,7 @@ package ping
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -197,6 +198,41 @@ func nextHop(code windows.Errno, row ipForwardRow) (netip.Addr, error) {
 		return netip.Addr{}, nil
 	}
 	return router, nil
+}
+
+// OnlyIPv6 returns the adapter that IPv6 leaves by, on a network without IPv4. A
+// VPN that brings IPv4 with it counts as having it.
+func OnlyIPv6() (index uint32, ok bool) {
+	var row ipForwardRow
+	ip := [4]byte{1, 1, 1, 1}
+	code, _, _ := getBestRoute.Call(uintptr(binary.NativeEndian.Uint32(ip[:])), 0, uintptr(unsafe.Pointer(&row)))
+	if _, err := nextHop(windows.Errno(code), row); !errors.Is(err, ErrNoNetwork) {
+		return 0, false
+	}
+	index, err := WayOut6()
+	return index, err == nil
+}
+
+// WayOut6 is the number of the adapter that IPv6 leaves by. Without IPv6 it's
+// ErrNoNetwork. The same if it would leave by a tunnel: Windows has one of its own, Teredo, that's up without any network.
+func WayOut6() (index uint32, err error) {
+	// Any address on the internet does. Nothing is sent.
+	out := windows.SockaddrInet6{Addr: netip.MustParseAddr("2606:4700:4700::1111").As16()}
+	err = windows.GetBestInterfaceEx(&out, &index)
+	switch {
+	case errors.Is(err, windows.ERROR_NETWORK_UNREACHABLE), errors.Is(err, windows.ERROR_HOST_UNREACHABLE), errors.Is(err, windows.ERROR_NOT_FOUND):
+		return 0, fmt.Errorf("find the way out over IPv6: %w", ErrNoNetwork)
+	case err != nil:
+		return 0, fmt.Errorf("find the way out over IPv6: %w", err)
+	}
+	adapter := windows.MibIfRow2{InterfaceIndex: index}
+	if err := windows.GetIfEntry2Ex(windows.MibIfEntryNormalWithoutStatistics, &adapter); err != nil {
+		return 0, fmt.Errorf("find the way out over IPv6: %w", err)
+	}
+	if isTunnel(adapter, true) {
+		return 0, fmt.Errorf("find the way out over IPv6: %w", ErrNoNetwork)
+	}
+	return index, nil
 }
 
 // OwnAddress is this machine's address on the adapter that packets to addr

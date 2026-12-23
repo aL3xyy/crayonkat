@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -491,6 +492,45 @@ func TestModeKeepsTheService(t *testing.T) {
 		setMode(t, s, OnlyHTTPS)
 		if st := s.Status(); on(st) != "quad9" || st.Mode != OnlyHTTPS {
 			t.Errorf("%q in %s", on(st), st.Mode)
+		}
+	})
+}
+
+// On a network without IPv4 only the IPv6 servers can answer. The IPv4 ones are
+// set too, for the next network.
+func TestOnlyIPv6(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		here := cable()
+		here.given, here.ipv6, here.only6 = nil, true, true
+		f := &fake{now: here}
+		s := secureSwitch("", f)
+		reach := func(a netip.Addr) error {
+			if a.Is4() {
+				return errors.New("no way there")
+			}
+			return nil
+		}
+		s.try = func(_ context.Context, v server) error { return reach(v.addr) }
+		s.lookUp = func(_ context.Context, to string) (time.Duration, error) {
+			return 20 * time.Millisecond, reach(netip.MustParseAddrPort(to).Addr())
+		}
+		if err := s.Compare(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range s.Status().Choices {
+			if c.ID == Auto {
+				continue
+			}
+			if !c.Timed || c.Time == 0 || !c.Addrs[0].Is6() {
+				t.Errorf("%s: %v in %v, want its IPv6 address", c.ID, c.Addrs, c.Time)
+			}
+		}
+		setMode(t, s, OnlyHTTPS)
+		if st := s.Status(); st.Mode != OnlyHTTPS || on(st) != "cloudflare" || st.Err != nil {
+			t.Fatalf("%+v", st)
+		}
+		if got := f.now.set; len(only4(got)) != 2 || len(only6(got)) != 2 {
+			t.Errorf("set %s, want both kinds", texts(got))
 		}
 	})
 }

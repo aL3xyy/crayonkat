@@ -21,6 +21,7 @@ func New(ctx context.Context, path string) *Switch {
 		proxy: startProxy,
 		check: func(ctx context.Context) error { return opens(ctx, nil) },
 		vpn:   func() bool { return false },
+		only6: func() bool { return false },
 	})
 }
 

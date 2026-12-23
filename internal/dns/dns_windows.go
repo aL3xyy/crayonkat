@@ -77,11 +77,17 @@ func (thisPC) card() (card, error) {
 	// Any address on the internet does, it's only for the way out.
 	out := netip.AddrFrom4([4]byte{1, 1, 1, 1})
 	route, err := ping.RouteTo(out)
-	if err != nil {
-		return card{}, noNetwork(err)
+	var index uint32
+	if err == nil {
+		// Below a VPN, and below Net Fusion.
+		_, index, err = ping.OwnAddress(out)
 	}
-	// Below a VPN, and below Net Fusion.
-	_, index, err := ping.OwnAddress(out)
+	only6 := false
+	if errors.Is(err, ping.ErrNoNetwork) {
+		if six, ok := ping.OnlyIPv6(); ok {
+			index, only6, err = six, true, nil
+		}
+	}
 	if err != nil {
 		return card{}, noNetwork(err)
 	}
@@ -89,7 +95,7 @@ func (thisPC) card() (card, error) {
 	if err := windows.GetIfEntry2Ex(windows.MibIfEntryNormalWithoutStatistics, &row); err != nil {
 		return card{}, fmt.Errorf("read the network adapter: %w", err)
 	}
-	c := card{id: row.InterfaceGuid.String(), name: windows.UTF16ToString(row.Alias[:])}
+	c := card{id: row.InterfaceGuid.String(), name: windows.UTF16ToString(row.Alias[:]), only6: only6}
 	four, own4, err := byHand(row.InterfaceGuid, 0)
 	if err != nil {
 		return card{}, err
@@ -108,7 +114,7 @@ func (thisPC) card() (card, error) {
 		// and surprise someone on the next network.
 		c.locked = errNetwork
 	}
-	c.ipv6 = len(six) > 0 || hasIPv6(int(index))
+	c.ipv6 = only6 || len(six) > 0 || hasIPv6(int(index))
 	return c, nil
 }
 

@@ -24,6 +24,31 @@ func TestRouteTo(t *testing.T) {
 	}
 }
 
+// The answer depends on the network the test runs on, but it's one of these.
+func TestWayOut6(t *testing.T) {
+	index, err := WayOut6()
+	if err != nil && !errors.Is(err, ErrNoNetwork) || err == nil && index == 0 {
+		t.Errorf("WayOut6 = %d, %v", index, err)
+	}
+	t.Logf("%d, %v", index, err)
+	if err != nil {
+		return
+	}
+	adapter := windows.MibIfRow2{InterfaceIndex: index}
+	if err := windows.GetIfEntry2Ex(windows.MibIfEntryNormalWithoutStatistics, &adapter); err != nil || isTunnel(adapter, true) {
+		t.Errorf("%s is a tunnel (%v)", windows.UTF16ToString(adapter.Alias[:]), err)
+	}
+}
+
+// With any IPv4 at all, also a VPN's, it isn't one.
+func TestOnlyIPv6(t *testing.T) {
+	index, ok := OnlyIPv6()
+	_, err := RouteTo(netip.MustParseAddr("1.1.1.1"))
+	if ok && (err == nil || index == 0) {
+		t.Errorf("adapter %d with IPv4: %v", index, err)
+	}
+}
+
 func TestNextHop(t *testing.T) {
 	const home = 0x0101A8C0 // 192.168.1.1 in a uint32 on x86 and ARM.
 	tests := []struct {

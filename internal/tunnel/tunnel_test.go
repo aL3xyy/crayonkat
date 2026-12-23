@@ -42,7 +42,7 @@ func (f *fakeRun) Close() {
 type fakeSystem struct {
 	registered, asked int
 	startErr, works   error
-	vpn               bool
+	vpn, only6        bool
 	gone              bool // Cloudflare doesn't know the account anymore.
 	last              *fakeRun
 	during            func() // Runs while it's checked.
@@ -69,7 +69,8 @@ func (f *fakeSystem) system() system {
 			}
 			return f.works
 		},
-		vpn: func() bool { return f.vpn },
+		vpn:   func() bool { return f.vpn },
+		only6: func() bool { return f.only6 },
 	}
 }
 
@@ -168,7 +169,13 @@ func TestRefused(t *testing.T) {
 		if err := s.SetMode(AllUDP, true); !errors.Is(err, ErrVPN) {
 			t.Errorf("with a VPN on: %v", err)
 		}
-		f.vpn = false
+		f.vpn, f.only6 = false, true
+		for _, m := range []Mode{AllUDP, Proxy} {
+			if err := s.SetMode(m, true); !errors.Is(err, errOnly6) {
+				t.Errorf("%s without IPv4: %v", m, err)
+			}
+		}
+		f.only6 = false
 		busy := errors.New("Net Fusion is on")
 		s.Refuse(func() error { return busy })
 		if err := s.SetMode(AllUDP, true); !errors.Is(err, busy) {

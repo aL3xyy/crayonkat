@@ -58,6 +58,7 @@ var (
 	errNoMode     = errors.New("no such mode")
 	errRefused    = errors.New("cloudflare didn't give this PC an account. Try again in a few minutes")
 	errNoAnswer   = errors.New("cloudflare didn't answer. This network may block it, so nothing was changed")
+	errOnly6      = errors.New("this network only has IPv6, and the way to Cloudflare needs IPv4. Nothing was changed")
 	errNoInternet = errors.New("no website opened through Cloudflare, so it was turned off again")
 	errStopped    = errors.New("the connection to Cloudflare stopped. Your normal connection is back")
 )
@@ -90,6 +91,8 @@ type system struct {
 	all, proxy func(ctx context.Context, a account, m Mode, end func(error)) (running, error)
 	check      func(context.Context) error // If websites open through it.
 	vpn        func() bool
+	// only6 is true on a network without IPv4.
+	only6 func() bool
 }
 
 // Switch turns the tunnel on and off. Make one with New.
@@ -148,6 +151,9 @@ func (s *Switch) SetMode(m Mode, accept bool) error {
 	s.mu.Lock()
 	now := s.mode
 	s.mu.Unlock()
+	if m != now && s.sys.only6() {
+		return errOnly6
+	}
 	if m.wholePC() && !now.wholePC() {
 		if err := s.refuse(); err != nil {
 			return err
