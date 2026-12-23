@@ -20,6 +20,7 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
+	"github.com/aL3xyy/crayonkat/internal/visitor"
 	"github.com/aL3xyy/crayonkat/internal/words"
 )
 
@@ -124,8 +125,12 @@ func (a *admin) handler() http.Handler {
 // There's no login yet, so this is the dashboard's only lock.
 func localOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !fromThisMachine(r) {
+		switch {
+		case !fromLoopback(r):
 			http.Error(w, "The Dashboard only opens on the computer that runs CrayonKat.", http.StatusForbidden)
+			return
+		case visitor.IsOther(r.Context()):
+			http.Error(w, "CrayonKat is already running in another Windows account on this PC, and its Dashboard only opens there.\n\nTo use CrayonKat in this account, quit it in the other one first.", http.StatusForbidden)
 			return
 		}
 		noFrames(w)
@@ -143,7 +148,14 @@ func noFrames(w http.ResponseWriter) {
 // proxyHeaders are added by proxies and tunnels to what they forward.
 var proxyHeaders = []string{"Forwarded", "X-Forwarded-For", "X-Real-Ip", "Cf-Connecting-Ip"}
 
-// fromThisMachine reports whether r comes straight from a browser on this
+// fromThisMachine reports whether r comes from the person who runs CrayonKat:
+// straight from a browser on this machine, and on Windows not from someone
+// else's account.
+func fromThisMachine(r *http.Request) bool {
+	return fromLoopback(r) && !visitor.IsOther(r.Context())
+}
+
+// fromLoopback reports whether r comes straight from a browser on this
 // machine. All three must hold:
 //   - the Host names this machine. A malicious domain can point its name at
 //     127.0.0.1 (DNS rebinding) and then count as "same site", but the
@@ -155,7 +167,7 @@ var proxyHeaders = []string{"Forwarded", "X-Forwarded-For", "X-Real-Ip", "Cf-Con
 //
 // A proxy that adds none of these headers still gets through, so the README
 // says not to put the dashboard behind one.
-func fromThisMachine(r *http.Request) bool {
+func fromLoopback(r *http.Request) bool {
 	for _, h := range proxyHeaders {
 		if r.Header.Get(h) != "" {
 			return false

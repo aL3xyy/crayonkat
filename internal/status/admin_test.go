@@ -1,6 +1,7 @@
 package status
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
+	"github.com/aL3xyy/crayonkat/internal/visitor"
 )
 
 func TestTargetFrom(t *testing.T) {
@@ -288,6 +290,37 @@ func TestAdminSecurity(t *testing.T) {
 				t.Error("a refused request still changed the monitors")
 			}
 		})
+	}
+}
+
+// Everyone who's logged in on this PC can reach 127.0.0.1. Another account sees
+// what any visitor sees, and nothing they send counts.
+func TestAdminOtherAccount(t *testing.T) {
+	h, m := adminServer(t, mon("blog"))
+	visit := func(ctx context.Context, method, path string) *httptest.ResponseRecorder {
+		r := httptest.NewRequestWithContext(ctx, method, path, nil)
+		r.Host, r.RemoteAddr = "127.0.0.1:8080", "127.0.0.1:50000"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	them := visitor.As(t.Context(), true)
+	for _, page := range []string{"/admin", "/admin/alerts", "/admin/new"} {
+		if rec := visit(them, "GET", page); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "another Windows account") {
+			t.Errorf("%s: %d %s", page, rec.Code, rec.Body)
+		}
+	}
+	if rec := visit(them, "POST", "/admin/monitors/blog/delete"); rec.Code != http.StatusForbidden || len(m.List()) != 1 {
+		t.Errorf("delete: %d, %d monitors left", rec.Code, len(m.List()))
+	}
+	if rec := visit(them, "GET", "/"); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `href="/admin"`) {
+		t.Errorf("status page: %d, or it links to the dashboard", rec.Code)
+	}
+	if rec := visit(them, "GET", "/m/blog"); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "blog.example") {
+		t.Errorf("details: %d, or they show the address", rec.Code)
+	}
+	if rec := visit(visitor.As(t.Context(), false), "GET", "/admin"); rec.Code != http.StatusOK {
+		t.Errorf("my own account: %d", rec.Code)
 	}
 }
 

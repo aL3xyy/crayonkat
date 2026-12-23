@@ -36,6 +36,7 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/status"
 	"github.com/aL3xyy/crayonkat/internal/tunnel"
 	"github.com/aL3xyy/crayonkat/internal/update"
+	"github.com/aL3xyy/crayonkat/internal/visitor"
 )
 
 func main() {
@@ -154,6 +155,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 		return nil, fmt.Errorf("CrayonKat is already running at %s", running)
 	}
 	defer ln.release()
+	visitors := visitor.Listen(ln)
 	// After the port, so it's let go before it: whoever waits for the port finds
 	// the history free.
 	letGo, err := holdHistory(ctx, dbFile, stopLimit)
@@ -326,13 +328,15 @@ func run(how start, updated update.Started) (next func() error, err error) {
 	}
 	srv := &http.Server{
 		Handler: status.Handler(store, opts),
+		// So the dashboard can tell the other accounts on this PC apart.
+		ConnContext: visitor.Remember,
 		// Timeouts so a slow or stuck client can't hold a connection forever.
 		ReadHeaderTimeout: 5 * time.Second,
 		WriteTimeout:      10 * time.Second,
 		IdleTimeout:       time.Minute,
 	}
 	go func() {
-		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+		if err := srv.Serve(visitors); !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("status page stopped", "err", err)
 		}
 	}()

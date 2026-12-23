@@ -65,6 +65,8 @@ Flags: `-monitors` (default `monitors.json`, see [where things are saved](#where
 
 **The dashboard only works on the machine CrayonKat runs on**, because there's no login yet. It's turned off with `-addr :8080`, and then monitors are edited in the file. Even on localhost, requests that name another host (DNS rebinding), requests marked by a proxy or tunnel, and forms posted from other websites (cross-site request forgery) are refused. Don't point a reverse proxy or tunnel at the default `127.0.0.1:8080`: use `-addr :8080` for that, which turns the dashboard off.
 
+**Other Windows accounts on the same PC can't open your dashboard.** They can still open the status page, where they see what any visitor sees. This needs CrayonKat to run in your account, as it does when you start it yourself. When it runs as a Windows service, and on Linux and macOS, everyone who can log in to the machine can open the dashboard. Someone with admin rights on the PC can always get to your files.
+
 **Seeing it from anywhere:** [Tailscale](https://tailscale.com) puts your phone and the machine on one private network, so `http://<machine>:8080` works from anywhere without opening a port. [Cloudflare Tunnel](https://www.cloudflare.com/products/tunnel/) gives the status page a public link. Either way, run with `-addr :8080` so the page is reachable, and think before adding `-show-links` to a public page. Ctrl+C or `SIGTERM` stops it: no new checks start, running ones get 5 seconds to finish before they're cancelled, and the page stops at the same time.
 
 ### Where things are saved
