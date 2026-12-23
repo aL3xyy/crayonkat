@@ -9,6 +9,10 @@ The points of a version show up in the update popup, so keep them short, in plai
 - Improved the texts throughout the app to explain more clearly what each feature does
 - Improved alert messages, which now describe the cause in plain words, such as "no answer in time"
 - Corrected the information about looking up your provider's name, which also sends part of your IP address to Team Cymru
+- Added a note on the DNS page about what can happen on WiFi you don't trust
+- Improved startup, so monitoring continues even if the alert settings are damaged
+- Improved updates, which now also restore your settings if a new version does not start
+- Fixed two copies of CrayonKat being able to write to the same history
 
 ## v0.5.1
 
