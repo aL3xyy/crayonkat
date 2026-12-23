@@ -630,6 +630,8 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 .chan-h input:checked::before{transform:none}
 /* high contrast mode drops the colours, and the dot with them */
 @media (forced-colors:active){.chan-h input{appearance:auto}}
+/* Cloudflare's orange. On white it's too pale to read, so there it's a darker one. */
+.cf{color:light-dark(#bd4700,#f6821f)}
 .logo{flex:none;width:22px;height:22px;fill:currentColor}
 .logo-discord{color:light-dark(#5865f2,#7983f5)}.logo-telegram{color:#26a5e4}
 .chan-n{flex:1}

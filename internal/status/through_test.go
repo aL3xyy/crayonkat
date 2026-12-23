@@ -85,8 +85,17 @@ func TestThroughOnThePage(t *testing.T) {
 		return line
 	}
 	google := []netip.Addr{netip.MustParseAddr("8.8.8.8")}
-	if got := page(connection.Status{Tunnel: true, Adapter: "<b>Cloudflare", DNS: google}); !strings.Contains(got, "Cloudflare WARP") || !strings.Contains(got, "Google") {
+	if got := page(connection.Status{Tunnel: true, Adapter: "<b>Cloudflare", DNS: google}); !strings.Contains(got, `title="Cloudflare WARP"`) || !strings.Contains(got, "Google") {
 		t.Errorf("with a VPN: %s", got)
+	}
+	// In the company's color, but not in the tooltip, where the tags would show.
+	orange := `<span class="cf">Cloudflare</span>`
+	cloudflare := []netip.Addr{netip.MustParseAddr("1.1.1.1")}
+	got := page(connection.Status{Tunnel: true, Adapter: "Cloudflare", DNS: cloudflare})
+	for _, want := range []string{`<b title="Cloudflare WARP">` + orange + ` WARP</b>`, `<b title="Cloudflare">` + orange + `</b>`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s in %s", want, got)
+		}
 	}
 	if got := page(connection.Status{Tunnel: true, Adapter: "<i>New"}); strings.Contains(got, "<i>") {
 		t.Errorf("not escaped: %s", got)

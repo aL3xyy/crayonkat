@@ -399,7 +399,7 @@ asks for "connection-live" every second and copies what changed. */}}
         <span id="{{.ID}}-state" data-live>{{if .Word}}<span class="st st-{{.State}}"><i></i>{{.Word}}</span>{{end}}</span></div>
       <div class="hop-n {{pingColor .Ping}}" id="{{.ID}}-ping" data-live>{{if .Measured}}{{units .Ping}}{{else}}<span class="dim">–</span>{{end}}</div>
       <div class="hop-k" id="{{.ID}}-more" data-live>{{if .Measured}}<span>Jitter <b class="{{jitterColor .Jitter}}">{{units .Jitter}}</b></span><span>Packet loss <b>{{units .Loss}}</b></span>{{end}}</div>{{if eq .ID "internet"}}
-      <div class="hop-by" id="internet-by" data-live>{{with .Through}}{{with .VPN}}<span>VPN</span><b title="{{.}}">{{.}}</b>{{end}}{{with .DNS}}<span title="Turns names like example.com into addresses. It doesn't change the ping in games.">DNS</span><b title="{{.}}">{{.}}</b>{{end}}{{end}}</div>{{end}}
+      <div class="hop-by" id="internet-by" data-live>{{with .Through}}{{with .VPN}}<span>VPN</span><b title="{{.}}">{{cf .}}</b>{{end}}{{with .DNS}}<span title="Turns names like example.com into addresses. It doesn't change the ping in games.">DNS</span><b title="{{.}}">{{cf .}}</b>{{end}}{{end}}</div>{{end}}
     </div>{{end}}
   </section>{{end}}
 
