@@ -33,7 +33,7 @@ func TestRiotOnPage(t *testing.T) {
 		{ID: 3, Region: "eu", Title: "Old", Since: time.Date(2020, 3, 2, 12, 0, 0, 0, time.UTC)},
 	}
 	body := live()
-	for _, want := range []string{"Message from Riot", "Asia Pacific on Riot", "Login &lt;Issues&gt;", "We&#39;re on it.", "Big problem", "Since Today", "Planned", "Since Mar 2, 2020", "region=ap&amp;locale"} {
+	for _, want := range []string{"Message from Riot", "Asia Pacific on Riot", "Login &lt;Issues&gt;", "We&#39;re on it.", "Major problem", "Since Today", "Planned", "Since Mar 2, 2020", "region=ap&amp;locale"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("%q is missing", want)
 		}

@@ -78,7 +78,7 @@ func (a *admin) connectionChart(w http.ResponseWriter, r *http.Request) {
 	if span, ok := netRanges[r.FormValue("range")]; ok {
 		if err := a.longChart(r.Context(), &c, span, time.Now()); err != nil {
 			slog.Error("read the ping chart", "err", err)
-			http.Error(w, "Couldn't read the history.", http.StatusInternalServerError)
+			http.Error(w, "The history couldn't be read.", http.StatusInternalServerError)
 			return
 		}
 	} else {

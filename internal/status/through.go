@@ -46,7 +46,7 @@ func (a *admin) pingOther(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := a.connection.SetGoogle(to == "google"); err != nil {
 		slog.Error("save ping setting", "err", err)
-		http.Error(w, "Couldn't save the change: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Your change couldn't be saved: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, "/admin/connection", http.StatusSeeOther)

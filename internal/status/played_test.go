@@ -29,7 +29,7 @@ func TestPlayedByMonth(t *testing.T) {
 	}
 	want := []playedRow{
 		{ID: got[0].Rows[0].ID, Game: "CS2", Name: "CS2 Mumbai", When: "Today, 7:00 PM · 1 h · WiFi", Going: true,
-			Ping: "31 ms", Worst: "180 ms", Loss: "0.3%", Spikes: "4", Causes: "3 look like your WiFi, 1 like your provider", Detour: "138 ms, while another server in the city had 64 ms"},
+			Ping: "31 ms", Worst: "180 ms", Loss: "0.3%", Spikes: "4", Causes: "3 were probably caused by your WiFi. 1 was probably caused by your provider.", Detour: "Your ping was 138 ms. Another server in the same city had 64 ms."},
 		{ID: got[0].Rows[1].ID, Game: "Valorant", Name: "Valorant", When: "Yesterday, 7:00 PM · 1 h", Ping: "–", Worst: "–", Loss: "–", Spikes: "–"},
 	}
 	if !slices.Equal(got[0].Rows, want) {
@@ -45,13 +45,15 @@ func TestPlayedByMonth(t *testing.T) {
 
 func TestCausesText(t *testing.T) {
 	for want, c := range map[string]connection.SpikeCauses{
-		"":                          {},
-		"Looks like your WiFi":      {WiFi: 1},
-		"All look like your WiFi":   {WiFi: 7},
-		"Too short to tell why":     {TooShort: 1},
-		"All too short to tell why": {TooShort: 3},
-		"1 looks like your router or cable, 1 like the route to the server":                 {Home: 1, GameServer: 1},
-		"5 look like your home or your provider, 2 like your provider, 9 too short to tell": {HomeOrProvider: 5, Provider: 2, TooShort: 9},
+		"":                                       {},
+		"It was probably caused by your WiFi.":   {WiFi: 1},
+		"All were probably caused by your WiFi.": {WiFi: 7},
+		"It was too short to find the cause.":    {TooShort: 1},
+		"All were too short to find the cause.":  {TooShort: 3},
+		"2 were probably caused by your provider. 2 were too short to find the cause.":                                                               {Provider: 2, TooShort: 2},
+		"1 was probably caused by your WiFi. 1 was too short to find the cause.":                                                                     {WiFi: 1, TooShort: 1},
+		"1 was probably caused by your router or cable. 1 was probably caused by the route to the server.":                                           {Home: 1, GameServer: 1},
+		"5 were probably caused by your home network or your provider. 2 were probably caused by your provider. 9 were too short to find the cause.": {HomeOrProvider: 5, Provider: 2, TooShort: 9},
 	} {
 		if got := causesText(c); got != want {
 			t.Errorf("%+v: %q, want %q", c, got, want)

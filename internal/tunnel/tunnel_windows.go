@@ -121,7 +121,7 @@ func (r *allRun) send(ctx context.Context, o order) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-time.After(orderWithin):
-		return errors.New("windows took too long to set it up")
+		return errors.New("windows took too long to set up the connection")
 	}
 }
 

@@ -34,7 +34,7 @@ func (m *Menu) cat(name string) template.HTML {
 func (a *admin) switchCat(w http.ResponseWriter, r *http.Request) {
 	if err := a.menu.ShowCat(r.PostFormValue("on") == "1"); err != nil {
 		slog.Error("save cat setting", "err", err)
-		http.Error(w, "couldn't save the change: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Your change couldn't be saved: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, backTo(r), http.StatusSeeOther)

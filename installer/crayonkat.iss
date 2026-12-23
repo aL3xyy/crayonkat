@@ -184,7 +184,7 @@ begin
   WizardForm.WelcomeLabel2.Visible := False;
   Y := WizardForm.WelcomeLabel1.Top + WizardForm.WelcomeLabel1.Height + ScaleY(8);
   AddPoint(Y, 'What it does', 'CrayonKat watches your websites, ports and game servers, alerts you when one goes down, and helps you find the cause. You can also change your DNS and combine internet connections.');
-  AddPoint(Y, 'Made for gamers too', 'The Connection page shows how your internet is doing, when it''s best and when it gets unstable. Over 200 game servers are built in.');
+  AddPoint(Y, 'Made for gamers too', 'The Connection page shows how well your internet works and when it becomes unstable. Over 200 game servers are built in.');
   AddPoint(Y, 'Light and easy to customize', 'Close the window and it keeps running next to the clock, with about 60 MB of memory and almost no CPU. Change the theme, colors and layout, and turn the animated cat on or off.');
   AddPoint(Y, 'Can I trust it?', 'All the code is open source, so anyone can check what it does. No account, no ads, no tracking, and your data stays on this PC. It installs without admin rights and only installs updates signed by CrayonKat.');
   AddWelcome(Y, 'Found a bug or missing a feature?', 3).Font.Style := [fsBold];

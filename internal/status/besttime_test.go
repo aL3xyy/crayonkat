@@ -77,22 +77,22 @@ func TestBestTimes(t *testing.T) {
 		{"nothing", nil, "Not enough data yet", "5 days"},
 		{"one time only", partsAt(now, 20, 20, nil), "Not enough data yet", ""},
 		{"too few days", all(partsAt(now, 20, 20, nil), partsAt(now, 9, 4, nil)), "Not enough data yet", ""},
-		{"all the same", all(partsAt(now, 20, 20, nil), partsAt(now, 9, 20, slower(ms))), "Any time is fine", "about 40 ms"},
-		{"slow evenings", all(evening, partsAt(now, 9, 10, nil)), "8 AM to 12 PM", "Usually 40 ms, problems on 0 of 10 days. Worst: 8 PM to 12 AM, usually 60 ms"},
+		{"all the same", all(partsAt(now, 20, 20, nil), partsAt(now, 9, 20, slower(ms))), "Any time is good", "about 40 ms"},
+		{"slow evenings", all(evening, partsAt(now, 9, 10, nil)), "8 AM to 12 PM", "Usually 40 ms, with problems on 0 of 10 days. The worst time is 8 PM to 12 AM: usually 60 ms"},
 		// Same ping. 4 of 20 days is better than 3 of 6.
-		{"share, not number", all(partsAt(now, 20, 20, spikes(4)), partsAt(now, 9, 6, spikes(3))), "8 PM to 12 AM", "problems on 4 of 20 days. Worst: 8 AM to 12 PM, usually 40 ms, problems on 3 of 6 days"},
+		{"share, not number", all(partsAt(now, 20, 20, spikes(4)), partsAt(now, 9, 6, spikes(3))), "8 PM to 12 AM", "problems on 4 of 20 days. The worst time is 8 AM to 12 PM: usually 40 ms, with problems on 3 of 6 days"},
 		// 1 bad day more in 20 is chance.
-		{"about the same", all(partsAt(now, 1, 20, nil), partsAt(now, 13, 20, spikes(1)), partsAt(now, 20, 20, spikes(15))), "12 PM to 4 PM", "Worst: 8 PM"},
+		{"about the same", all(partsAt(now, 1, 20, nil), partsAt(now, 13, 20, spikes(1)), partsAt(now, 20, 20, spikes(15))), "12 PM to 4 PM", "The worst time is 8 PM"},
 		// Each one is within 2 ms of the next, but not of the last.
-		{"small steps", all(steady(9, 44, 0), steady(13, 42, 2), steady(20, 40, 4)), "12 PM to 4 PM", "Worst: 8 AM to 12 PM, usually 44 ms"},
-		{"small steps, no trouble", all(steady(9, 44, 0), steady(13, 42, 0), steady(20, 40, 0)), "8 PM to 12 AM", "Worst: 8 AM to 12 PM, usually 44 ms"},
-		{"never an answer in the evening", all(steady(9, 40, 0), steady(13, 40, 0), dead), "12 PM to 4 PM", "Worst: 8 PM to 12 AM, no answers at all"},
+		{"small steps", all(steady(9, 44, 0), steady(13, 42, 2), steady(20, 40, 4)), "12 PM to 4 PM", "The worst time is 8 AM to 12 PM: usually 44 ms"},
+		{"small steps, no trouble", all(steady(9, 44, 0), steady(13, 42, 0), steady(20, 40, 0)), "8 PM to 12 AM", "The worst time is 8 AM to 12 PM: usually 44 ms"},
+		{"never an answer in the evening", all(steady(9, 40, 0), steady(13, 40, 0), dead), "12 PM to 4 PM", "The worst time is 8 PM to 12 AM: no answers at all"},
 		{"one time answers", all(steady(9, 40, 0), dead), "8 AM to 12 PM", "no answers at all"},
 		{"never an answer", all(dead, deadMorning), "No answers", "nothing to compare"},
 		{"answers on a few evenings", all(silent(13), deadMorning, partsAt(now, 20, 3, nil)), "No answers", "nothing to compare"},
-		{"always bad", all(steady(9, 40, 10), steady(20, 40, 10)), "No time is better", "at least half"},
+		{"always bad", all(steady(9, 40, 10), steady(20, 40, 10)), "All times are similar", "at least half"},
 		// All else the same, the later one.
-		{"tie", all(partsAt(now, 1, 10, nil), partsAt(now, 20, 10, nil), partsAt(now, 9, 10, spikes(9))), "8 PM to 12 AM", "Worst: 8 AM"},
+		{"tie", all(partsAt(now, 1, 10, nil), partsAt(now, 20, 10, nil), partsAt(now, 9, 10, spikes(9))), "8 PM to 12 AM", "The worst time is 8 AM"},
 	} {
 		got := bestTimes(tt.parts, now)
 		if got.Lead != tt.lead || !strings.Contains(got.Note, tt.note) {

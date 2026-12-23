@@ -59,7 +59,7 @@ func TestCleanPicture(t *testing.T) {
 		{"largest", pngOf(t, maxPictureSide), ""},
 		{"too big", pngOf(t, maxPictureSide+1), "at most 512"},
 		{"cut off", pngOf(t, 20)[:60], "damaged"},
-		{"svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`), "not a picture"},
+		{"svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`), "can't open this picture"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -246,8 +246,8 @@ func TestPictureRefused(t *testing.T) {
 		code int
 		want string
 	}{
-		"not a picture": {[]byte("hello"), http.StatusUnprocessableEntity, "Not a picture"},
-		"huge file":     {make([]byte, maxForm+1), http.StatusRequestEntityTooLarge, "too big"},
+		"can't open this picture": {[]byte("hello"), http.StatusUnprocessableEntity, "open this picture"},
+		"huge file":               {make([]byte, maxForm+1), http.StatusRequestEntityTooLarge, "too big"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rec := upload(t, h, "/admin/monitors", map[string]string{"name": "new"}, tt.raw)

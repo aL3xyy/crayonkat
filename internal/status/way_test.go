@@ -41,7 +41,7 @@ func TestWayCard(t *testing.T) {
 		lead, state string
 		note        string
 	}{
-		{138, 64, "It takes a detour", "degraded", "138 ms, but only 64 ms to another server in Dubai"},
+		{138, 64, "Your traffic takes a detour", "degraded", "138 ms, but only 64 ms to another server in Dubai"},
 		{66, 64, "No detour", "up", "66 ms, and 64 ms to"},
 		{66, 0, "Nothing to compare with", "", "No other server in Dubai"},
 		{0, 64, "No answer", "", "CS2 Dubai didn't answer"},
@@ -92,7 +92,7 @@ func TestWayOnPage(t *testing.T) {
 	c.status.Game.Server = c.status.Way.Server
 	h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Connection: c, Servers: &fakeServers{}})
 	body := do(h, "GET", "/admin/connection/live", nil).Body.String()
-	for _, want := range []string{"It takes a detour", `<span class="ms-down">138 ms</span>, but only <span class="ms-up">64 ms</span>`, "No answer", `data-copy="My traffic to Dubai`, "Check again"} {
+	for _, want := range []string{"Your traffic takes a detour", `<span class="ms-down">138 ms</span>, but only <span class="ms-up">64 ms</span>`, "No answer", `data-copy="My traffic to Dubai`, "Check again"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %q on the page", want)
 		}

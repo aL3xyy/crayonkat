@@ -204,18 +204,18 @@ func (f *Fusion) runTest(ctx context.Context, links []Link, live bool) {
 	if err != nil {
 		slog.Warn("Net Fusion speed test", "err", err)
 		f.test.Running, f.test.Step, f.test.Now = false, "", 0
-		f.test.Err = "The test didn't finish, so the last result stays. Is the internet working?"
+		f.test.Err = "The test didn't finish, so you still see the last result. Check your internet connection."
 		var (
 			busy *traffic.BusyError
 			game *GameError
 		)
 		switch {
 		case errors.As(err, &game):
-			f.test.Err = "Stopped, because you started " + game.Game + ". The last result stays."
+			f.test.Err = "The test stopped because you started " + game.Game + ". You still see the last result."
 		case errors.Is(err, errSwitched):
-			f.test.Err = "Stopped, because Net Fusion was turned off. The last result stays."
+			f.test.Err = "The test stopped because Net Fusion was turned off. You still see the last result."
 		case errors.As(err, &busy):
-			f.test.Err, f.test.Again = "Cloudflare limits how many tests you can run in an hour. The last result stays.", busy.Until
+			f.test.Err, f.test.Again = "Cloudflare limits how many tests you can run in an hour. You still see the last result.", busy.Until
 		}
 		f.mu.Unlock()
 		return

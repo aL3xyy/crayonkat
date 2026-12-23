@@ -41,7 +41,7 @@ func NewNtfy(topic, token string) (*Ntfy, error) {
 		address = ntfyPublic + topic
 	}
 	// Without the topic: on ntfy.sh, whoever knows it can read along.
-	wrong := &InvalidError{"topic", errors.New("the ntfy topic is missing or can't be used, it looks like my-topic or https://ntfy.example.com/my-topic")}
+	wrong := &InvalidError{"topic", errors.New("the ntfy topic is missing or can't be used. It should look like my-topic or https://ntfy.example.com/my-topic")}
 	u, err := parseAddress(address)
 	if err != nil || u.RawQuery != "" || u.Fragment != "" {
 		return nil, wrong
@@ -51,7 +51,7 @@ func NewNtfy(topic, token string) (*Ntfy, error) {
 		return nil, wrong
 	}
 	if !ntfyTokenShape.MatchString(token) {
-		return nil, &InvalidError{"ntfy-token", errors.New("the ntfy token can't have spaces, it looks like tk_abc123")}
+		return nil, &InvalidError{"ntfy-token", errors.New("the ntfy token can't contain spaces. It should look like tk_abc123")}
 	}
 	server := &url.URL{Scheme: u.Scheme, User: u.User, Host: u.Host, Path: "/"}
 	if token != "" {
@@ -89,7 +89,7 @@ func (n *Ntfy) Send(ctx context.Context, a Alert) error {
 	case code/100 == 2:
 		return nil
 	case code/100 == 3:
-		return errors.New("the ntfy server points to another address, use that one instead")
+		return errors.New("the ntfy server points to another address. Use that address instead")
 	case code == http.StatusUnauthorized || code == http.StatusForbidden:
 		return errors.New("ntfy didn't accept messages for this topic. Check the topic and the token")
 	case code == http.StatusTooManyRequests:

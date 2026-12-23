@@ -69,8 +69,8 @@ data-live element from a fresh page after a change. */}}
         {{template "chan-head" .Slack}}
         <div class="panel"><div class="panel-in">
           <ol class="steps">
-            <li><span>Open <a href="https://api.slack.com/apps" target="_blank" rel="noopener noreferrer">your Slack apps</a> and click <b>Create New App</b>. Give it a name, like CrayonKat, and pick your workspace.</span></li>
-            <li><span>Open <b>Incoming Webhooks</b> and switch it on. Click <b>Add New Webhook to Workspace</b> and pick the channel that should get the alerts.</span></li>
+            <li><span>Open <a href="https://api.slack.com/apps" target="_blank" rel="noopener noreferrer">your Slack apps</a> and click <b>Create New App</b>. Give it a name, like CrayonKat, and choose your workspace.</span></li>
+            <li><span>Open <b>Incoming Webhooks</b> and switch it on. Click <b>Add New Webhook to Workspace</b> and choose the channel that should get the alerts.</span></li>
             <li><span>Copy the <b>Webhook URL</b> and paste it here.</span></li>
           </ol>
           <div class="field{{if eq .Field "slack"}} bad{{end}}">
@@ -328,7 +328,7 @@ data-live element from a fresh page after a change. */}}
         if(got.error){note("failed",[got.error]);return;}
         if(got.id){
           chat.value=filled=got.id;
-          note("found",["Found your chat"+(got.name?": "+got.name:"")+". Send a test message to try it."]);
+          note("found",["Your chat was found"+(got.name?": "+got.name:"")+". Send a test message to try it."]);
           return;
         }
         if(find.hidden||!find.classList.contains("waiting")){

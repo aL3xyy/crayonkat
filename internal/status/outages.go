@@ -56,7 +56,7 @@ func monthsOf(list []connection.Outage, now time.Time) []outageMonth {
 	for _, o := range list {
 		start := o.Start.In(now.Location())
 		if name := start.Format("January 2006"); len(months) == 0 || months[len(months)-1].Name != name {
-			months = append(months, outageMonth{Name: name, Sum: "None that count"})
+			months = append(months, outageMonth{Name: name, Sum: "No counted outages"})
 			count, total = 0, 0
 		}
 		m := &months[len(months)-1]

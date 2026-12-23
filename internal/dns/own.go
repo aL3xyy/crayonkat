@@ -27,8 +27,8 @@ const (
 )
 
 var (
-	errTooMany  = fmt.Errorf("there's only room for %d of your own. Remove one first", maxSaved)
-	errNoSecure = errors.New("a DNS of your own can't be encrypted yet. Pick Cloudflare, Google or Quad9 first")
+	errTooMany  = fmt.Errorf("you can save up to %d DNS servers. Remove one first", maxSaved)
+	errNoSecure = errors.New("your own DNS server can't be encrypted yet. Choose Cloudflare, Google or Quad9 first")
 	errNoClear  = errors.New("windows needs your permission to clear the cache. Press it again and click Yes")
 )
 
@@ -126,7 +126,7 @@ func (s *Switch) read(t Typed) (saved, Wrong) {
 		text := strings.TrimSpace(f.text)
 		if text == "" {
 			if f.id == "v4" {
-				wrong[f.id] = "type an IPv4 address, like 192.168.1.3"
+				wrong[f.id] = "enter an IPv4 address, like 192.168.1.3"
 			}
 			continue
 		}
@@ -135,7 +135,7 @@ func (s *Switch) read(t Typed) (saved, Wrong) {
 		case err != nil:
 			wrong[f.id] = err.Error()
 		case slices.Contains(*f.to, a):
-			wrong[f.id] = "that's the same address twice"
+			wrong[f.id] = "this address is entered twice"
 		default:
 			*f.to = append(*f.to, a)
 		}
@@ -144,7 +144,7 @@ func (s *Switch) read(t Typed) (saved, Wrong) {
 		return saved{}, wrong
 	}
 	if name, ok := s.sameAs(v); ok {
-		return saved{}, Wrong{"v4": "that's " + name + ", which is in the list already"}
+		return saved{}, Wrong{"v4": "this address belongs to " + name + ", which is already in the list"}
 	}
 	return v, nil
 }
@@ -180,7 +180,7 @@ func (s *Switch) checkName(name string) error {
 		taken = append(taken, v.name)
 	}
 	if slices.ContainsFunc(taken, func(t string) bool { return strings.EqualFold(t, name) }) {
-		return errors.New("that name is taken")
+		return errors.New("this name is already in use")
 	}
 	return nil
 }
@@ -188,7 +188,7 @@ func (s *Switch) checkName(name string) error {
 func goodName(name string) error {
 	switch {
 	case name == "":
-		return errors.New("give it a name")
+		return errors.New("enter a name")
 	case utf8.RuneCountInString(name) > maxName:
 		return fmt.Errorf("use at most %d characters", maxName)
 	case strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }):
@@ -206,11 +206,11 @@ func parseOwn(text string, six bool) (netip.Addr, error) {
 	a, err := netip.ParseAddr(text)
 	switch {
 	case err == nil && a.Zone() != "":
-		return a, errors.New("leave out the % and what comes after it")
+		return a, errors.New("remove the % and everything after it")
 	case err != nil || a.Is4In6():
-		return a, fmt.Errorf("that isn't an %s address. One looks like %s", kind, like)
+		return a, fmt.Errorf("this isn't an %s address. It should look like %s", kind, like)
 	case a.Is4() == six:
-		return a, fmt.Errorf("that's not %s. It goes in the other fields", kind)
+		return a, fmt.Errorf("this isn't an %s address. Enter it in the other fields", kind)
 	}
 	return a, usable(a)
 }
@@ -220,9 +220,9 @@ func usable(a netip.Addr) error {
 	case a.IsLinkLocalUnicast():
 		return errors.New("this kind of address only works on one network adapter. Use another address of your DNS server")
 	case a.IsUnspecified() || a.IsMulticast() || a == netip.AddrFrom4([4]byte{255, 255, 255, 255}):
-		return errors.New("no DNS can have this address")
+		return errors.New("a DNS server can't have this address")
 	case isWarp(server{addr: a}):
-		return errors.New("that's the WARP app on this PC. Nobody answers there once it's off")
+		return errors.New("this address belongs to the WARP app on this PC. It stops answering when you turn off WARP")
 	}
 	return nil
 }

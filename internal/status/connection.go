@@ -195,16 +195,16 @@ func verdictText(s connection.Status) (lead, word, tail, note string) {
 	case connection.NoConnection:
 		return "This computer has ", "no network", "", "Check that WiFi is on, or that the cable is plugged in."
 	case connection.Home:
-		return "The problem is likely ", "your home network", "", "Even your own router has trouble answering. Try a cable, or move closer to it."
+		return "The problem is likely ", "your home network", "", "Your router is responding slowly or not at all. Try a cable, or move closer to it."
 	case connection.HomeOrProvider:
-		return "The problem is likely ", "your home or your provider", "", "Your router can't be measured, so it could be either of the two."
+		return "The problem is likely ", "your home network or your provider", "", "Your router can't be measured, so the cause could be either of them."
 	case connection.Provider:
-		return "The problem is likely ", "your provider", "", "Your router is fine, but the internet behind it has trouble. Another device using a lot of data can cause this too."
+		return "The problem is likely ", "your provider", "", "Your router works well, but the connection beyond it has problems. Another device that uses a lot of data can also cause this."
 	case connection.GameServer:
-		return "The problem is likely ", "the route to " + s.Game.Server.Name(), "", "Your router and the internet are fine. Another server may be better right now."
+		return "The problem is likely ", "the route to " + s.Game.Server.Name(), "", "Your router and your internet connection work well. Another server may be better right now."
 	}
 	if s.Internet.Err != nil {
-		return "Can't measure right now", "", "", "This is a problem with CrayonKat, not your connection. Details are in its log."
+		return "Your connection can't be measured right now", "", "", "This is a problem with CrayonKat, not your connection. Details are in its log."
 	}
 	return "Measuring your connection", "", "", "This takes a few seconds."
 }
@@ -224,7 +224,7 @@ func inTime(s connection.Status) string {
 	}
 	switch len(names) {
 	case 0: // The headline is a few seconds behind the boxes.
-		return "No trouble so far."
+		return "No problems so far."
 	case 1:
 		if names[0] == "internet" {
 			names[0] = "the internet"
@@ -409,13 +409,13 @@ func (a *admin) showServer(id string) error {
 type errChanged struct{ name string }
 
 func (e errChanged) Error() string {
-	return e.name + " was changed in the dashboard, so remove it there"
+	return e.name + " was changed in the dashboard, so you need to remove it there"
 }
 
 type errNameTaken struct{ name string }
 
 func (e errNameTaken) Error() string {
-	return "there's another monitor called " + e.name + ", rename that one first"
+	return "there's another monitor called " + e.name + ". Rename that one first"
 }
 
 // hideServer only removes a monitor that showServer would make again just like
@@ -451,7 +451,7 @@ func (a *admin) connectionLive(w http.ResponseWriter, r *http.Request) {
 func (a *admin) switchConnection(w http.ResponseWriter, r *http.Request) {
 	if err := a.connection.SetOn(r.PostFormValue("on") == "1"); err != nil {
 		slog.Error("save connection setting", "err", err)
-		http.Error(w, "couldn't save the change: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Your change couldn't be saved: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, "/admin/connection", http.StatusSeeOther)
@@ -491,7 +491,7 @@ func (a *admin) changeServers(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, upperFirst(err.Error())+".", http.StatusConflict)
 	case err != nil:
 		slog.Error("save game servers", "err", err)
-		http.Error(w, "Couldn't save the change: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Your change couldn't be saved: "+err.Error(), http.StatusInternalServerError)
 	default:
 		http.Redirect(w, r, "/admin/connection", http.StatusSeeOther)
 	}
@@ -546,7 +546,7 @@ func (a *admin) testGame(w http.ResponseWriter, r *http.Request) {
 		return
 	case err != nil:
 		slog.Error("test a game", "game", game, "err", err)
-		http.Error(w, "The test didn't work. Details are in CrayonKat's log.", http.StatusInternalServerError)
+		http.Error(w, "The test couldn't be completed. Details are in CrayonKat's log.", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -569,9 +569,9 @@ func testView(trials []connection.Trial, cause connection.Cause) testResult {
 	res.Best = res.All[0]
 	switch {
 	case cause == connection.NoConnection:
-		res.Note = "This computer has no network right now, so this result doesn't say anything about the servers."
+		res.Note = "This computer has no network right now, so this result doesn't tell you how good the servers are."
 	case cause == connection.Home, cause == connection.HomeOrProvider, cause == connection.Provider:
-		res.Note = "Your own connection has trouble right now, so every server looks worse than it is."
+		res.Note = "Your own connection has problems right now, so every server looks worse than it is."
 	default:
 		res.Note = "This is your best server right now."
 	}

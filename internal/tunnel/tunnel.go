@@ -51,15 +51,15 @@ var (
 	// ErrDeclined means someone clicked No when Windows asked.
 	ErrDeclined = errors.New("windows needs your permission to change where traffic goes. Choose the mode again and click Yes")
 	// ErrVPN means a VPN has the traffic already.
-	ErrVPN = errors.New("a VPN is on already. Turn it off first, then pick this again")
+	ErrVPN = errors.New("a VPN is on already. Turn it off first, then choose this mode again")
 	// ErrBusy means it does something else already.
 	ErrBusy = errors.New("CrayonKat is still working on the last change. Try again in a moment")
 
 	errNoMode     = errors.New("no such mode")
 	errRefused    = errors.New("cloudflare didn't give this PC an account. Try again in a few minutes")
 	errNoAnswer   = errors.New("cloudflare didn't answer. This network may block it, so nothing was changed")
-	errOnly6      = errors.New("this network only has IPv6, and the way to Cloudflare needs IPv4. Nothing was changed")
-	errNoInternet = errors.New("no website opened through Cloudflare, so it was turned off again")
+	errOnly6      = errors.New("this network only has IPv6, and the connection to Cloudflare needs IPv4. Nothing was changed")
+	errNoInternet = errors.New("no website opened through Cloudflare, so this mode was turned off")
 	errStopped    = errors.New("the connection to Cloudflare stopped. Your normal connection is back")
 )
 

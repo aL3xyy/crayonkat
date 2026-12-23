@@ -77,7 +77,7 @@ func checkupView(c connection.Checkup) checkResult {
 			r.Name = "Network cable"
 			if c.Speed <= slowCable {
 				r.State, r.Word = "degraded", "Slow"
-				r.Tip = "Most cables and ports can do 1 Gbps. An old or damaged cable is the usual reason, so try another one. If your router only has slow ports, this is normal."
+				r.Tip = "Most cables and ports support 1 Gbps. An old or damaged cable is the usual reason, so try another one. If your router only has slow ports, this is normal."
 			}
 		case c.Speed < slowWiFi:
 			r.State, r.Word = "degraded", "Weak"
@@ -85,17 +85,17 @@ func checkupView(c connection.Checkup) checkResult {
 		}
 		rows = append(rows, r)
 	}
-	home := "Even your own router has trouble answering. Move closer to it, or use a cable."
+	home := "Your router is responding slowly or not at all. Move closer to it, or use a cable."
 	if c.Link == ping.Cable {
-		home = "Even your own router has trouble answering. Restart it, and try another cable."
+		home = "Your router is responding slowly or not at all. Restart it, and try another cable."
 	}
-	away := "Your router is fine, but the internet behind it isn't. The cause is your provider, or another device using a lot of data."
+	away := "Your router works well, but the connection beyond it has problems. The cause is your provider, or another device that uses a lot of data."
 	switch c.Router.State {
 	case connection.Good:
 	case connection.Unstable, connection.Bad:
-		away = "Look at your router first. A problem there shows up here too."
+		away = "Fix the problem with your router first, because it also affects this result."
 	default:
-		away = "Your router can't be measured, so it could be your home network or your provider."
+		away = "Your router can't be measured, so the cause could be your home network or your provider."
 	}
 	rows = append(rows, placeRow("router", "Your router", c.Router, home), placeRow("internet", "Internet", c.Internet, away), dnsRow(c), busyRow(c))
 	rows = slices.DeleteFunc(rows, func(r checkRow) bool { return r.ID == "" })
@@ -107,14 +107,14 @@ func checkupView(c connection.Checkup) checkResult {
 		}
 	}
 	slices.SortStableFunc(rows, func(a, b checkRow) int { return worst[a.State] - worst[b.State] })
-	res := checkResult{Lead: "Everything looks good", Note: "Nothing to fix right now.", Rows: rows}
+	res := checkResult{Lead: "Everything looks good", Note: "You don't need to fix anything right now.", Rows: rows}
 	switch {
 	case c.Internet.Numbers.Average == 0 && c.Internet.State != connection.None:
-		res.Lead, res.Note = "The internet didn't answer", "If websites still open, your network probably just blocks pings."
+		res.Lead, res.Note = "The internet didn't answer", "If websites still open, your network probably blocks pings."
 	case problems == 1:
-		res.Lead, res.Note = "One thing to look at", "It's at the top of the list."
+		res.Lead, res.Note = "1 problem found", "It's at the top of the list."
 	case problems > 1:
-		res.Lead, res.Note = fmt.Sprintf("%d things to look at", problems), "They're at the top of the list."
+		res.Lead, res.Note = fmt.Sprintf("%d problems found", problems), "They're at the top of the list."
 	}
 	return res
 }
@@ -253,7 +253,7 @@ func (a *admin) showProvider(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := a.provider.SetOn(r.PostFormValue("on") == "1"); err != nil {
 		slog.Error("save provider setting", "err", err)
-		http.Error(w, "Couldn't save the change: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Your change couldn't be saved: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, "/admin/connection", http.StatusSeeOther)

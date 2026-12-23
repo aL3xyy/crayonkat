@@ -123,11 +123,11 @@ func TestReasonText(t *testing.T) {
 	}{
 		{"timeout", Check{Status: down, Reason: probe.ReasonTimeout}, "There was no answer in time."},
 		{"http status uses the code", Check{Status: down, Reason: probe.ReasonHTTPStatus, StatusCode: 503},
-			"Answered with an error: 503 Service Unavailable."},
+			"The website answered with an error: 503 Service Unavailable."},
 		{"wrong status uses the code", Check{Status: down, Reason: probe.ReasonWrongStatus, StatusCode: 200},
-			"Answered with 200 OK, not with the expected code."},
+			"The website answered with 200 OK, which isn't the expected code."},
 		{"slow uses the latency", Check{Status: degraded, Reason: probe.ReasonSlow, Latency: 10400 * time.Millisecond},
-			"Answered, but took 10.4 s."},
+			"It answered, but took 10.4 s."},
 		// Every reason the probe can give needs words, or the row would
 		// say nothing at all.
 		{"unlisted reason", Check{Status: down, Reason: "NEW_THING"}, "The check failed (NEW_THING)."},

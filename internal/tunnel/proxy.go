@@ -306,7 +306,7 @@ func startProxy(ctx context.Context, a account, _ Mode, _ func(error)) (running,
 	p, err := newProxy(ProxyAddr, stack.DialContext, proxyMost)
 	if err != nil {
 		e.dev.Close()
-		return nil, errors.New("another program uses " + ProxyAddr + " already, maybe the WARP app")
+		return nil, errors.New("another program uses " + ProxyAddr + " already. It may be the WARP app")
 	}
 	ticking, stop := context.WithCancel(context.Background())
 	r := &proxyRun{proxy: p, engine: e, stop: stop, done: make(chan struct{})}

@@ -33,7 +33,7 @@
   {{else}}
   <section class="empty s-empty" data-cat>
     {{.Cat}}
-    <h1>Nothing to watch yet</h1>
+    <h1>No monitors yet</h1>
     <p class="sub">Add a website, port or domain. CrayonKat checks it regularly and shows it on the Status page.</p>
     <a class="btn btn-primary btn-lg" href="/admin/new">Add your first monitor</a>
   </section>
@@ -82,7 +82,7 @@ glides into its place from wherever it was let go. */}}
       if(!res.ok)throw new Error(res.status);
       say.className="toast";say.textContent=row.dataset.name+" is now number "+place;
     }).catch(function(){
-      say.className="toast bad show";say.textContent="Couldn't save the new order. Reload the page to see the saved one.";
+      say.className="toast bad show";say.textContent="The new order couldn't be saved. Reload the page to see the saved one.";
     });
   }
   // The opening animation would play again on every row that gets moved.
@@ -184,7 +184,7 @@ glides into its place from wherever it was let go. */}}
     </div>
     {{if .Games}}<div class="field game-only{{if .AddressErr}} bad{{end}}">
       <label for="server">Server</label>
-      <select id="server" name="server" data-by-game{{if .Pings}} data-smooth="{{.Smooth}}" data-playable="{{.Playable}}"{{end}} aria-describedby="server-hint{{if .AddressErr}} server-err{{end}}"{{if .AddressErr}} aria-invalid="true"{{end}}><option value="" data-name="">Pick a server</option>{{range .Games}}<optgroup label="{{.Game}}">{{range .Servers}}<option value="{{.ID}}" data-name="{{.Name}}"{{if and (eq $.Kind "game") (eq $.Address .ID)}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>{{end}}</select>
+      <select id="server" name="server" data-by-game{{if .Pings}} data-smooth="{{.Smooth}}" data-playable="{{.Playable}}"{{end}} aria-describedby="server-hint{{if .AddressErr}} server-err{{end}}"{{if .AddressErr}} aria-invalid="true"{{end}}><option value="" data-name="">Choose a server</option>{{range .Games}}<optgroup label="{{.Game}}">{{range .Servers}}<option value="{{.ID}}" data-name="{{.Name}}"{{if and (eq $.Kind "game") (eq $.Address .ID)}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>{{end}}</select>
       <div id="logos" hidden>{{range .Games}}<i data-game="{{.Game}}">{{logo .Game}}</i>{{end}}</div>
       {{with .AddressErr}}<p class="err" id="server-err">{{.}}</p>{{end}}
       <p class="hint" id="server-hint">CS2, Deadlock, TF2 and Fortnite servers answer pings. For other games, CrayonKat measures another server in or near the same city. If it doesn't answer, the page shows “No answer” and you don't get an alert.{{if not .Pings}} Press Start on the Connection page to see your ping to each server here.{{end}}</p>
@@ -312,12 +312,12 @@ glides into its place from wherever it was let go. */}}
   }
   var game=draw("game",label,label,{
     icon:function(id){var pic=document.querySelector('#logos [data-game="'+id+'"]');return pic?pic.innerHTML:svg(icons.game)},
-    none:function(){return "Pick a game"},
+    none:function(){return "Choose a game"},
     pick:function(id){if(id===listed)return;cities(id);set(server,"");city.chosen("");ping()}
   });
   var city=draw("server",field.querySelector("label"),server,{
     icon:function(){return svg('<path d="M10 17.500c3.500-3.800 5.500-6.500 5.500-9.300a5.500 5.500 0 0 0-11 0c0 2.800 2 5.500 5.500 9.300z"/><circle cx="10" cy="8.200" r="1.800"/>')},
-    none:function(items){return items.length?"Pick a server":"Pick a game first"},
+    none:function(items){return items.length?"Choose a server":"Choose a game first"},
     // On opening, but not when it's only filled.
     opens:function(now){if(now)ping();levels()},
     pick:function(id){set(server,id)}

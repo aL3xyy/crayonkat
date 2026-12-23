@@ -23,7 +23,7 @@ func NewWebhook(address string) (*Webhook, error) {
 	u, err := parseAddress(address)
 	if err != nil {
 		// Without the address: it can have a password or a key in it.
-		return nil, &InvalidError{"address", errors.New("the webhook address is missing or incomplete, it looks like https://example.com/hook")}
+		return nil, &InvalidError{"address", errors.New("the webhook address is missing or incomplete. It should look like https://example.com/hook")}
 	}
 	return &Webhook{u}, nil
 }
@@ -59,7 +59,7 @@ func ownWords(server string, err error) error {
 	case errors.Is(err, context.Canceled):
 		return context.Canceled
 	case errors.As(err, &timeout) && timeout.Timeout():
-		return errors.New("no answer in time, is the internet connection working?")
+		return errors.New("there was no answer in time. Check your internet connection")
 	case errors.As(err, &name):
 		return fmt.Errorf("the host name of %s can't be found", server)
 	case errors.As(err, &cert):
@@ -107,7 +107,7 @@ func (w *Webhook) Send(ctx context.Context, a Alert) error {
 	case 2:
 		return nil
 	case 3:
-		return errors.New("the webhook points to another address, use that one instead")
+		return errors.New("the webhook points to another address. Use that address instead")
 	}
 	// Not what the server wrote: it could repeat the address.
 	return retryAfter(resp, fmt.Errorf("the webhook answered %d %s", resp.StatusCode, http.StatusText(resp.StatusCode)))

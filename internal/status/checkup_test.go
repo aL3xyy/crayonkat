@@ -26,26 +26,26 @@ func TestCheckupView(t *testing.T) {
 		tip   string // Part of its tip.
 	}{
 		{"all good", func(*connection.Checkup) {}, "Everything looks good", "link Good up", ""},
-		{"slow cable", func(c *connection.Checkup) { c.Speed = 100e6 }, "One thing to look at", "link Slow degraded", "another one"},
-		{"weak WiFi", func(c *connection.Checkup) { c.Link, c.Speed = ping.WiFi, 24e6 }, "One thing to look at", "link Weak degraded", "closer"},
+		{"slow cable", func(c *connection.Checkup) { c.Speed = 100e6 }, "1 problem found", "link Slow degraded", "another one"},
+		{"weak WiFi", func(c *connection.Checkup) { c.Link, c.Speed = ping.WiFi, 24e6 }, "1 problem found", "link Weak degraded", "closer"},
 		{"100 Mbps is fine for WiFi", func(c *connection.Checkup) { c.Link, c.Speed = ping.WiFi, 100e6 }, "Everything looks good", "link Good up", ""},
 		{"unknown link", func(c *connection.Checkup) { c.Link, c.Speed = "", 0 }, "Everything looks good", "router Good up", ""},
 		{"no router", func(c *connection.Checkup) { c.Speed, c.Router = 0, connection.Box{} }, "Everything looks good", "internet Good up", ""},
-		{"provider", func(c *connection.Checkup) { c.Internet = box(connection.Bad, 80, 6) }, "One thing to look at", "internet Bad down", "provider"},
+		{"provider", func(c *connection.Checkup) { c.Internet = box(connection.Bad, 80, 6) }, "1 problem found", "internet Bad down", "provider"},
 		{"home", func(c *connection.Checkup) {
 			c.Router, c.Internet = box(connection.Unstable, 9, 2), box(connection.Bad, 80, 6)
-		}, "2 things to look at", "internet Bad down", "router first"},
+		}, "2 problems found", "internet Bad down", "router first"},
 		{"silent router", func(c *connection.Checkup) {
 			c.Router, c.Internet = box(connection.Silent, 0, 5), box(connection.Bad, 80, 6)
-		}, "One thing to look at", "internet Bad down", "can't be measured"},
+		}, "1 problem found", "internet Bad down", "can't be measured"},
 		{"too fast", func(c *connection.Checkup) { c.BusyErr = connection.ErrTooFast }, "Everything looks good", "busy Not tested waiting", "so fast"},
 		{"shaky line", func(c *connection.Checkup) {
 			c.Internet, c.BusyErr = box(connection.Bad, 30, 12), connection.ErrShaky
-		}, "One thing to look at", "internet Bad down", "provider"},
-		{"slow DNS", func(c *connection.Checkup) { c.DNS = 180 * time.Millisecond }, "One thing to look at", "dns Slow degraded", "ping in games stays the same"},
+		}, "1 problem found", "internet Bad down", "provider"},
+		{"slow DNS", func(c *connection.Checkup) { c.DNS = 180 * time.Millisecond }, "1 problem found", "dns Slow degraded", "ping in games stays the same"},
 		{"both slow", func(c *connection.Checkup) { c.DNS, c.OtherDNS = 180*time.Millisecond, 170*time.Millisecond }, "Everything looks good", "link Good up", ""},
-		{"DNS down", func(c *connection.Checkup) { c.DNS = 0 }, "One thing to look at", "dns No answer down", "Restart"},
-		{"grade D", func(c *connection.Checkup) { c.Busy.Up.Ping = 300 * time.Millisecond }, "One thing to look at", "busy Grade D down", "SQM"},
+		{"DNS down", func(c *connection.Checkup) { c.DNS = 0 }, "1 problem found", "dns No answer down", "Restart"},
+		{"grade D", func(c *connection.Checkup) { c.Busy.Up.Ping = 300 * time.Millisecond }, "1 problem found", "busy Grade D down", "SQM"},
 		{"couldn't fill it", func(c *connection.Checkup) { c.BusyErr = connection.ErrNoLoad }, "Everything looks good", "busy Not tested waiting", "later"},
 		{"no internet", func(c *connection.Checkup) {
 			c.Internet, c.DNS, c.OtherDNS, c.BusyErr = box(connection.Silent, 0, 5), 0, 0, connection.ErrNoneAnswered

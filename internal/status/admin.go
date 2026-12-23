@@ -301,7 +301,7 @@ func finish(w http.ResponseWriter, r *http.Request, err error) {
 		http.NotFound(w, r)
 	case err != nil:
 		slog.Error("save monitors", "err", err)
-		http.Error(w, "couldn't save the change: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Your change couldn't be saved: "+err.Error(), http.StatusInternalServerError)
 	default:
 		http.Redirect(w, r, "/admin", http.StatusSeeOther)
 	}
@@ -325,7 +325,7 @@ func (a *admin) save(w http.ResponseWriter, r *http.Request, f monitorForm, appl
 	m, err := f.monitor()
 	if err == nil && f.Kind == "game" {
 		if _, known := a.server(f.Address); !known {
-			err = &scheduler.InvalidError{Field: "target", Err: errors.New("pick a server from the list")}
+			err = &scheduler.InvalidError{Field: "target", Err: errors.New("choose a server from the list")}
 		}
 	}
 	if err == nil {
@@ -433,7 +433,7 @@ func readForm(w http.ResponseWriter, r *http.Request) (monitorForm, bool) {
 		return monitorForm{}, false
 	}
 	if err != nil && !errors.Is(err, http.ErrNotMultipart) {
-		http.Error(w, "couldn't read the form", http.StatusBadRequest)
+		http.Error(w, "The form couldn't be read.", http.StatusBadRequest)
 		return monitorForm{}, false
 	}
 	f := monitorForm{
@@ -490,7 +490,7 @@ func (f monitorForm) savePicture(p Pictures) (string, error) {
 func (f monitorForm) monitor() (scheduler.Monitor, error) {
 	d, err := time.ParseDuration(f.Interval)
 	if err != nil {
-		return scheduler.Monitor{}, &scheduler.InvalidError{Field: "interval", Err: errors.New("pick an interval from the list")}
+		return scheduler.Monitor{}, &scheduler.InvalidError{Field: "interval", Err: errors.New("choose an interval from the list")}
 	}
 	name := strings.TrimSpace(f.Name)
 	// Not in scheduler.Validate, which also checks the file at the start: a longer
@@ -520,7 +520,7 @@ func (f *monitorForm) setError(err error) int {
 	var ie *scheduler.InvalidError
 	if !errors.As(err, &ie) {
 		slog.Error("save monitor", "err", err)
-		f.Err = "Couldn't save the change: " + err.Error()
+		f.Err = "Your change couldn't be saved: " + err.Error()
 		return http.StatusInternalServerError
 	}
 	msg := upperFirst(ie.Err.Error()) + "."

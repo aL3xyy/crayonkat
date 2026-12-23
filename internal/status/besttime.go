@@ -170,9 +170,9 @@ func compareTimes(parts []dayPart) (lead, note string) {
 	}
 	if fewest := slices.MinFunc(known, byShare); highest-lowest <= samePing && slices.MaxFunc(known, byShare).share()-fewest.share() < sameDays {
 		if fewest.share() >= 0.5 {
-			return "No time is better", "Your ping is about " + shortTime(lowest) + " whenever you play, with problems on at least half of the days."
+			return "All times are similar", "Your ping is about " + shortTime(lowest) + " at any time of day, but there were problems on at least half of the days."
 		}
-		return "Any time is fine", "Your ping is about " + shortTime(lowest) + ", whenever you play."
+		return "Any time is good", "Your ping is about " + shortTime(lowest) + ", whenever you play."
 	}
 
 	low := slices.DeleteFunc(slices.Clone(known), func(p *dayPart) bool { return p.ping() > lowest+samePing })
@@ -186,7 +186,7 @@ func compareTimes(parts []dayPart) (lead, note string) {
 	high := slices.DeleteFunc(slices.Clone(known), func(p *dayPart) bool { return p == best || p.ping() < highest-samePing })
 	worst := slices.MaxFunc(high, byShare)
 	worst.Worst = true
-	return best.Hours, upperFirst(best.about()) + ". Worst: " + worst.Hours + ", " + worst.about() + "."
+	return best.Hours, upperFirst(best.about()) + ". The worst time is " + worst.Hours + ": " + worst.about() + "."
 }
 
 // noPing is for a time when nothing ever came back. It's slower than any other.
@@ -199,7 +199,7 @@ func (p dayPart) about() string {
 	if p.usual == 0 {
 		return "no answers at all"
 	}
-	return fmt.Sprintf("usually %s, problems on %d of %d days", shortTime(p.usual), p.Bad, p.Days)
+	return fmt.Sprintf("usually %s, with problems on %d of %d days", shortTime(p.usual), p.Bad, p.Days)
 }
 
 // middle is the median, 0 for an empty list.
@@ -231,7 +231,7 @@ func (a *admin) connectionBest(w http.ResponseWriter, r *http.Request) {
 		if r.Context().Err() == nil {
 			slog.Error("read the best time to play", "err", err)
 		}
-		http.Error(w, "Couldn't read the history.", http.StatusInternalServerError)
+		http.Error(w, "The history couldn't be read.", http.StatusInternalServerError)
 		return
 	}
 	res.Name = name

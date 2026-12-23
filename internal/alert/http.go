@@ -43,7 +43,7 @@ func clean(err error, secret string) error {
 	var ue *url.Error
 	if errors.As(err, &ue) {
 		if ue.Timeout() {
-			return errors.New("no answer in time, is the internet connection working?")
+			return errors.New("there was no answer in time. Check your internet connection")
 		}
 		err = ue.Err
 	}

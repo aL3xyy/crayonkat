@@ -180,16 +180,16 @@ func validateExpect(m Monitor) error {
 	switch s := want.Status; {
 	case s == 0:
 	case !web:
-		return &InvalidError{"expect_status", errors.New("only works for http:// and https://")}
+		return &InvalidError{"expect_status", errors.New("this only works for http:// and https:// addresses")}
 	case s >= 300 && s < 400:
-		return &InvalidError{"expect_status", errors.New("redirects are followed, so use the code of the page they end at")}
+		return &InvalidError{"expect_status", errors.New("CrayonKat follows redirects, so enter the code of the final page")}
 	case s < 200 || s > 599:
 		return &InvalidError{"expect_status", ErrStatusCode}
 	}
 	switch {
 	case want.Text == "":
 	case !web:
-		return &InvalidError{"expect_text", errors.New("only works for http:// and https://")}
+		return &InvalidError{"expect_text", errors.New("this only works for http:// and https:// addresses")}
 	case utf8.RuneCountInString(want.Text) > maxExpectText:
 		return &InvalidError{"expect_text", fmt.Errorf("this text is too long. Use at most %d characters", maxExpectText)}
 	case strings.ContainsFunc(want.Text, unicode.IsControl):

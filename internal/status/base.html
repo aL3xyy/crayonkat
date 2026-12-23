@@ -949,8 +949,8 @@ settings-script then sends them without leaving the page. */}}
   <div class="set-main">
   <section data-pane="general">
   <h3>General</h3>
-  <div class="set-row js-only" data-local="motion"><span><b>Animations</b><span class="dim">Shows movement when pages and rows open.</span></span><button type="button" class="switch" role="switch" aria-checked="true" aria-label="Animations"><i></i></button></div>
-  <div class="set-row js-only" data-local="speed"><span><b>Animation speed</b><span class="dim">Sets how fast things move.</span></span><div class="seg" role="radiogroup" aria-label="Animation speed"><i aria-hidden="true"></i><button type="button" role="radio" data-speed="slow" aria-checked="false">Slow</button><button type="button" role="radio" data-speed="normal" aria-checked="true">Normal</button><button type="button" role="radio" data-speed="fast" aria-checked="false">Fast</button></div></div>
+  <div class="set-row js-only" data-local="motion"><span><b>Animations</b><span class="dim">Shows motion when pages and rows open.</span></span><button type="button" class="switch" role="switch" aria-checked="true" aria-label="Animations"><i></i></button></div>
+  <div class="set-row js-only" data-local="speed"><span><b>Animation speed</b><span class="dim">Sets the speed of the animations.</span></span><div class="seg" role="radiogroup" aria-label="Animation speed"><i aria-hidden="true"></i><button type="button" role="radio" data-speed="slow" aria-checked="false">Slow</button><button type="button" role="radio" data-speed="normal" aria-checked="true">Normal</button><button type="button" role="radio" data-speed="fast" aria-checked="false">Fast</button></div></div>
   {{if .Background}}
   <form method="post" action="/admin/background" class="set-row">
     <input type="hidden" name="back" value="{{.Back}}">
@@ -961,7 +961,7 @@ settings-script then sends them without leaving the page. */}}
   {{if .Internet}}
   <form method="post" action="/admin/internet" class="set-row">
     <input type="hidden" name="back" value="{{.Back}}">
-    <span><b>Internet check</b><span class="dim">If your own internet drops, your sites aren't marked as down.</span></span>
+    <span><b>Internet check</b><span class="dim">If your own internet stops working, your sites aren't marked as down.</span></span>
     <button type="submit" class="switch" role="switch" aria-checked="{{.InternetOn}}" aria-label="Internet check" name="on" value="{{if .InternetOn}}0{{else}}1{{end}}"><i></i></button>
   </form>
   {{end}}
@@ -972,7 +972,7 @@ settings-script then sends them without leaving the page. */}}
   <div class="set-block js-only" data-local="look"><b id="look-h">Theme</b><div class="looks" role="radiogroup" aria-labelledby="look-h">{{range looks}}
     <button type="button" class="look" role="radio" aria-checked="false" data-set-look="{{.ID}}"><span class="look-pic" data-look="{{.ID}}" aria-hidden="true"><i></i><span><i></i><i></i><i></i></span></span>{{.Name}}</button>{{end}}
   </div></div>
-  <div class="set-block js-only" data-local="color"><b id="color-h">Color</b><span class="dim">Changes buttons and tabs. Good stays green, and down stays red.</span><div class="colors" role="radiogroup" aria-labelledby="color-h">{{range colors}}
+  <div class="set-block js-only" data-local="color"><b id="color-h">Color</b><span class="dim">Changes buttons and tabs. Green still means good, and red still means down.</span><div class="colors" role="radiogroup" aria-labelledby="color-h">{{range colors}}
     <button type="button" class="color" role="radio" aria-checked="false" data-color-pick="{{.Hex}}" style="--c:{{.Hex}}" aria-label="{{.Name}}" title="{{.Name}}"></button>{{end}}
     <label class="color color-own" title="Your own color"><input type="color" value="#b5f23d" aria-label="Your own color"></label>
   </div></div>
@@ -1191,7 +1191,7 @@ pins still work as plain forms. */}}
     if(p)p.remove();
     p=document.createElement("p");
     p.className="toast bad show pin-sorry";p.setAttribute("role","alert");
-    p.textContent="Couldn't save the change. Is CrayonKat still running?";
+    p.textContent="Your change couldn't be saved. Is CrayonKat still running?";
     document.body.append(p);setTimeout(function(){p.remove()},6000);
   }
   rail.addEventListener("submit",function(e){
@@ -1335,7 +1335,7 @@ Also opens the popup once for each new version. */}}
         if(!r.ok)return r.text().then(function(t){if(checking!==mine)return;over=true;rest();
           if(r.status!==404)return answer(t.trim());
           // It may have been stopped in another window, so the page can't know.
-          answer("The checkup needs the Connection page to be on. Press Start there first. ");go.textContent="Start";
+          answer("To run the checkup, first press Start on the Connection page. ");go.textContent="Start";
           var a=document.createElement("a");a.href="/admin/connection";a.textContent="Open Connection";found.firstChild.append(a);
         });
         var from=r.body.getReader(),text=new TextDecoder(),left="";
@@ -1372,7 +1372,7 @@ Also opens the popup once for each new version. */}}
         if(busy)setTimeout(follow,400);
       });
     }).catch(function(){
-      tell(++gone<90?"Opening the new version…":"CrayonKat didn't come back. Open it again.",true);
+      tell(++gone<90?"Opening the new version…":"CrayonKat didn't reopen. Open it yourself to continue.",true);
       if(gone<90)setTimeout(follow,1000);
     });
   }
@@ -1383,7 +1383,7 @@ Also opens the popup once for each new version. */}}
     fetch(e.target.action,{method:"POST",body:new URLSearchParams(new FormData(e.target))}).then(function(r){
       if(!r.ok)throw new Error(r.status);
       follow();
-    }).catch(function(){tell("Couldn't start. Try again in a moment.",false)});
+    }).catch(function(){tell("The update couldn't start. Try again in a moment.",false)});
   },true);
   if(document.querySelector("[data-installing]"))follow();
   // Everything but the switches is swapped for the new section. A switch

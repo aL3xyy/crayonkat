@@ -112,7 +112,7 @@ func fusionText(s fusion.Status) (head, sub string) {
 	case s.State == fusion.Starting:
 		return "Combining your connections", "This takes a few seconds."
 	case s.State == fusion.Paused:
-		return "Paused while you play " + s.Game, "Your game uses your normal connection. Net Fusion comes back 30 seconds after you close it."
+		return "Paused while you play " + s.Game, "Your game uses your normal connection. Net Fusion turns on again 30 seconds after you close the game."
 	case s.State == fusion.On && working < 2:
 		return "Net Fusion is on, with one connection", "There's nothing to combine yet. A second connection joins automatically when you plug it in."
 	case s.State == fusion.On:
@@ -212,6 +212,6 @@ func (a *admin) fusionDid(w http.ResponseWriter, r *http.Request, err error) {
 		http.Error(w, fusionSays(err), http.StatusConflict)
 	default:
 		slog.Error("Net Fusion", "err", err)
-		http.Error(w, "That didn't work. Details are in crayonkat.log.", http.StatusInternalServerError)
+		http.Error(w, "Something went wrong. Details are in crayonkat.log.", http.StatusInternalServerError)
 	}
 }

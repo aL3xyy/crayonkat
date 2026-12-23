@@ -17,7 +17,7 @@ const (
 
 var (
 	ErrWarp   = errors.New("the Cloudflare WARP app controls the DNS while it's on. Turn it off in that app to change it here")
-	errByHand = errors.New("you set this encrypted DNS in Windows yourself. Pick another one below to leave it")
+	errByHand = errors.New("you set this encrypted DNS in Windows yourself. Choose another one below to replace it")
 	errNoMode = errors.New("no such mode")
 )
 

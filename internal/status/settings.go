@@ -125,13 +125,13 @@ func saidInstalling(p update.Progress) string {
 	case p.State != update.Failed:
 		return ""
 	case errors.Is(p.Err, update.ErrWentBack):
-		return version + " didn't start, so your old version is back. Nothing is lost."
+		return version + " didn't start, so CrayonKat went back to your previous version. No data was lost."
 	case errors.Is(p.Err, update.ErrWrongFile):
 		return "The download of " + version + " didn't match the released file, so it was deleted. Try again later."
 	case errors.Is(p.Err, fs.ErrPermission):
 		return "CrayonKat doesn't have permission to change its own folder. Download " + version + " instead."
 	default:
-		return "Couldn't install " + version + ". Details are in crayonkat.log."
+		return version + " couldn't be installed. Details are in crayonkat.log."
 	}
 }
 
@@ -173,7 +173,7 @@ func saidAbout(s update.Status, now time.Time) string {
 		return "Not checked yet"
 	case errors.Is(s.Err, update.ErrSignature):
 		// Someone may be serving a fake list. Worth more than "couldn't".
-		return "Couldn't confirm the update is genuine · " + ago(now, s.Checked)
+		return "The update couldn't be verified · " + ago(now, s.Checked)
 	case s.Err != nil:
 		return "Couldn't check · " + ago(now, s.Checked)
 	case s.Found.Version != "":
@@ -191,7 +191,7 @@ func (a *admin) switchUpdates(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := a.updates.SetOn(r.PostFormValue("on") == "1"); err != nil {
 		slog.Error("save update setting", "err", err)
-		http.Error(w, "couldn't save the change: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Your change couldn't be saved: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, backTo(r), http.StatusSeeOther)
@@ -205,7 +205,7 @@ func (a *admin) switchInternet(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := a.internet.SetOn(r.PostFormValue("on") == "1"); err != nil {
 		slog.Error("save internet check setting", "err", err)
-		http.Error(w, "couldn't save the change: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Your change couldn't be saved: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, backTo(r), http.StatusSeeOther)
@@ -219,7 +219,7 @@ func (a *admin) switchBackground(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := a.background.SetOn(r.PostFormValue("on") == "1"); err != nil {
 		slog.Error("save background setting", "err", err)
-		http.Error(w, "couldn't save the change: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Your change couldn't be saved: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, backTo(r), http.StatusSeeOther)

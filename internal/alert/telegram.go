@@ -29,7 +29,7 @@ var tokenShape = regexp.MustCompile(`^\d+:[A-Za-z0-9_-]+$`)
 func NewTelegram(token, chat string) (*Telegram, error) {
 	// The errors never show the token: they end up in logs.
 	if !tokenShape.MatchString(token) {
-		return nil, &InvalidError{"token", errors.New("the Telegram token is missing or incomplete, it looks like 123456:ABC-def")}
+		return nil, &InvalidError{"token", errors.New("the Telegram token is missing or incomplete. It should look like 123456:ABC-def")}
 	}
 	if chat == "" {
 		return nil, &InvalidError{"chat", errors.New("the Telegram chat id is missing")}

@@ -422,7 +422,7 @@ func TestAdminExpect(t *testing.T) {
 		{"left over from another type", web("port", "nope", "log in"), probe.Expect{}, nil},
 		{"not a number", web("website", "ok", "log in"), probe.Expect{}, []string{`id="expect-status-err"`, `value="ok"`, `value="log in"`}},
 		{"zero", web("website", "0", ""), probe.Expect{}, []string{`id="expect-status-err"`}},
-		{"a redirect", web("website", "301", ""), probe.Expect{}, []string{`id="expect-status-err"`, "Redirects are followed"}},
+		{"a redirect", web("website", "301", ""), probe.Expect{}, []string{`id="expect-status-err"`, "CrayonKat follows redirects"}},
 		// Not cut off quietly: the file would have refused it too.
 		{"space at the end", web("website", "", "log in "), probe.Expect{}, []string{`id="expect-text-err"`, `value="log in "`}},
 		{"only spaces", web("website", "", "  "), probe.Expect{}, []string{`id="expect-text-err"`}},

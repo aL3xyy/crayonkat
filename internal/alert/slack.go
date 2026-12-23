@@ -26,7 +26,7 @@ func NewSlack(webhook string) (*Slack, error) {
 	m := slackShape.FindStringSubmatch(webhook)
 	if m == nil {
 		// Without the link: whoever has it can write to the channel.
-		return nil, &InvalidError{"slack", errors.New("the Slack webhook link is missing or incomplete, it looks like https://hooks.slack.com/services/T123/B123/abc")}
+		return nil, &InvalidError{"slack", errors.New("the Slack webhook link is missing or incomplete. It should look like https://hooks.slack.com/services/T123/B123/abc")}
 	}
 	return &Slack{path: m[1], secret: m[2]}, nil
 }
@@ -61,8 +61,8 @@ var slackHints = map[string]string{
 	"no_active_hooks":                   "the webhook link is wrong, or the webhook was deleted",
 	"no_team":                           "the webhook link is wrong, or the webhook was deleted",
 	"invalid_token":                     "the webhook link is wrong, or the webhook was deleted",
-	"channel_not_found":                 "the channel was deleted, make a webhook for another one",
-	"channel_is_archived":               "the channel is archived, make a webhook for another one",
+	"channel_not_found":                 "the channel was deleted. Create a webhook for another one",
+	"channel_is_archived":               "the channel is archived. Create a webhook for another one",
 	"action_prohibited":                 "your Slack workspace admin doesn't allow this",
 	"posting_to_general_channel_denied": "your Slack workspace admin doesn't allow this in this channel",
 }

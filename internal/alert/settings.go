@@ -347,7 +347,7 @@ func (c *Control) Test(ctx context.Context, change func(*Settings)) error {
 		return err
 	}
 	if ch == nil {
-		return errors.New("set up a channel first, so there's somewhere to send the test")
+		return errors.New("set up a channel first. The test message is sent there")
 	}
 	now := time.Now()
 	site := history.OutageEvent{Name: "Example site", Start: now.Add(-12 * time.Minute), Reason: probe.ReasonTimeout}

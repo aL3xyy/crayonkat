@@ -281,7 +281,7 @@ func summary(snap []MonitorStatus, now time.Time) headline {
 	fine := fmt.Sprintf("%d of %d monitors are up", up, total)
 	switch {
 	case total == 0:
-		return headline{Lead: "Nothing to watch yet", State: "empty", Note: "Add a website, port or domain to start"}
+		return headline{Lead: "No monitors yet", State: "empty", Note: "Add a website, port or domain to start"}
 	case checked == 0:
 		return headline{Word: "Waiting", Tail: " for the first checks", State: "waiting", Note: "Results show up after the first round of checks"}
 	case up+down+degraded == 0:

@@ -47,15 +47,15 @@ func toWayCard(s connection.Status, now time.Time) *wayCard {
 	c.Set += fmt.Sprint(" ", at.UnixNano(), c.Checked) // It says "today", and that changes at midnight.
 	switch {
 	case way.Ping == 0:
-		c.Lead, c.Note = "No answer", server.Name()+" didn't answer. You can still see how far it got."
+		c.Lead, c.Note = "No answer", server.Name()+" didn't answer. You can still see how far your traffic got."
 	case way.Detour():
-		c.Lead, c.State = "It takes a detour", "degraded"
-		c.Note = fmt.Sprintf("%s, but only %s to another server in %s. Your provider usually chooses the route, so send them this result.", shortTime(way.Ping), shortTime(way.NearPing), server.City)
+		c.Lead, c.State = "Your traffic takes a detour", "degraded"
+		c.Note = fmt.Sprintf("Your ping is %s, but only %s to another server in %s. Your provider usually chooses the route, so send them this result.", shortTime(way.Ping), shortTime(way.NearPing), server.City)
 	case way.NearPing == 0:
 		c.Lead, c.Note = "Nothing to compare with", "No other server in "+server.City+" answered, so CrayonKat can't tell if there's a shorter route."
 	default:
 		c.Lead, c.State = "No detour", "up"
-		c.Note = fmt.Sprintf("%s, and %s to another server in %s.", shortTime(way.Ping), shortTime(way.NearPing), server.City)
+		c.Note = fmt.Sprintf("Your ping is %s, and %s to another server in %s.", shortTime(way.Ping), shortTime(way.NearPing), server.City)
 	}
 	c.Rows = wayRows(way)
 	c.Copy = wayText(way, c.Rows, at)
@@ -138,7 +138,7 @@ func (a *admin) checkWay(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The network or the list of servers just changed. Try again.", http.StatusConflict)
 	case err != nil:
 		slog.Error("check the way to a game server", "err", err)
-		http.Error(w, "That didn't work. Details are in CrayonKat's log.", http.StatusInternalServerError)
+		http.Error(w, "Something went wrong. Details are in CrayonKat's log.", http.StatusInternalServerError)
 	default:
 		http.Redirect(w, r, "/admin/connection", http.StatusSeeOther)
 	}

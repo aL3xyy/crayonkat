@@ -328,7 +328,7 @@ func (s *Switch) choices(c card) []Choice {
 		if six := only6(own); c.only6 && len(six) > 0 {
 			own = six
 		}
-		list = append(list, Choice{ID: Own, Name: "Your own", About: "Set in Windows before", Addrs: addrsOf(own)})
+		list = append(list, Choice{ID: Own, Name: "Your own", About: "Previously set in Windows", Addrs: addrsOf(own)})
 	}
 	for i := range list {
 		list[i].On = list[i].ID == now

@@ -69,7 +69,7 @@ var (
 	// ErrBusy means it does something else already.
 	ErrBusy = errors.New("CrayonKat is still working on the last change. Try again in a moment")
 	// ErrTestBreak means the test server said when to come back.
-	ErrTestBreak = errors.New("the test server has had too many tests from this network. Try again later")
+	ErrTestBreak = errors.New("there were too many speed tests from this network. Try again later")
 	// ErrStopped means the helper ended by itself.
 	ErrStopped = errors.New("combining your connections stopped. Your normal connection is back. Details are in crayonkat.log")
 )

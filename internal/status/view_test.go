@@ -70,7 +70,7 @@ func TestHeadline(t *testing.T) {
 		snap []MonitorStatus
 		want headline
 	}{
-		{"no monitors", nil, headline{Lead: "Nothing to watch yet", State: "empty", Note: "Add a website, port or domain to start"}},
+		{"no monitors", nil, headline{Lead: "No monitors yet", State: "empty", Note: "Add a website, port or domain to start"}},
 		{"nothing checked yet", []MonitorStatus{mon("a"), mon("b")},
 			headline{Word: "Waiting", Tail: " for the first checks", State: "waiting", Note: "Results show up after the first round of checks"}},
 		// Only the latest check counts: a past failure is history, not now.
@@ -148,7 +148,7 @@ func TestBuildRow(t *testing.T) {
 		// "Up for over 2 min" heads the details page.
 		{"up", mon(Check{Status: up, StatusCode: 200, Latency: 212 * time.Millisecond}), "up", "Up", "212 ms", "", "for over 2 min", "200 OK"},
 		{"slow", mon(Check{Status: degraded, Reason: probe.ReasonSlow, StatusCode: 200, Latency: 10400 * time.Millisecond}),
-			"degraded", "Slow", "10.4 s", "Answered, but took 10.4 s.", "for over 2 min", "200 OK"},
+			"degraded", "Slow", "10.4 s", "It answered, but took 10.4 s.", "for over 2 min", "200 OK"},
 		// For DOWN and UNKNOWN the latency is only how long it took to give
 		// up, so it's not shown as if it were the site's speed.
 		{"down", mon(Check{Status: down, Reason: probe.ReasonTimeout, Latency: 15 * time.Second}),

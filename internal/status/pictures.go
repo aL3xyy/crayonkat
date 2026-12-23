@@ -67,14 +67,14 @@ func cleanPicture(raw []byte) ([]byte, error) {
 	// The size comes first, from the header alone, before unpacking anything.
 	size, _, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil {
-		return nil, errors.New("not a picture CrayonKat can read, try a PNG or JPEG")
+		return nil, errors.New("CrayonKat can't open this picture. Choose a PNG, JPEG or GIF file")
 	}
 	if size.Width > maxPictureSide || size.Height > maxPictureSide {
-		return nil, fmt.Errorf("too big, at most %d × %d pixels", maxPictureSide, maxPictureSide)
+		return nil, fmt.Errorf("this picture is too big. It can have at most %d × %d pixels", maxPictureSide, maxPictureSide)
 	}
 	img, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
-		return nil, errors.New("this picture is damaged, try another one")
+		return nil, errors.New("this picture is damaged. Choose another one")
 	}
 	var out bytes.Buffer
 	if err := png.Encode(&out, img); err != nil {

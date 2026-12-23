@@ -59,7 +59,7 @@ func TestSettingsMenu(t *testing.T) {
 			want: []string{"Couldn&#39;t check · 3m ago"}, dontWant: []string{"no such host"}},
 		// A fake list is worth saying out loud, not just "couldn't check".
 		{name: "bad signature", updates: &fakeUpdates{status: update.Status{On: true, Checked: checked, Err: fmt.Errorf("check: %w", update.ErrSignature)}},
-			want: []string{"Couldn&#39;t confirm the update is genuine"}},
+			want: []string{"The update couldn&#39;t be verified"}},
 		// A build between tags never looks, so there's nothing to switch.
 		{name: "not a release", updates: nil,
 			want: []string{"This version doesn't check for updates"}, dontWant: []string{"Check now", `action="/admin/updates"`, "<dialog"}},
@@ -262,13 +262,13 @@ func TestInstallButton(t *testing.T) {
 		{name: "downloading", install: &fakeInstall{now: update.Progress{State: update.Downloading, Version: "v0.2.0", Percent: 40}},
 			want: []string{busy, "Downloading 0.2.0 Beta… 40%", "disabled>Install"}, dontWant: []string{instead}},
 		{name: "went back", install: failed("v0.2.0", update.ErrWentBack),
-			want: []string{button, "0.2.0 Beta didn&#39;t start, so your old version is back", instead}, dontWant: []string{busy}},
+			want: []string{button, "0.2.0 Beta didn&#39;t start, so CrayonKat went back to your previous version", instead}, dontWant: []string{busy}},
 		{name: "wrong file", install: failed("v0.2.0", fmt.Errorf("x: %w", update.ErrWrongFile)),
 			want: []string{"didn&#39;t match the released file, so it was deleted", instead}},
 		{name: "not allowed", install: failed("v0.2.0", &fs.PathError{Op: "open", Path: "secret", Err: fs.ErrPermission}),
 			want: []string{"doesn&#39;t have permission to change its own folder", instead}, dontWant: []string{"secret"}},
 		{name: "something else", install: failed("v0.2.0", errors.New("dial tcp: oh no")),
-			want: []string{"Couldn&#39;t install 0.2.0 Beta", instead}, dontWant: []string{"oh no"}},
+			want: []string{"0.2.0 Beta couldn&#39;t be installed", instead}, dontWant: []string{"oh no"}},
 		// v0.1.9 not starting says nothing about v0.2.0.
 		{name: "an older one went back", install: failed("v0.1.9", update.ErrWentBack),
 			want: []string{button, "0.2.0 Beta is available"}, dontWant: []string{"0.1.9", instead}},

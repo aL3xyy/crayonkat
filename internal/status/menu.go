@@ -161,7 +161,7 @@ func (a *admin) pinPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("save menu setting", "err", err)
-		http.Error(w, "couldn't save the change: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Your change couldn't be saved: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, backTo(r), http.StatusSeeOther)

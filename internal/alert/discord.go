@@ -32,7 +32,7 @@ func NewDiscord(webhook string) (*Discord, error) {
 	m := webhookShape.FindStringSubmatch(webhook)
 	if m == nil {
 		// Without the link: whoever has it can write to the channel.
-		return nil, &InvalidError{"webhook", errors.New("the Discord webhook link is missing or incomplete, it looks like https://discord.com/api/webhooks/123/abc")}
+		return nil, &InvalidError{"webhook", errors.New("the Discord webhook link is missing or incomplete. It should look like https://discord.com/api/webhooks/123/abc")}
 	}
 	return &Discord{path: m[1], secret: m[2]}, nil
 }

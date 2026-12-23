@@ -90,14 +90,14 @@ func toPlayedRow(s connection.Session, start, now time.Time, measuring bool) pla
 		row.Spikes = fmt.Sprint(s.Spikes)
 		row.Causes = causesText(s.Causes)
 		if s.Detour.Ping > 0 {
-			row.Detour = fmt.Sprintf("%s, while another server in the city had %s", shortTime(s.Detour.Ping), shortTime(s.Detour.NearPing))
+			row.Detour = fmt.Sprintf("Your ping was %s. Another server in the same city had %s.", shortTime(s.Detour.Ping), shortTime(s.Detour.NearPing))
 		}
 	}
 	return row
 }
 
-// causesText sums up what the spikes of a game looked like, the most common
-// first.
+// causesText says what probably caused the spikes of a game, the most common
+// cause first. "Probably", because it's a guess.
 func causesText(c connection.SpikeCauses) string {
 	type cause struct {
 		n    int
@@ -107,35 +107,31 @@ func causesText(c connection.SpikeCauses) string {
 		{c.WiFi, "your WiFi"},
 		{c.Home, "your router or cable"},
 		{c.Provider, "your provider"},
-		{c.HomeOrProvider, "your home or your provider"},
+		{c.HomeOrProvider, "your home network or your provider"},
 		{c.GameServer, "the route to the server"},
 	}
-	list = slices.DeleteFunc(list, func(c cause) bool { return c.n == 0 })
 	slices.SortStableFunc(list, func(a, b cause) int { return b.n - a.n })
-	var parts []string
-	for i, c := range list {
-		verb := " like "
-		if i == 0 {
-			verb = " look like "
-			if c.n == 1 {
-				verb = " looks like "
-			}
+	for i := range list {
+		list[i].what = "probably caused by " + list[i].what
+	}
+	list = append(list, cause{c.TooShort, "too short to find the cause"}) // Always last, it's no cause.
+	list = slices.DeleteFunc(list, func(c cause) bool { return c.n == 0 })
+
+	if len(list) == 1 {
+		if list[0].n == 1 {
+			return "It was " + list[0].what + "."
 		}
-		parts = append(parts, fmt.Sprint(c.n, verb, c.what))
+		return "All were " + list[0].what + "."
 	}
-	switch {
-	case c.TooShort > 0 && len(parts) > 0:
-		parts = append(parts, fmt.Sprint(c.TooShort, " too short to tell"))
-	case c.TooShort == 1:
-		return "Too short to tell why"
-	case c.TooShort > 1:
-		return "All too short to tell why"
-	case len(list) == 1 && list[0].n == 1:
-		return "Looks like " + list[0].what
-	case len(list) == 1:
-		return "All look like " + list[0].what
+	var parts []string
+	for _, c := range list {
+		verb := "were"
+		if c.n == 1 {
+			verb = "was"
+		}
+		parts = append(parts, fmt.Sprintf("%d %s %s.", c.n, verb, c.what))
 	}
-	return strings.Join(parts, ", ")
+	return strings.Join(parts, " ")
 }
 
 // lossText has a digit more than the boxes. Over hours, 0.3% are many pings,
@@ -172,7 +168,7 @@ func (p connectionPage) PlayedSet() string {
 func (a *admin) followGames(w http.ResponseWriter, r *http.Request) {
 	if err := a.connection.SetFollow(r.PostFormValue("on") == "1"); err != nil {
 		slog.Error("save game setting", "err", err)
-		http.Error(w, "Couldn't save the change: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Your change couldn't be saved: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, "/admin/connection", http.StatusSeeOther)

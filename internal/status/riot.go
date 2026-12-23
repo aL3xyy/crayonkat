@@ -48,7 +48,7 @@ func (a *admin) riotNotices(list []connection.Box) []riotNotice {
 		case n.Planned:
 			v.Word = "Planned"
 		case n.Level == riot.Critical:
-			v.State, v.Word = "down", "Big problem"
+			v.State, v.Word = "down", "Major problem"
 		case n.Level == riot.Warning:
 			v.State, v.Word = "degraded", "Problem"
 		}

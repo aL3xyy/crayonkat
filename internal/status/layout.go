@@ -153,7 +153,7 @@ func (m *Menu) Arrange(rows [][]string) error {
 func (a *admin) arrange(w http.ResponseWriter, r *http.Request) {
 	if err := a.menu.Arrange(splitLayout(r.PostFormValue("rows"))); err != nil {
 		slog.Error("save layout", "err", err)
-		http.Error(w, "couldn't save the layout", http.StatusInternalServerError)
+		http.Error(w, "The layout couldn't be saved.", http.StatusInternalServerError)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

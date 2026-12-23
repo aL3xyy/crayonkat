@@ -103,11 +103,11 @@ func wordOf(s probe.Status, r probe.Reason) string {
 var reasonWords = map[probe.Reason]string{
 	probe.ReasonTimeout:            "There was no answer in time.",
 	probe.ReasonRefused:            "The connection was refused. Nothing answers on that port.",
-	probe.ReasonReset:              "The connection was cut off mid-way.",
+	probe.ReasonReset:              "The connection was interrupted.",
 	probe.ReasonDNS:                "The address for this name couldn't be found.",
 	probe.ReasonTLS:                "The certificate isn't valid. It's expired, untrusted or for another name.",
 	probe.ReasonUnexpectedRedirect: "The website redirected to another one.",
-	probe.ReasonTextMissing:        "Answered, but the text that should be on the page is missing.",
+	probe.ReasonTextMissing:        "The website answered, but the expected text is missing.",
 	probe.ReasonCertExpiring:       "The certificate expires soon.",
 	probe.ReasonRateLimited:        "The website is limiting requests (429), so this check can't tell if it's up.",
 	probe.ReasonCanceled:           "The check was stopped before it finished.",
@@ -120,11 +120,11 @@ var reasonWords = map[probe.Reason]string{
 func reasonText(c Check) string {
 	switch c.Reason {
 	case probe.ReasonHTTPStatus:
-		return fmt.Sprintf("Answered with an error: %d %s.", c.StatusCode, http.StatusText(c.StatusCode))
+		return fmt.Sprintf("The website answered with an error: %d %s.", c.StatusCode, http.StatusText(c.StatusCode))
 	case probe.ReasonWrongStatus:
-		return fmt.Sprintf("Answered with %d %s, not with the expected code.", c.StatusCode, http.StatusText(c.StatusCode))
+		return fmt.Sprintf("The website answered with %d %s, which isn't the expected code.", c.StatusCode, http.StatusText(c.StatusCode))
 	case probe.ReasonSlow:
-		return "Answered, but took " + fmtLatency(c.Latency) + "."
+		return "It answered, but took " + fmtLatency(c.Latency) + "."
 	}
 	if w, ok := reasonWords[c.Reason]; ok {
 		return w
