@@ -48,8 +48,8 @@ const (
 	// How long a name, a text and a filled in text can be. A text that has
 	// every placeholder once always fits.
 	maxName, maxText, maxLine = 40, 200, 250
-	// Discord takes 2,000 and Telegram 4,096, counted like size does. The
-	// rest is for the empty lines between the groups.
+	// Discord takes 2,000 and Telegram 4,096, counted like size does, and
+	// Slack more. The rest is for the empty lines between the groups.
 	maxMessage = 1990
 	// What the certificates get of that when there's other news too. Their
 	// lines are shorter than the ones people can write themselves.

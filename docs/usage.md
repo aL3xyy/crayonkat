@@ -128,9 +128,10 @@ Results are saved in `crayonkat.db`, next to the monitors file, or wherever `-db
 
 ## Alerts
 
-CrayonKat can send a message to Discord or Telegram when a site goes down, when it's back, and before its certificate runs out. Open **Alerts** in the dashboard, pick one, and follow the steps there. **Send test message** tries it before you save. Nothing has to be restarted, and a site that's already down is reported right away.
+CrayonKat can send a message to Discord, Slack or Telegram when a site goes down, when it's back, and before its certificate runs out. Open **Alerts** in the dashboard, pick one, and follow the steps there. **Send test message** tries it before you save. Nothing has to be restarted, and a site that's already down is reported right away.
 
 - **Discord:** in the channel's settings, open Integrations → Webhooks → New Webhook, and copy its link.
+- **Slack:** make an app at [api.slack.com/apps](https://api.slack.com/apps) (Create New App), switch on Incoming Webhooks, click Add New Webhook to Workspace, pick a channel, and copy the Webhook URL. In some workspaces an admin has to allow it. Slack hasn't been tried with a real workspace yet, so please open an issue if something doesn't work.
 - **Telegram:** write `/newbot` to [@BotFather](https://t.me/BotFather) and paste the token it answers with. Then press Start in your new bot, and CrayonKat finds the chat on its own. For a group, add the bot to it and send a message starting with `/` there. Telegram hasn't been tried with a real bot yet, so please open an issue if something doesn't work.
 
 On the same page:
@@ -145,6 +146,12 @@ The details are saved in `crayonkat-alerts.json`, next to the monitors file. On 
 
 ```
 CRAYONKAT_DISCORD_WEBHOOK=https://discord.com/api/webhooks/…
+```
+
+or
+
+```
+CRAYONKAT_SLACK_WEBHOOK=https://hooks.slack.com/services/…
 ```
 
 or
@@ -171,7 +178,7 @@ The log says `alerts on` when the channel answers. Settings that can't be right 
 - **Certificate:** 14, 7, 3 and 1 days before it runs out, once each, for `https://` and `tls://` sites. A site you add with 5 days left gets one message right away, then the ones for 3 and 1. A renewed certificate starts over. Certificates that are only valid for a few days get warnings every time, because they're always close to the end.
 - Sites that go down within a few seconds share one message, with a line for each.
 - Messages have the site's name, never its address.
-- If Discord or Telegram can't be reached, CrayonKat tries again until it works, and the Alerts page says why it didn't. If the site is back by then, you get one message that says it was down.
+- If Discord, Slack or Telegram can't be reached, CrayonKat tries again until it works, and the Alerts page says why it didn't. If the site is back by then, you get one message that says it was down.
 - A restart doesn't repeat an alert. After a crash, one can arrive twice.
 - If the machine or its internet is off, no alert can get out. CrayonKat can't report its own outage.
 

@@ -21,16 +21,16 @@ import (
 const alertTimeout = 8 * time.Second
 
 // channelNames is how the pages call each channel.
-var channelNames = map[string]string{alert.OnDiscord: "Discord", alert.OnTelegram: "Telegram"}
+var channelNames = map[string]string{alert.OnDiscord: "Discord", alert.OnSlack: "Slack", alert.OnTelegram: "Telegram"}
 
 type alertsPage struct {
 	Nav     nav
 	FromEnv bool
 	Failing string // why the last alert couldn't be sent
 
-	On                string // name of the channel in use, or empty
-	Paused            bool
-	Discord, Telegram channelRow
+	On                       string // name of the channel in use, or empty
+	Paused                   bool
+	Discord, Slack, Telegram channelRow
 
 	// Form is what the fields show: what's saved without the secrets, or what
 	// was just typed.
@@ -89,7 +89,7 @@ func (a *admin) alertsPage(w http.ResponseWriter, r *http.Request) {
 func (a *admin) renderAlerts(w http.ResponseWriter, r *http.Request, ans answer, code int) {
 	saved := a.alerts.Settings()
 	form := saved
-	form.Discord.Webhook, form.Telegram.Token = "", "" // Never sent to the browser.
+	form.Discord.Webhook, form.Slack.Webhook, form.Telegram.Token = "", "", "" // Never sent to the browser.
 	typedAlerts(r)(&form)
 	row := func(id string) channelRow {
 		return channelRow{
@@ -102,7 +102,7 @@ func (a *admin) renderAlerts(w http.ResponseWriter, r *http.Request, ans answer,
 	p := alertsPage{
 		Nav: a.nav(r, "alerts"), FromEnv: a.alerts.FromEnv,
 		On: channelNames[saved.Channel], Paused: saved.Paused,
-		Discord: row(alert.OnDiscord), Telegram: row(alert.OnTelegram),
+		Discord: row(alert.OnDiscord), Slack: row(alert.OnSlack), Telegram: row(alert.OnTelegram),
 		Form: form, Standard: standardTexts, Suggestions: suggestedTexts,
 		InTexts: r.PostForm.Has("down"), answer: ans,
 	}
@@ -128,10 +128,12 @@ func typedAlerts(r *http.Request) func(*alert.Settings) {
 			return
 		}
 		s.Channel = channel
-		// The other channel's fields are hidden, so they're left alone.
+		// The other channels' fields are hidden, so they're left alone.
 		switch channel {
 		case alert.OnDiscord:
 			s.Discord.Webhook = cmp.Or(field("webhook"), s.Discord.Webhook)
+		case alert.OnSlack:
+			s.Slack.Webhook = cmp.Or(field("slack"), s.Slack.Webhook)
 		case alert.OnTelegram:
 			s.Telegram.Token = cmp.Or(field("token"), s.Telegram.Token)
 			s.Telegram.Chat = field("chat")

@@ -15,6 +15,7 @@ import (
 
 const (
 	testHook  = "https://discord.com/api/webhooks/123/hook-secret"
+	testSlack = "https://hooks.slack.com/services/T000/B000/slackSecret"
 	testToken = "123456:token-secret"
 )
 
@@ -33,6 +34,7 @@ func newTestControl(t *testing.T, webhook string) *alert.Control {
 	t.Setenv("CRAYONKAT_TELEGRAM_TOKEN", "")
 	t.Setenv("CRAYONKAT_TELEGRAM_CHAT_ID", "")
 	t.Setenv("CRAYONKAT_DISCORD_WEBHOOK", webhook)
+	t.Setenv("CRAYONKAT_SLACK_WEBHOOK", "")
 	a := alert.Start(t.Context(), func(history.OutageID, history.AlertKind) {}, func(history.CertEvent) {})
 	t.Cleanup(func() { a.Stop(t.Context()) })
 	c, err := alert.NewControl(a, filepath.Join(t.TempDir(), "alerts.json"))
@@ -78,6 +80,32 @@ func TestAlertsSave(t *testing.T) {
 	}
 	if body := do(h, "GET", "/admin/alerts", nil).Body.String(); !strings.Contains(body, `value="{name}!"`) {
 		t.Error("the page doesn't show the own text")
+	}
+}
+
+func TestAlertsSlack(t *testing.T) {
+	h, c := alertServer(t, "")
+	save := func(form url.Values) {
+		t.Helper()
+		if rec := do(h, "POST", "/admin/alerts", form); rec.Code != http.StatusSeeOther {
+			t.Fatalf("save = %d\n%s", rec.Code, rec.Body)
+		}
+	}
+	save(url.Values{"channel": {"slack"}, "slack": {testSlack}, "webhook": {"half typed"}})
+	save(url.Values{"channel": {"slack"}, "slack": {""}}) // Keeps the saved one.
+	want := alert.Settings{Channel: "slack", Slack: alert.SlackSettings{Webhook: testSlack}}
+	if c.Settings() != want {
+		t.Errorf("settings = %+v, want %+v", c.Settings(), want)
+	}
+	body := do(h, "GET", "/admin/alerts", nil).Body.String()
+	if !strings.Contains(body, "</i>On, Slack<") {
+		t.Error("the page doesn't say that alerts go to Slack")
+	}
+	if strings.Contains(body, "slackSecret") {
+		t.Error("the page shows the saved link")
+	}
+	if do(h, "POST", "/admin/alerts/remove", url.Values{"channel": {"slack"}}); c.Settings() != (alert.Settings{}) {
+		t.Errorf("removed = %+v, want nothing left", c.Settings())
 	}
 }
 
@@ -128,6 +156,7 @@ func TestAlertsRefused(t *testing.T) {
 		keeps      string
 	}{
 		{"bad webhook", "/admin/alerts", url.Values{"channel": {"discord"}, "webhook": {"https://evil.example/x"}}, "webhook", "https://evil.example/x"},
+		{"bad slack link", "/admin/alerts", url.Values{"channel": {"slack"}, "slack": {testHook}}, "slack", testHook},
 		{"no token", "/admin/alerts/test", url.Values{"channel": {"telegram"}, "chat": {"42"}}, "token", "42"},
 		{"no chat", "/admin/alerts", url.Values{"channel": {"telegram"}, "token": {testToken}}, "chat", testToken},
 		{"unknown channel", "/admin/alerts", url.Values{"channel": {"pigeon"}}, "", "pigeon"},

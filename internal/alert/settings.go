@@ -18,6 +18,7 @@ import (
 // The channels alerts can go to.
 const (
 	OnDiscord  = "discord"
+	OnSlack    = "slack"
 	OnTelegram = "telegram"
 )
 
@@ -27,6 +28,7 @@ type Settings struct {
 	Channel  string           `json:"channel"` // The one in use, or empty for none.
 	Paused   bool             `json:"paused,omitzero"`
 	Discord  DiscordSettings  `json:"discord,omitzero"`
+	Slack    SlackSettings    `json:"slack,omitzero"`
 	Telegram TelegramSettings `json:"telegram,omitzero"`
 	Messages Messages         `json:"messages,omitzero"`
 }
@@ -36,6 +38,8 @@ func (s Settings) Saved(channel string) bool {
 	switch channel {
 	case OnDiscord:
 		return s.Discord != DiscordSettings{}
+	case OnSlack:
+		return s.Slack != SlackSettings{}
 	case OnTelegram:
 		return s.Telegram != TelegramSettings{}
 	}
@@ -49,6 +53,8 @@ func (s *Settings) Forget(channel string) {
 	switch channel {
 	case OnDiscord:
 		s.Discord = DiscordSettings{}
+	case OnSlack:
+		s.Slack = SlackSettings{}
 	case OnTelegram:
 		s.Telegram = TelegramSettings{}
 	}
@@ -59,6 +65,11 @@ func (s *Settings) Forget(channel string) {
 
 // DiscordSettings are what NewDiscord takes.
 type DiscordSettings struct {
+	Webhook string `json:"webhook"`
+}
+
+// SlackSettings are what NewSlack takes.
+type SlackSettings struct {
 	Webhook string `json:"webhook"`
 }
 
@@ -86,6 +97,12 @@ func (s Settings) channel() (Channel, error) {
 			return nil, err
 		}
 		return d, nil
+	case OnSlack:
+		sl, err := NewSlack(s.Slack.Webhook)
+		if err != nil {
+			return nil, err
+		}
+		return sl, nil
 	case OnTelegram:
 		t, err := NewTelegram(s.Telegram.Token, s.Telegram.Chat)
 		if err != nil {
@@ -103,6 +120,7 @@ const (
 	envToken   = "CRAYONKAT_TELEGRAM_TOKEN"
 	envChat    = "CRAYONKAT_TELEGRAM_CHAT_ID"
 	envWebhook = "CRAYONKAT_DISCORD_WEBHOOK"
+	envSlack   = "CRAYONKAT_SLACK_WEBHOOK"
 )
 
 // fromEnv returns the settings from the environment. Channel is empty when
@@ -110,16 +128,17 @@ const (
 func fromEnv() (Settings, error) {
 	s := Settings{
 		Discord:  DiscordSettings{os.Getenv(envWebhook)},
+		Slack:    SlackSettings{os.Getenv(envSlack)},
 		Telegram: TelegramSettings{os.Getenv(envToken), os.Getenv(envChat)},
 	}
-	discord, telegram := s.Discord != DiscordSettings{}, s.Telegram != TelegramSettings{}
-	switch {
-	case discord && telegram:
-		return s, fmt.Errorf("set either %s or the two for Telegram, not all", envWebhook)
-	case discord:
-		s.Channel = OnDiscord
-	case telegram:
-		s.Channel = OnTelegram
+	for _, ch := range []string{OnDiscord, OnSlack, OnTelegram} {
+		if !s.Saved(ch) {
+			continue
+		}
+		if s.Channel != "" {
+			return s, fmt.Errorf("alerts can go to only one channel, but the environment variables are set for %s and %s", s.Channel, ch)
+		}
+		s.Channel = ch
 	}
 	return s, nil
 }
