@@ -19,7 +19,10 @@ test('a DNS typed in is in the list after a reload, and can be removed', async (
   await v4.fill('192.168.1.3');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   const row = page.getByRole('radio', { name: /Home/ });
-  await expect(row).toBeFocused();
+  await expect(row).toBeVisible();
+  // With a VPN or a traffic mode on, nobody can choose a DNS, and a button
+  // that's off can't be focused. The CI has neither, so it always looks.
+  if (process.env.CI || await row.isEnabled()) await expect(row).toBeFocused();
   await page.reload();
   await expect(row).toHaveAccessibleDescription(/192\.168\.1\.3.*Only works on the network it belongs to/);
 
