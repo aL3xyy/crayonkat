@@ -2,6 +2,16 @@
 
 The points of a version show up in the update popup, so keep them short, in plain words and without formatting.
 
+## v0.6.3
+
+- Added the ping to your provider's own network, to show whether a delay starts there or further along the route
+- Added who answers the internet ping, Cloudflare with its city or Google, with a link to switch between the two
+- Added an explanation of why speed tests can show different results
+- Added the model of your router and the name of your WiFi network, if they are available
+- Added details about the selected game server, including who runs it and its IP address
+- Improved the DNS page, which now shows when Cloudflare, Google or Quad9 answers your lookups
+- Fixed the internet ping, which could stay with a different service after an outage
+
 ## v0.6.2
 
 - Fixed the traffic modes with DNS over TLS and DNS over HTTPS, which turned themselves off after a few seconds
