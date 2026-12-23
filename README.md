@@ -75,6 +75,8 @@ When a game lags, the **Connection** page shows whether it's your WiFi, your pro
 - **After a match** you see your ping, the spikes and what probably caused them.
 - **Over time** you get a chart of the last 30 days, the best time to play and a log of internet outages.
 - **Check for a detour** when a server is slower than it should be, and copy the result for your provider.
+- **Where a delay starts:** it shows the ping to your provider's own network next to the ping to Cloudflare or Google. You can switch between the two.
+- **Details:** your router's model and the name of your WiFi, if they're available, and who runs the game server, with its IP address.
 - **VPN and DNS:** it says if your traffic goes through a VPN, like Cloudflare WARP, and which DNS you use.
 - **Your layout:** drag the cards where you want them.
 
@@ -102,7 +104,7 @@ Uptime over 24 hours, 7 days and 30 days, every outage with its length and reaso
 
 #### Encrypted DNS
 
-On Windows, the **DNS** page switches to Cloudflare, Google, Quad9 or one you add yourself. Lookups to the first three can be encrypted, over HTTPS or TLS. It compares how fast they answer, clears the DNS cache, and one click puts back what you had ([how](docs/usage.md#dns)).
+On Windows, the **DNS** page switches to Cloudflare, Google, Quad9 or one you add yourself. Lookups to the first three can be encrypted, over HTTPS or TLS. The page shows which of them answers your lookups. It compares how fast they are, clears the DNS cache, and one click puts back what you had ([how](docs/usage.md#dns)).
 
 It can also send all your traffic through Cloudflare's free WARP network, or only the programs you choose over a local proxy. You don't need their app for that ([how](docs/usage.md#traffic-through-cloudflare)).
 
@@ -155,7 +157,7 @@ CrayonKat is early, but it works today. Coming next:
 
 ## License and thanks
 
-The names and logos of games belong to their owners. They only show which game a server is for, and CrayonKat has nothing to do with the companies behind them.
+The names and logos of games and companies belong to their owners. They only show which game a server is for or which service is used, and CrayonKat has nothing to do with the companies behind them.
 
 Net Fusion, the page that uses all your internet connections at once, runs on the engine of [net-merge](https://github.com/net-merge/net-merge) by Rohit Mahto. Thank you! It's MIT licensed too, and its driver is [Wintun](https://www.wintun.net) from the WireGuard project.
 
