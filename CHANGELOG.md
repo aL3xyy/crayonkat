@@ -2,6 +2,13 @@
 
 The points of a version show up in the update popup, so keep them short, in plain words and without formatting.
 
+## v0.6.1
+
+- Improved security, so other Windows accounts on the same PC can no longer open your Dashboard
+- Fixed IPv6 traffic being able to bypass Cloudflare while a traffic mode is on
+- Fixed the DNS page on networks that only support IPv6
+- Improved the traffic modes, which now explain when they cannot start because the network has no IPv4
+
 ## v0.6.0
 
 - Added ntfy as an alert channel, to receive alerts as push notifications on your phone
