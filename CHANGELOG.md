@@ -2,6 +2,12 @@
 
 The points of a version show up in the update popup, so keep them short, in plain words and without formatting.
 
+## v0.6.4
+
+- Added switches to the menu of the icon next to the clock, for protection, DNS server, Net Fusion, connection monitoring and alerts
+- Added a message that tells you whether a change to protection, DNS or Net Fusion from this menu worked
+- Improved the texts throughout the app, which are now clearer and easier to understand
+
 ## v0.6.3
 
 - Added the ping to your provider's own network, to show whether a delay starts there or further along the route
