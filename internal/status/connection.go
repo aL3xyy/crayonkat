@@ -183,16 +183,16 @@ func verdictText(s connection.Status) (lead, word, tail, note string) {
 	case connection.NoConnection:
 		return "This computer has ", "no network", "", "Check that WiFi is on, or that the cable is plugged in."
 	case connection.Home:
-		return "It looks like ", "your home network", "", "Even your own router has trouble answering. Try a cable, or move closer to it."
+		return "The problem is likely ", "your home network", "", "Even your own router has trouble answering. Try a cable, or move closer to it."
 	case connection.HomeOrProvider:
-		return "It looks like ", "your home or your provider", "", "Your router can't be measured, so it could be either of the two."
+		return "The problem is likely ", "your home or your provider", "", "Your router can't be measured, so it could be either of the two."
 	case connection.Provider:
-		return "It looks like ", "your provider", "", "Your router answers fine, the internet behind it doesn't. Another device using up the line looks the same."
+		return "The problem is likely ", "your provider", "", "Your router is fine, but the internet behind it has trouble. Another device using a lot of data can cause this too."
 	case connection.GameServer:
-		return "It looks like ", "the way to " + s.Game.Server.Name(), "", "Your router and the internet are fine. Another server may be better right now."
+		return "The problem is likely ", "the route to " + s.Game.Server.Name(), "", "Your router and the internet are fine. Another server may be better right now."
 	}
 	if s.Internet.Err != nil {
-		return "Can't measure right now", "", "", "That's a problem in CrayonKat, not in your connection. The reason is in its log."
+		return "Can't measure right now", "", "", "This is a problem with CrayonKat, not your connection. Details are in its log."
 	}
 	return "Measuring your connection", "", "", "This takes a few seconds."
 }
@@ -217,10 +217,10 @@ func inTime(s connection.Status) string {
 		if names[0] == "internet" {
 			names[0] = "the internet"
 		}
-		return upperFirst(names[0]) + " answers in time."
+		return upperFirst(names[0]) + " is responding normally."
 	}
 	last := len(names) - 1
-	return upperFirst(strings.Join(names[:last], ", ")) + " and " + names[last] + " answer in time."
+	return upperFirst(strings.Join(names[:last], ", ")) + " and " + names[last] + " are responding normally."
 }
 
 func upperFirst(s string) string {
@@ -527,14 +527,14 @@ func (a *admin) testGame(w http.ResponseWriter, r *http.Request) {
 	case r.Context().Err() != nil:
 		return // The window was closed.
 	case errors.Is(err, connection.ErrBusy):
-		http.Error(w, "The servers are being pinged already. Try again in a few seconds.", http.StatusConflict)
+		http.Error(w, "Another test is running. Try again in a few seconds.", http.StatusConflict)
 		return
 	case errors.Is(err, connection.ErrNoneAnswered):
-		http.Error(w, "None of the "+game+" places answered. Is the internet working?", http.StatusBadGateway)
+		http.Error(w, "None of the "+game+" servers answered. Check your internet connection.", http.StatusBadGateway)
 		return
 	case err != nil:
 		slog.Error("test a game", "game", game, "err", err)
-		http.Error(w, "The test didn't work. The reason is in CrayonKat's log.", http.StatusInternalServerError)
+		http.Error(w, "The test didn't work. Details are in CrayonKat's log.", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -557,11 +557,11 @@ func testView(trials []connection.Trial, cause connection.Cause) testResult {
 	res.Best = res.All[0]
 	switch {
 	case cause == connection.NoConnection:
-		res.Note = "This computer has no network right now, so this says nothing about the servers."
+		res.Note = "This computer has no network right now, so this result doesn't say anything about the servers."
 	case cause == connection.Home, cause == connection.HomeOrProvider, cause == connection.Provider:
 		res.Note = "Your own connection has trouble right now, so every server looks worse than it is."
 	default:
-		res.Note = "The best place for you right now."
+		res.Note = "This is your best server right now."
 	}
 	return res
 }

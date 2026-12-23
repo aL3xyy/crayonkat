@@ -273,7 +273,7 @@ func (c *Control) Failing() error { return c.alerter.Failing() }
 // what it's about.
 func (c *Control) Update(change func(*Settings)) error {
 	if c.FromEnv {
-		return errors.New("the alert settings are environment variables, change them there")
+		return errors.New("alerts are set up with environment variables, so change them there")
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -321,13 +321,13 @@ func (c *Control) Test(ctx context.Context, change func(*Settings)) error {
 		return err
 	}
 	if ch == nil {
-		return errors.New("there's nowhere to send it yet, set up a channel first")
+		return errors.New("set up a channel first, so there's somewhere to send the test")
 	}
 	now := time.Now()
 	site := history.OutageEvent{Name: "Example site", Start: now.Add(-12 * time.Minute), Reason: probe.ReasonTimeout}
 	back := site
 	back.End, back.DownSent = now, true
 	due := Due{Outages: []history.OutageEvent{site, back}}
-	text := "👋 Test from CrayonKat, nothing is wrong. Alerts look like this:\n\n" + s.Messages.about(due, now)
+	text := "This is a test from CrayonKat. Nothing is wrong. Alerts look like this:\n\n" + s.Messages.about(due, now)
 	return ch.Send(ctx, Alert{Text: text, Due: due, Test: true})
 }

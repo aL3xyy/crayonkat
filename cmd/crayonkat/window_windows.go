@@ -49,7 +49,7 @@ func openWindow(ctx context.Context, page, data string, ready func(), keep *back
 		// Something has to be there to close, or CrayonKat would keep running
 		// where nobody sees it.
 		message("CrayonKat is open in your browser, at "+page+
-			"\n\nIt runs until you press OK here."+
+			"\n\nCrayonKat stops when you press OK."+
 			"\n\nTo get a window instead, install the WebView2 Runtime from Microsoft.", windows.MB_ICONINFORMATION)
 		return nil
 	}
@@ -71,7 +71,7 @@ func openWindow(ctx context.Context, page, data string, ready func(), keep *back
 	}
 	for t.stays() {
 		if keep.firstTime() {
-			t.balloon("CrayonKat is still running", "Monitoring your network in the background. Right-click the tray icon to quit.")
+			t.balloon("CrayonKat is still running", "It keeps monitoring in the background. To quit, right-click its icon next to the clock.")
 		}
 		if !t.wait() {
 			return nil

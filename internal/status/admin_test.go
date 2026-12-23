@@ -187,7 +187,7 @@ func TestAdminForms(t *testing.T) {
 		{"bad address", "POST", "/admin/monitors", form("api", "port", "no-port-here", "1m"),
 			http.StatusUnprocessableEntity, []string{"blog", "shop"}, []string{`value="no-port-here"`, `class="err"`}},
 		{"name taken", "POST", "/admin/monitors", form("shop", "dns", "x.example", "1m"),
-			http.StatusUnprocessableEntity, []string{"blog", "shop"}, []string{"already used"}},
+			http.StatusUnprocessableEntity, []string{"blog", "shop"}, []string{"already has this name"}},
 		{"bad interval", "POST", "/admin/monitors", form("api", "dns", "x.example", "soon"),
 			http.StatusUnprocessableEntity, []string{"blog", "shop"}, []string{`class="err"`}},
 		{"edit missing", "POST", "/admin/monitors/nope", form("nope", "dns", "x.example", "1m"),
@@ -362,7 +362,7 @@ func TestAdminExpect(t *testing.T) {
 		{"left over from another type", web("port", "nope", "log in"), probe.Expect{}, nil},
 		{"not a number", web("website", "ok", "log in"), probe.Expect{}, []string{`id="expect-status-err"`, `value="ok"`, `value="log in"`}},
 		{"zero", web("website", "0", ""), probe.Expect{}, []string{`id="expect-status-err"`}},
-		{"a redirect", web("website", "301", ""), probe.Expect{}, []string{`id="expect-status-err"`, "redirects are followed"}},
+		{"a redirect", web("website", "301", ""), probe.Expect{}, []string{`id="expect-status-err"`, "Redirects are followed"}},
 		// Not cut off quietly: the file would have refused it too.
 		{"space at the end", web("website", "", "log in "), probe.Expect{}, []string{`id="expect-text-err"`, `value="log in "`}},
 		{"only spaces", web("website", "", "  "), probe.Expect{}, []string{`id="expect-text-err"`}},

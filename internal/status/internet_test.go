@@ -84,14 +84,14 @@ func TestOfflineLine(t *testing.T) {
 	since := time.Now().Add(-5 * time.Minute)
 	off := &fakeInternet{status: online.Status{On: true, Offline: true, Since: since}}
 	body := do(internetServer(t, off), "GET", "/admin", nil).Body.String()
-	if want := "reach the internet since " + since.Format("15:04"); !strings.Contains(body, want) {
+	if want := "CrayonKat hasn't reached the internet since " + since.Format("15:04"); !strings.Contains(body, want) {
 		t.Errorf("dashboard is missing %q", want)
 	}
-	if body := do(internetServer(t, off), "GET", "/", nil).Body.String(); strings.Contains(body, "reach the internet") {
+	if body := do(internetServer(t, off), "GET", "/", nil).Body.String(); strings.Contains(body, "reached the internet since") {
 		t.Error("the status page shows the offline line")
 	}
 	on := &fakeInternet{status: online.Status{On: true}}
-	if body := do(internetServer(t, on), "GET", "/admin", nil).Body.String(); strings.Contains(body, "reach the internet") {
+	if body := do(internetServer(t, on), "GET", "/admin", nil).Body.String(); strings.Contains(body, "reached the internet since") {
 		t.Error("online, but the dashboard shows the offline line")
 	}
 }

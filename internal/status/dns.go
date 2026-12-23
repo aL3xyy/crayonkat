@@ -55,18 +55,18 @@ type dnsModeView struct {
 }
 
 var dnsModes = map[dns.Mode][2]string{
-	dns.Off:       {"Off", "DNS the usual way. Your provider can see which sites you look up"},
-	dns.OnlyHTTPS: {"DNS only (HTTPS)", "Rarely blocked"},
-	dns.OnlyTLS:   {"DNS only (TLS)", "Some networks block it"},
+	dns.Off:       {"Off", "Uses normal DNS. Your provider can see which sites you look up"},
+	dns.OnlyHTTPS: {"DNS only (HTTPS)", "Works on most networks"},
+	dns.OnlyTLS:   {"DNS only (TLS)", "Some networks block this"},
 }
 
 // The names are the WARP app's, because people know them from there.
 var tunnelModes = map[tunnel.Mode][2]string{
-	tunnel.AllUDP:      {"Traffic and DNS (UDP)", "The usual choice"},
-	tunnel.AllTLS:      {"Traffic and DNS (TLS)", "Lookups encrypted twice"},
-	tunnel.AllHTTPS:    {"Traffic and DNS (HTTPS)", "Lookups encrypted twice"},
-	tunnel.TrafficOnly: {"Traffic only", "Everything goes through Cloudflare, but your DNS stays what it is"},
-	tunnel.Proxy:       {"Local proxy", "Only for programs you set to " + tunnel.ProxyAddr + ", over SOCKS5 or HTTP"},
+	tunnel.AllUDP:      {"Traffic and DNS (UDP)", "UDP is the usual choice"},
+	tunnel.AllTLS:      {"Traffic and DNS (TLS)", "Your lookups are encrypted twice"},
+	tunnel.AllHTTPS:    {"Traffic and DNS (HTTPS)", "Your lookups are encrypted twice"},
+	tunnel.TrafficOnly: {"Traffic only", "Encrypts your traffic and sends it through Cloudflare. Your DNS doesn't change"},
+	tunnel.Proxy:       {"Local proxy", "Only for apps that use the proxy " + tunnel.ProxyAddr + " (SOCKS5 or HTTP)"},
 }
 
 // tunnelText is the headline while the tunnel does something.
@@ -77,11 +77,11 @@ func tunnelText(s tunnel.Status) (head, sub string) {
 	case s.State == tunnel.Stopping:
 		return "Going back to your normal connection", "This takes a few seconds."
 	case s.Quiet:
-		return "Cloudflare doesn't answer right now", "CrayonKat keeps trying. Pick Off to use your normal connection."
+		return "Cloudflare isn't responding", "CrayonKat keeps trying. Choose Off to use your normal connection."
 	case s.Mode == tunnel.Proxy:
-		return "The local proxy is on", "Set a program to " + tunnel.ProxyAddr + ", SOCKS5 or HTTP. Everything else goes the usual way."
+		return "The local proxy is on", "In an app, set the proxy to " + tunnel.ProxyAddr + " (SOCKS5 or HTTP). All other apps use your normal connection."
 	case s.Mode == tunnel.TrafficOnly:
-		return "Your traffic goes through Cloudflare", "Your provider can't see which sites you open. It may still see your lookups, because your DNS is the one you had."
+		return "Your traffic goes through Cloudflare", "Your provider can't see where your traffic goes. It may still see which sites you look up, because your DNS didn't change."
 	}
 	return "Your traffic goes through Cloudflare", "Your provider can't see which sites you open or look up."
 }
@@ -100,7 +100,7 @@ func (v *dnsView) addTunnel(d dns.Status, s tunnel.Status) {
 	// everything but the proxy.
 	ours := on && s.Mode != tunnel.Proxy
 	if ours {
-		v.Locked = "Turn off the mode above to pick another DNS server"
+		v.Locked = "To choose another DNS server, set Protection to Off first."
 		for i := range v.Modes {
 			v.Modes[i].Locked = false
 		}
@@ -116,7 +116,7 @@ func (v *dnsView) addTunnel(d dns.Status, s tunnel.Status) {
 		v.Busy = true
 	}
 	if s.State == tunnel.Connecting && s.Mode != tunnel.Proxy {
-		v.Doing = "If Windows asks, click Yes. It needs your OK to send your traffic another way."
+		v.Doing = "If Windows asks, click Yes. This lets CrayonKat change where your traffic goes."
 	}
 }
 
@@ -136,14 +136,14 @@ func dnsText(s dns.Status) (head, sub string) {
 	case s.Locked != nil:
 		return "Your DNS can't be changed right now", fusionSays(s.Locked)
 	case s.Mode == dns.Off:
-		return "Your DNS isn't encrypted", "Your provider can see which sites you look up. Pick a mode to change that."
+		return "Your DNS isn't encrypted", "Your provider can see which sites you look up. To hide them, choose DNS only or Traffic and DNS."
 	}
-	return "Your DNS is encrypted", "Your provider can't read which sites you look up anymore."
+	return "Your DNS is encrypted", "Your provider can't read which sites you look up."
 }
 
 var dnsDoing = map[dns.Step]string{
-	dns.Trying: "Trying if it answers on this network…",
-	dns.Asking: "Click Yes in the window that opened. Windows needs your OK for this.",
+	dns.Trying: "Checking that it works on this network…",
+	dns.Asking: "Click Yes in the window that opened. Windows needs your permission for this.",
 }
 
 func toDNSView(s dns.Status, err error) dnsView {
@@ -180,7 +180,7 @@ func toDNSView(s dns.Status, err error) dnsView {
 
 func (a *admin) dnsPage(w http.ResponseWriter, r *http.Request) {
 	p := dnsPage{Nav: a.nav(r, "dns"), Cat: a.menu.cat(drawing), Supported: a.dns != nil}
-	p.Part.Head, p.Part.Sub = "CrayonKat can't change the DNS here", "It works on Windows so far. The rest of CrayonKat works here."
+	p.Part.Head, p.Part.Sub = "CrayonKat can't change the DNS on this system", "This page only works on Windows for now."
 	if a.dns != nil {
 		p.Part = a.dnsNow(nil)
 		p.Form = toDNSForm(dns.Typed{}, nil)
@@ -268,10 +268,10 @@ func savedNotes(c dns.Choice, now dns.Mode) []string {
 		notes = append(notes, "Not encrypted")
 	}
 	if c.Home {
-		notes = append(notes, "Only works on its own network")
+		notes = append(notes, "Only works on the network it belongs to")
 	}
 	if c.NoIPv6 {
-		notes = append(notes, "Windows asks your router too, over IPv6")
+		notes = append(notes, "Has no IPv6 address, so Windows also asks your router")
 	}
 	return notes
 }
@@ -287,11 +287,11 @@ var dnsTiles = []struct {
 	dnsTile
 	modes []string
 }{
-	{dnsTile{ID: "off", Name: "Off", About: "DNS the usual way. Your provider can see which sites you look up."}, []string{string(dns.Off)}},
-	{dnsTile{ID: "dns", Name: "DNS only", About: "Hides which sites you look up. Your ping in games stays the same."}, []string{string(dns.OnlyHTTPS), string(dns.OnlyTLS)}},
-	{dnsTile{ID: "all", Name: "Traffic and DNS", About: "Everything goes through Cloudflare, encrypted."}, []string{string(tunnel.AllUDP), string(tunnel.AllTLS), string(tunnel.AllHTTPS)}},
-	{dnsTile{ID: "traffic", Name: "Traffic only", About: "Everything goes through Cloudflare, but your DNS stays what it is."}, []string{string(tunnel.TrafficOnly)}},
-	{dnsTile{ID: "proxy", Name: "Local proxy", About: "Through Cloudflare, only for programs you set to " + tunnel.ProxyAddr + ", over SOCKS5 or HTTP."}, []string{string(tunnel.Proxy)}},
+	{dnsTile{ID: "off", Name: "Off", About: "Uses normal DNS. Your provider can see which sites you look up."}, []string{string(dns.Off)}},
+	{dnsTile{ID: "dns", Name: "DNS only", About: "Encrypts your website lookups, so your provider can't read them. Your ping in games stays the same."}, []string{string(dns.OnlyHTTPS), string(dns.OnlyTLS)}},
+	{dnsTile{ID: "all", Name: "Traffic and DNS", About: "Encrypts everything and sends it through Cloudflare."}, []string{string(tunnel.AllUDP), string(tunnel.AllTLS), string(tunnel.AllHTTPS)}},
+	{dnsTile{ID: "traffic", Name: "Traffic only", About: "Encrypts your traffic and sends it through Cloudflare. Your DNS doesn't change."}, []string{string(tunnel.TrafficOnly)}},
+	{dnsTile{ID: "proxy", Name: "Local proxy", About: "Only sends the apps you choose through Cloudflare. In each app, set the proxy to " + tunnel.ProxyAddr + " (SOCKS5 or HTTP)."}, []string{string(tunnel.Proxy)}},
 }
 
 // Tiles puts the modes there are into their tiles.

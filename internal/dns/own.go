@@ -29,7 +29,7 @@ const (
 var (
 	errTooMany  = fmt.Errorf("there's only room for %d of your own. Remove one first", maxSaved)
 	errNoSecure = errors.New("a DNS of your own can't be encrypted yet. Pick Cloudflare, Google or Quad9 first")
-	errNoClear  = errors.New("windows needs your OK to clear the cache. Press it again and click Yes")
+	errNoClear  = errors.New("windows needs your permission to clear the cache. Press it again and click Yes")
 )
 
 // Typed is what someone put into the form.
@@ -192,7 +192,7 @@ func goodName(name string) error {
 	case utf8.RuneCountInString(name) > maxName:
 		return fmt.Errorf("use at most %d characters", maxName)
 	case strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }):
-		return errors.New("use only letters, numbers and signs")
+		return errors.New("use only letters, numbers and symbols")
 	}
 	return nil
 }
@@ -218,7 +218,7 @@ func parseOwn(text string, six bool) (netip.Addr, error) {
 func usable(a netip.Addr) error {
 	switch {
 	case a.IsLinkLocalUnicast():
-		return errors.New("this kind of address only works together with a network adapter. Use another one of your DNS")
+		return errors.New("this kind of address only works on one network adapter. Use another address of your DNS server")
 	case a.IsUnspecified() || a.IsMulticast() || a == netip.AddrFrom4([4]byte{255, 255, 255, 255}):
 		return errors.New("no DNS can have this address")
 	case isWarp(server{addr: a}):
@@ -341,11 +341,11 @@ func (s *Switch) clear() (note string, err error) {
 	case err != nil:
 		return "", err
 	case !cached:
-		return "Windows was told to clear it. CrayonKat couldn't check if it did, because no name could be looked up.", nil
+		return "CrayonKat asked Windows to clear the cache, but couldn't confirm it, because no name could be looked up.", nil
 	case !s.forgotten():
 		return "", errors.New("windows didn't clear its DNS cache. Try again")
 	}
-	return "The cache is empty. Windows looks up every site again.", nil
+	return "The cache is cleared. Windows will look up every website again.", nil
 }
 
 // forgotten waits until the test name is gone. Windows says the cache is cleared

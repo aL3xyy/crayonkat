@@ -108,7 +108,7 @@ func causesText(c connection.SpikeCauses) string {
 		{c.Home, "your router or cable"},
 		{c.Provider, "your provider"},
 		{c.HomeOrProvider, "your home or your provider"},
-		{c.GameServer, "the way to the server"},
+		{c.GameServer, "the route to the server"},
 	}
 	list = slices.DeleteFunc(list, func(c cause) bool { return c.n == 0 })
 	slices.SortStableFunc(list, func(a, b cause) int { return b.n - a.n })

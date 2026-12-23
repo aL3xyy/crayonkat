@@ -87,10 +87,10 @@ func fusionNote(s fusion.Status) string {
 	var notes []string
 	// With only one line there's nothing a test could share better.
 	if n := len(working); n > 1 && measured < n && !(n == 2 && fusion.SameLine(working)) {
-		notes = append(notes, "Press Test my speed once with these connections. Until then Net Fusion doesn't know how fast each one is, and can't share your traffic well.")
+		notes = append(notes, "Press Test my speed once with these connections. Net Fusion needs to know how fast each one is to share your traffic well.")
 	}
 	if fusion.SameLine(s.Links) {
-		notes = append(notes, "Two of these go to the same router, so they share one line and won't add up. A phone with mobile data does.")
+		notes = append(notes, "Two of these use the same router, so together they aren't faster. A phone with mobile data is a separate connection.")
 	}
 	return strings.Join(notes, " ")
 }
@@ -103,30 +103,30 @@ func fusionText(s fusion.Status) (head, sub string) {
 			working++
 		}
 	}
-	const cuts = "Turning it on or off cuts open downloads for a moment."
+	const cuts = "Turning it on or off briefly interrupts downloads."
 	switch {
 	case !s.Supported:
-		return "Net Fusion only works on Windows so far", "The rest of CrayonKat works here."
+		return "Net Fusion only works on Windows for now", ""
 	case s.State == fusion.Asking:
-		return "Windows wants your OK", "Click Yes in the window that opened. Net Fusion needs it to change where your traffic goes."
+		return "Windows needs your permission", "Click Yes in the window that opened. Net Fusion needs it to change where your traffic goes."
 	case s.State == fusion.Starting:
-		return "Mixing your connections", "This takes a few seconds."
+		return "Combining your connections", "This takes a few seconds."
 	case s.State == fusion.Paused:
 		return "Paused while you play " + s.Game, "Your game uses your normal connection. Net Fusion comes back 30 seconds after you close it."
 	case s.State == fusion.On && working < 2:
-		return "Net Fusion is on, with one connection", "There's nothing to add up yet. A second one joins by itself when you plug it in."
+		return "Net Fusion is on, with one connection", "There's nothing to combine yet. A second connection joins automatically when you plug it in."
 	case s.State == fusion.On:
-		return fmt.Sprintf("%d connections, one speed", working), "New downloads spread over all of them. It pauses by itself while you play."
+		return fmt.Sprintf("%d connections, combined", working), "New downloads use all of them. Net Fusion pauses while you play a game it knows."
 	case working < 2:
-		return "Add a second connection", "Plug in your phone and turn on USB tethering, or join its hotspot. Then Net Fusion adds its speed to yours."
+		return "Add a second connection", "Connect your phone with a cable and turn on USB tethering, or join its hotspot. Net Fusion then uses both connections at once to increase your download speed."
 	}
-	return "Use all your internet at once", fmt.Sprintf("Net Fusion mixes your %d connections into one. %s", working, cuts)
+	return "Use all your connections at once", fmt.Sprintf("Net Fusion combines your %d connections to increase your download speed. %s", working, cuts)
 }
 
 func toFusionTest(t fusion.Test, links int, now time.Time) fusionTest {
 	v := fusionTest{Running: t.Running, Now: t.Now, Err: t.Err, Alone: t.Alone, Most: megabytes(fusion.TestMost(max(links, 1)))}
 	if t.Running {
-		v.Step = "All together"
+		v.Step = "All connections together"
 		if t.Step != "" {
 			v.Step = "Only " + t.Step
 		}
@@ -154,7 +154,7 @@ func toFusionTest(t fusion.Test, links int, now time.Time) fusionTest {
 	}
 	how := "measured with Net Fusion on"
 	if !t.Live {
-		how = "measured the way Net Fusion would do it"
+		how = "measured as if Net Fusion were on"
 	}
 	v.About = fmt.Sprintf("Download, %s, %s. Used %s.", how, ago(now, t.At), megabytes(t.Used))
 	return v
@@ -193,7 +193,7 @@ func (a *admin) fusionLive(w http.ResponseWriter, _ *http.Request) {
 func (a *admin) switchFusion(w http.ResponseWriter, r *http.Request) {
 	on := r.PostFormValue("on") == "1"
 	if on && a.tunnelOn() {
-		http.Error(w, "Turn off the mode on the DNS page first. Only one of them can send your traffic.", http.StatusConflict)
+		http.Error(w, "On the DNS page, set Protection to Off first. Net Fusion can't run at the same time.", http.StatusConflict)
 		return
 	}
 	a.fusionDid(w, r, a.fusion.SetOn(on))
@@ -212,6 +212,6 @@ func (a *admin) fusionDid(w http.ResponseWriter, r *http.Request, err error) {
 		http.Error(w, fusionSays(err), http.StatusConflict)
 	default:
 		slog.Error("Net Fusion", "err", err)
-		http.Error(w, "That didn't work. The reason is in crayonkat.log.", http.StatusInternalServerError)
+		http.Error(w, "That didn't work. Details are in crayonkat.log.", http.StatusInternalServerError)
 	}
 }

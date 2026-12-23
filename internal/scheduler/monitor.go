@@ -134,7 +134,7 @@ func Validate(monitors []Monitor) error {
 	for i, m := range monitors {
 		err := validateMonitor(m)
 		if err == nil && seen[m.Name] {
-			err = &InvalidError{"name", errors.New("already used by another monitor")}
+			err = &InvalidError{"name", errors.New("another monitor already has this name")}
 		}
 		if err != nil {
 			return fmt.Errorf("monitor %d %q: %w", i+1, m.Name, err)
@@ -147,14 +147,14 @@ func Validate(monitors []Monitor) error {
 // validateMonitor checks one monitor on its own.
 func validateMonitor(m Monitor) error {
 	if strings.TrimSpace(m.Name) == "" {
-		return &InvalidError{"name", errors.New("no name")}
+		return &InvalidError{"name", errors.New("enter a name")}
 	}
 	// They'd be cleaned out of the dashboard's URLs (/admin/monitors/../edit).
 	if m.Name == "." || m.Name == ".." {
 		return &InvalidError{"name", errors.New(`can't be "." or ".."`)}
 	}
 	if m.Target == "" {
-		return &InvalidError{"target", errors.New("no target")}
+		return &InvalidError{"target", errors.New("enter an address")}
 	}
 	if err := probe.ValidateTarget(m.Target); err != nil {
 		return &InvalidError{"target", err}
@@ -191,18 +191,18 @@ func validateExpect(m Monitor) error {
 	case !web:
 		return &InvalidError{"expect_text", errors.New("only works for http:// and https://")}
 	case utf8.RuneCountInString(want.Text) > maxExpectText:
-		return &InvalidError{"expect_text", fmt.Errorf("too long, it can have %d characters", maxExpectText)}
+		return &InvalidError{"expect_text", fmt.Errorf("this text is too long. Use at most %d characters", maxExpectText)}
 	case strings.ContainsFunc(want.Text, unicode.IsControl):
-		return &InvalidError{"expect_text", errors.New("has to be one line of text")}
+		return &InvalidError{"expect_text", errors.New("use only one line of text")}
 	case strings.TrimSpace(want.Text) != want.Text:
 		// Nobody sees a space that was pasted along, only a site that's down.
-		return &InvalidError{"expect_text", errors.New("can't start or end with a space")}
+		return &InvalidError{"expect_text", errors.New("remove the space at the start or end")}
 	}
 	return nil
 }
 
 // ErrStatusCode says which status codes a monitor can expect.
-var ErrStatusCode = errors.New("has to be a number from 200 to 599")
+var ErrStatusCode = errors.New("enter a number from 200 to 599")
 
 // pictureName is what the dashboard calls its picture files: rand.Text plus
 // the extension.

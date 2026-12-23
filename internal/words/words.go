@@ -43,20 +43,20 @@ func Clock(t, now time.Time, layout string) string {
 	return t.Format(layout)
 }
 
-// reasons has a word or two for each reason, as in "for 3 min (timeout)".
+// reasons has a word or two for each reason, as in "for 3 min (no answer in time)".
 var reasons = map[probe.Reason]string{
-	probe.ReasonTimeout:            "timeout",
-	probe.ReasonRefused:            "refused",
-	probe.ReasonReset:              "reset",
-	probe.ReasonDNS:                "DNS",
-	probe.ReasonTLS:                "TLS",
+	probe.ReasonTimeout:            "no answer in time",
+	probe.ReasonRefused:            "connection refused",
+	probe.ReasonReset:              "connection cut off",
+	probe.ReasonDNS:                "DNS lookup failed",
+	probe.ReasonTLS:                "certificate problem",
 	probe.ReasonHTTPStatus:         "HTTP error",
-	probe.ReasonWrongStatus:        "wrong status",
+	probe.ReasonWrongStatus:        "wrong status code",
 	probe.ReasonTextMissing:        "text missing",
-	probe.ReasonRateLimited:        "rate limited",
+	probe.ReasonRateLimited:        "too many requests",
 	probe.ReasonSlow:               "slow",
 	probe.ReasonUnexpectedRedirect: "redirect",
-	probe.ReasonCertExpiring:       "cert expiring",
+	probe.ReasonCertExpiring:       "certificate expiring",
 	probe.ReasonCanceled:           "canceled",
 	probe.ReasonNoInternet:         "no internet",
 	probe.ReasonNoPing:             "no answer",

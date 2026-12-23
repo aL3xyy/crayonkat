@@ -8,7 +8,7 @@ test('a DNS typed in is in the list after a reload, and can be removed', async (
   await page.getByLabel('Name').fill('Home');
   await page.getByLabel('IPv4', { exact: true }).fill('fd00::3');
   await page.getByLabel('Second IPv4').fill('192.168.1.4');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
 
   // The wrong field is marked, and nothing typed in is lost.
   const v4 = page.getByLabel('IPv4', { exact: true });
@@ -17,11 +17,11 @@ test('a DNS typed in is in the list after a reload, and can be removed', async (
   await expect(page.getByLabel('Second IPv4')).toHaveValue('192.168.1.4');
 
   await v4.fill('192.168.1.3');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   const row = page.getByRole('radio', { name: /Home/ });
   await expect(row).toBeFocused();
   await page.reload();
-  await expect(row).toHaveAccessibleDescription(/192\.168\.1\.3.*Only works on its own network/);
+  await expect(row).toHaveAccessibleDescription(/192\.168\.1\.3.*Only works on the network it belongs to/);
 
   // One click only asks.
   await page.getByRole('button', { name: 'Remove Home' }).click();

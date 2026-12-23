@@ -88,17 +88,17 @@ func saidInstalling(p update.Progress) string {
 	case p.State == update.Downloading:
 		return fmt.Sprintf("Downloading %s… %d%%", version, p.Percent)
 	case p.State == update.Restarting:
-		return "Installing " + version + ". CrayonKat closes and opens again."
+		return "Installing " + version + ". CrayonKat closes and reopens."
 	case p.State != update.Failed:
 		return ""
 	case errors.Is(p.Err, update.ErrWentBack):
 		return version + " didn't start, so your old version is back. Nothing is lost."
 	case errors.Is(p.Err, update.ErrWrongFile):
-		return "The download of " + version + " wasn't right, so it was deleted. Try again later."
+		return "The download of " + version + " didn't match the released file, so it was deleted. Try again later."
 	case errors.Is(p.Err, fs.ErrPermission):
-		return "CrayonKat isn't allowed to change its own folder. Download " + version + " instead."
+		return "CrayonKat doesn't have permission to change its own folder. Download " + version + " instead."
 	default:
-		return "Couldn't install " + version + ". The reason is in crayonkat.log."
+		return "Couldn't install " + version + ". Details are in crayonkat.log."
 	}
 }
 
@@ -135,12 +135,12 @@ func (a *admin) installProgress(w http.ResponseWriter, r *http.Request) {
 func saidAbout(s update.Status, now time.Time) string {
 	switch {
 	case s.Checked.IsZero() && !s.On:
-		return "Off · Check now still works"
+		return "Off · You can still check now"
 	case s.Checked.IsZero():
 		return "Not checked yet"
 	case errors.Is(s.Err, update.ErrSignature):
 		// Someone may be serving a fake list. Worth more than "couldn't".
-		return "The update list failed its signature check · " + ago(now, s.Checked)
+		return "Couldn't confirm the update is genuine · " + ago(now, s.Checked)
 	case s.Err != nil:
 		return "Couldn't check · " + ago(now, s.Checked)
 	case s.Found.Version != "":

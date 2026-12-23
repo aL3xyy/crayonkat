@@ -123,7 +123,7 @@ func (a *admin) handler() http.Handler {
 func localOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !fromThisMachine(r) {
-			http.Error(w, "the dashboard only opens on the machine CrayonKat runs on", http.StatusForbidden)
+			http.Error(w, "The Dashboard only opens on the computer that runs CrayonKat.", http.StatusForbidden)
 			return
 		}
 		noFrames(w)
@@ -405,7 +405,7 @@ func readForm(w http.ResponseWriter, r *http.Request) (monitorForm, bool) {
 	err := r.ParseMultipartForm(maxForm)
 	var tooBig *http.MaxBytesError
 	if errors.As(err, &tooBig) {
-		http.Error(w, "that picture is too big, go back and pick one under 10 MB", http.StatusRequestEntityTooLarge)
+		http.Error(w, "This picture is too big. Go back and choose one under 10 MB.", http.StatusRequestEntityTooLarge)
 		return monitorForm{}, false
 	}
 	if err != nil && !errors.Is(err, http.ErrNotMultipart) {
@@ -493,7 +493,7 @@ func (f *monitorForm) setError(err error) int {
 		f.Err = "Couldn't save the change: " + err.Error()
 		return http.StatusInternalServerError
 	}
-	msg := ie.Err.Error()
+	msg := upperFirst(ie.Err.Error()) + "."
 	switch ie.Field {
 	case "name":
 		f.NameErr = msg

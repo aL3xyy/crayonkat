@@ -124,20 +124,20 @@ func TestConnectionPage(t *testing.T) {
 		not    []string
 	}{
 		{"off", connection.Status{}, []string{"What Start does", `name="on" value="1"`}, []string{`id="live"`, "Your router"}},
-		{"can't ping", connection.Status{On: true, Err: errors.ErrUnsupported}, []string{"measure on this computer", `value="0"`}, []string{"unsupported operation"}},
+		{"can't ping", connection.Status{On: true, Err: errors.ErrUnsupported}, []string{"measure your connection here", `value="0"`}, []string{"unsupported operation"}},
 		{"good", connection.Status{On: true, Link: ping.WiFi, Verdict: verdict(connection.Fine, good), Router: box(good, 1.13, 0), Internet: box(good, 24.4, 1), Game: box(good, 44, 0)},
-			[]string{`<span class="kw-up">good</span>`, "Router, internet and CS2 &lt;Mumbai&gt; answer", `1.1<span class="unit"> ms`, `24<span class="unit"> ms`, `3<span class="unit">%`, "WiFi</span>"},
+			[]string{`<span class="kw-up">good</span>`, "Router, internet and CS2 &lt;Mumbai&gt; are responding normally", `1.1<span class="unit"> ms`, `24<span class="unit"> ms`, `3<span class="unit">%`, "WiFi</span>"},
 			[]string{"<Mumbai>", "Ethernet"}},
 		{"provider", connection.Status{On: true, Link: ping.Cable, Verdict: verdict(connection.Provider, bad), Router: box(good, 1, 0), Internet: box(bad, 0, 30)},
 			[]string{`<span class="kw-down">your provider</span>`, "Ethernet cable", "h-down h-broken", `100<span class="unit">%`}, []string{`id="game"`, "CS2"}},
 		{"no router", connection.Status{On: true, Verdict: verdict(connection.Fine, good), Router: connection.Box{State: none}, Internet: box(good, 24, 0)},
-			[]string{"None on this network", "The internet answers in time."}, nil},
+			[]string{"None on this network", "The internet is responding normally."}, nil},
 		{"only the internet host is slow", connection.Status{On: true, Verdict: verdict(connection.Fine, good), Router: box(good, 1, 0), Internet: box(bad, 80, 6), Game: box(good, 44, 0)},
-			[]string{"Router and CS2 &lt;Mumbai&gt; answer in time."}, []string{"internet and"}},
+			[]string{"Router and CS2 &lt;Mumbai&gt; are responding normally."}, []string{"internet and"}},
 		{"a mistake of ours", connection.Status{On: true, Verdict: verdict(connection.Unsure, connection.Measuring), Internet: connection.Box{State: connection.Measuring, Err: errors.New("wrong argument")}},
 			[]string{"Can&#39;t measure right now", "Can&#39;t ping"}, []string{"a few seconds", "wrong argument"}},
 		{"silent game server", connection.Status{On: true, Verdict: verdict(connection.Fine, good), Router: box(good, 1, 0), Internet: box(good, 24, 0), Game: box(connection.Silent, 0, 30)},
-			[]string{"Ignores pings", "Router and internet answer"}, []string{`100<span class="unit">%`}},
+			[]string{"Ignores pings", "Router and internet are responding normally"}, []string{`100<span class="unit">%`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -298,14 +298,14 @@ func TestGameTest(t *testing.T) {
 		want       []string
 		not        string
 	}{
-		{"fine", "CS2", connection.Fine, nil, 200, []string{"Smooth on Mumbai", "best place for you", "Tokyo", "packet loss 5%", "st-degraded"}, "Valorant"},
-		{"stand-in", "Valorant", connection.Fine, nil, 200, []string{"Smooth on Mumbai area", "best place for you"}, "earby"},
-		{"trouble at home", "CS2", connection.Home, nil, 200, []string{"Your own connection has trouble"}, "best place"},
-		{"network gone", "CS2", connection.NoConnection, nil, 200, []string{"has no network"}, "best place"},
-		{"network gone, stand-in", "Valorant", connection.NoConnection, nil, 200, []string{"has no network"}, "best place"},
-		{"two at once", "CS2", connection.Fine, connection.ErrBusy, 409, []string{"pinged already"}, "log"},
+		{"fine", "CS2", connection.Fine, nil, 200, []string{"Smooth on Mumbai", "your best server", "Tokyo", "packet loss 5%", "st-degraded"}, "Valorant"},
+		{"stand-in", "Valorant", connection.Fine, nil, 200, []string{"Smooth on Mumbai area", "your best server"}, "earby"},
+		{"trouble at home", "CS2", connection.Home, nil, 200, []string{"Your own connection has trouble"}, "your best server"},
+		{"network gone", "CS2", connection.NoConnection, nil, 200, []string{"has no network"}, "your best server"},
+		{"network gone, stand-in", "Valorant", connection.NoConnection, nil, 200, []string{"has no network"}, "your best server"},
+		{"two at once", "CS2", connection.Fine, connection.ErrBusy, 409, []string{"Another test is running"}, "log"},
 		{"no such game", "<b>", connection.Fine, nil, 400, []string{"no servers"}, "<b>"},
-		{"nobody answers", "CS2", connection.Fine, connection.ErrNoneAnswered, 502, []string{"None of the CS2 places"}, "log"},
+		{"nobody answers", "CS2", connection.Fine, connection.ErrNoneAnswered, 502, []string{"None of the CS2 servers"}, "log"},
 		{"our mistake", "CS2", connection.Fine, errors.New("wrong argument"), 500, []string{"CrayonKat's log"}, "wrong argument"},
 	}
 	for _, tt := range tests {

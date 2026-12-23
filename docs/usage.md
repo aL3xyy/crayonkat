@@ -12,7 +12,7 @@ go run ./cmd/crayonkat
 
 Then open the **dashboard** at <http://127.0.0.1:8080/admin> and add your sites: a website, a port, a domain or a certificate. Every change is saved to `monitors.json` and applied right away, no restart needed. The file is written safely (a temporary file, flushed to disk, then renamed over the old one), so a crash or a pulled plug never leaves half a file. Without a `monitors.json` it starts with an empty list; the startup log prints the full path it saves to.
 
-New monitors go to the top of the list. Drag the dots in front of a row to change the order, or use the arrow keys on them; the status page follows the same order. Each monitor can also have a **picture**, picked in its form. It's cut to a small square and saved as a new PNG without hidden data like the GPS position of a photo, in the `crayonkat-pictures` folder next to the monitors file. Everyone who can open the status page sees it.
+New monitors go to the top of the list. Drag the dots in front of a row to change the order, or use the arrow keys on them; the status page follows the same order. Each monitor can also have a **picture**, picked in its form. It's cut to a small square and saved as a new PNG without hidden data like the GPS position of a photo, in the `crayonkat-pictures` folder next to the monitors file. Anyone who can open the Status page will see it.
 
 You can also write the file by hand, or start from the example with `cp monitors.example.json monitors.json`. Don't do both while it runs: the next dashboard save overwrites hand edits.
 
@@ -57,7 +57,7 @@ In the file, the target is the server's ID in [the list](../internal/servers/ser
 
 ### The status page
 
-CrayonKat also serves a **status page** at <http://127.0.0.1:8080>. The headline says what matters first ("shop is down", "All 5 monitors up"), and each monitor gets a row with its status, a bar of its last 60 checks, the uptime % over them and its latency. Click a row to open its details: what went wrong and since when, the response (like `200 OK` or `Port open`), average and p95 response time, certificate expiry, the last outage and a response-time chart. There's a light, dark and system theme. The page refreshes itself every 30 seconds, but waits while a row is open. "Show all details" opens a page per monitor with its uptime over 24 hours, 7 days and 30 days, a list of its outages, a chart of the last 24 hours, its recent checks and min/max/avg/p95 response time. The last 60 checks per monitor come back after a restart. If CrayonKat was off for a while, a site shows "Waiting" until its next check, because the old result says nothing about now.
+CrayonKat also serves a **status page** at <http://127.0.0.1:8080>. The headline says what matters first ("shop is down", "All 5 monitors up"), and each monitor gets a row with its status, a bar of its last 60 checks, the uptime % over them and its response time. Click a row to open its details: what went wrong and since when, the response (like `200 OK` or `Port open`), the average response time and what 95% of checks stay within, certificate expiry, the last outage and a response-time chart. There's a light, dark and system theme. The page refreshes itself every 30 seconds, but waits while a row is open. "Show all details" opens a page per monitor with its uptime over 24 hours, 7 days and 30 days, a list of its outages, a chart of the last 24 hours, its recent checks and min/max/avg/p95 response time. The last 60 checks per monitor come back after a restart. If CrayonKat was off for a while, a site shows "Waiting" until its next check, because the old result says nothing about now.
 
 Targets are never shown by default, only names, so the page is safe to share. `-show-links` adds a "Visit site" link for `http(s)` monitors (without any password or query string in the address); `tcp://`, `dns://`, `tls://` and `game://` targets stay hidden even then.
 
@@ -133,7 +133,7 @@ CrayonKat can send a message to Discord, Slack, Telegram, ntfy or a webhook when
 - **Discord:** in the channel's settings, open Integrations → Webhooks → New Webhook, and copy its link.
 - **Slack:** make an app at [api.slack.com/apps](https://api.slack.com/apps) (Create New App), switch on Incoming Webhooks, click Add New Webhook to Workspace, pick a channel, and copy the Webhook URL. In some workspaces an admin has to allow it. Slack hasn't been tried with a real workspace yet, so please open an issue if something doesn't work.
 - **Telegram:** write `/newbot` to [@BotFather](https://t.me/BotFather) and paste the token it answers with. Then press Start in your new bot, and CrayonKat finds the chat on its own. For a group, add the bot to it and send a message starting with `/` there. Telegram hasn't been tried with a real bot yet, so please open an issue if something doesn't work.
-- **ntfy:** push messages on your phone, without an account. Install the [ntfy](https://ntfy.sh) app, click **Make one up** for a topic, and subscribe to the same one in the app. A site that's down comes with a higher priority than the rest, so it also pops up on the screen.
+- **ntfy:** push messages on your phone, without an account. Install the [ntfy](https://ntfy.sh) app, click **Suggest a topic** for a topic, and subscribe to the same one in the app. A site that's down comes with a higher priority than the rest, so it also pops up on the screen.
   - **The topic is like a password.** On ntfy.sh everyone who knows it can read along and write to it. The messages go through that server, which keeps them for 12 hours by default, so phones that were off still get them.
   - **Your own server** works with the whole address, like `https://ntfy.example.com/my-topic`, and an access token if it has a login. iPhones only get messages from it right away if it has [`upstream-base-url`](https://docs.ntfy.sh/config/) set.
 - **Webhook:** for every other program or service. Paste its address, and it gets each message as [JSON](#webhook).
@@ -142,7 +142,7 @@ On the same page:
 
 - **Pause:** the switch at the top stops all alerts and keeps your details. A site that's still down when you turn them on again is reported. One that came back during the pause isn't. A certificate that's still about to run out is reported too.
 - **Remove:** deletes the saved link or token. If that channel was in use, alerts are off until you save another one.
-- **Your own words:** write the text for "down" and for "back up" yourself, or start from a suggestion. `{name}`, `{reason}` (like "timeout"), `{since}` and, for "back up", `{duration}` are filled in, and `{name}` is always needed. An empty field means the standard text.
+- **Your own words:** write the text for "down" and for "back up" yourself, or start from a suggestion. `{name}`, `{reason}` (like "no answer in time"), `{since}` and, for "back up", `{duration}` are filled in, and `{name}` is always needed. An empty field means the standard text.
 
 The details are saved in `crayonkat-alerts.json`, next to the monitors file. On Linux and macOS only you can read it. Keep it out of git: whoever has the link or the token can write as your bot. The page never shows them again.
 
@@ -205,7 +205,7 @@ Each message is a `POST` with JSON like this:
 
 ```json
 {
-  "text": "🔴 Shop is down since 14:02 (timeout)",
+  "text": "🔴 Shop has been down since 14:02 (no answer in time)",
   "test": false,
   "events": [
     {"type": "down", "name": "Shop", "reason": "TIMEOUT", "since": "2026-03-01T13:02:00Z"}
@@ -238,12 +238,12 @@ If the machine CrayonKat runs on loses its internet, every site would fail its c
 The **Connection** page in the dashboard shows if a lag is your WiFi, your provider or the game server. It works on Windows only for now, and only on the computer CrayonKat runs on. Nothing is measured until you press **Start**. After that it keeps going, also after a restart, until you press **Stop**.
 
 - **What's sent:** one small ping a second to your router, to Cloudflare or Google, and to each game server in your list. While a test, a checkup or a detour check runs, it's more for a few seconds. When you pick a game in a list of servers, its servers get one ping each.
-- **Your games:** CrayonKat notices when you start a game from the list, picks its server and adds one if there's none yet. For that it reads the names of the running programs every 5 seconds, like the Task Manager. It never opens a game or reads its memory. "Notice games by itself" turns this off.
+- **Your games:** CrayonKat notices when you start a game from the list, picks its server and adds one if there's none yet. For that it reads the names of the running programs every 5 seconds, like the Task Manager. It never opens a game or reads its memory. "Detect games automatically" turns this off.
 - **Only CS2, Deadlock, TF2 and Fortnite** have servers that can be pinged. For the other games the ping goes to another server in or near the same city, so your ping in the game can be a bit different. Where PUBG, The Finals and Call of Duty have their servers is from lists by NetDuma, a router maker, not from the makers of the games.
 - **What a spike looks like is a good guess.** CrayonKat compares your router, the internet and the server in the same second. It can see that your WiFi was slow, but not why.
 - **Detours:** it compares your server with others in the same city. A lot slower means your provider takes a longer way than it has to. "Copy for your provider" gives you a text to send them.
 - **The checkup** is in **Settings**. Its busy line test uses up to 1 GB of data, and there's a switch to leave it out.
-- **Your provider's name** only shows if you click "Show your provider". It's looked up through Cloudflare.
+- **Your provider's name** only shows if you click "Show your provider". It's looked up through Cloudflare and Team Cymru, which gets part of your IP address.
 - **VPN and DNS:** the Internet box says if your traffic goes through a VPN, like Cloudflare WARP, and which DNS you use, like Cloudflare or Google. It only reads your Windows settings. With more than one DNS server it names them all. It can't see a DNS that's set in your router or your browser.
 - **Riot's messages:** with a Valorant server in the list, CrayonKat reads Riot's status page every 5 minutes while the Connection page is open.
 - **What's kept:** single pings for 7 days, sums for each minute for 90 days, games and outages for a year. All of it stays on your computer.
@@ -262,7 +262,7 @@ The **Net Fusion** page uses all your internet connections at once, like your ho
 - **Games:** it pauses when a game CrayonKat knows starts, and comes back 30 seconds after you close it. For any other game, press **Stop** first.
 - **VPNs:** turn them off first.
 - **Mobile data:** your phone's data gets used, for the test too. The page shows the most a test can use.
-- **Starting and stopping** cuts open downloads for a moment. Closing CrayonKat puts everything back.
+- **Starting and stopping** cuts open downloads for a moment. Quitting CrayonKat puts everything back.
 - **After uninstalling,** the folder `CrayonKat Net Fusion` stays in Program Files. You can delete it.
 
 ## DNS
@@ -304,9 +304,9 @@ The other modes on the DNS page send your traffic through Cloudflare's free WARP
 - **Windows asks each time** you turn on one of the traffic modes. The local proxy needs no OK.
 - **It ends with CrayonKat.** Your normal connection comes back when you quit it, and also if it crashes. Then your traffic goes the usual way without a warning, so don't rely on it where that would be dangerous.
 - **Your home network** isn't sent through it. Printers and your router's page work as before, by their IP address. Names that only your router knows, like `fritz.box`, need **Traffic only**.
-- **It doesn't connect?** Some networks block it. Then nothing is changed.
+- **It doesn't connect?** Some networks block this. Then nothing is changed.
 - **Not together** with Net Fusion or another VPN. The local proxy works next to both.
-- **Games:** the way to the server is another one, so your ping can get better or worse. The Connection page shows it.
+- **Games:** the route to the server is another one, so your ping can get better or worse. The Connection page shows it.
 - **Cloudflare can change, limit or block this** at any time. CrayonKat isn't made by them.
 
 ## Updates
@@ -317,7 +317,7 @@ When it starts and then every 6 hours, CrayonKat looks for a newer version on Gi
 - **Everywhere else,** and up to v0.1.2, download the new file and start it in place of the old one.
 
 - **What's sent:** two plain downloads from GitHub, `release.json` and `release.json.sig`, and the program itself when you press Install. GitHub sees your IP address, like for any visit. No version, ID or anything about your monitors is sent.
-- **Turning it off:** the "Look for updates" switch in Settings. The choice is saved in `crayonkat-updates.json`, next to the monitors file. Check now still works while it's off.
+- **Turning it off:** the "Check for updates automatically" switch in Settings. The choice is saved in `crayonkat-updates.json`, next to the monitors file. Check now still works while it's off.
 - **Animations** can be turned off or made slower or faster in Settings. They start off if your system asks for reduced motion. Each browser remembers its own choice, like the theme.
 - **Settings** is on every page, also the status page, but only on the computer CrayonKat runs on: at the bottom of the sidebar, or behind the gear in a narrow window. Visitors of a shared status page don't see the menu, the settings or a version.
 - **Only real releases look.** A build from source between versions never does.

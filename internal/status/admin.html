@@ -6,15 +6,15 @@
 {{template "top" .Nav}}
 <main class="wrap">
   {{with .Offline}}
-  <p class="card notice" role="status">CrayonKat can't reach the internet since {{.}}. Checks that get no answer show as “No internet” until it's back.</p>
+  <p class="card notice" role="status">CrayonKat hasn't reached the internet since {{.}}. Until it's back, checks without an answer show “No internet”.</p>
   {{end}}
   {{if .Rows}}
   <div class="page-h">
-    <div><h1>Monitors</h1><p class="sub">{{len .Rows}} monitor{{if ne (len .Rows) 1}}s{{end}} · saved to monitors.json</p></div>
+    <div><h1>Monitors</h1><p class="sub">{{len .Rows}} monitor{{if ne (len .Rows) 1}}s{{end}}</p></div>
     <a class="btn btn-primary" href="/admin/new"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add monitor</a>
   </div>
   <div class="card list">
-    <div class="dhead"><span></span><span>Name</span><span>Target</span><span>Every</span><span>Status</span><span></span></div>
+    <div class="dhead"><span></span><span>Name</span><span>Address</span><span>Every</span><span>Status</span><span></span></div>
     {{range .Rows}}
     <div class="drow" data-name="{{.Name}}" data-move="/admin/monitors/{{path .Name}}/move">
       <button type="button" class="grip" aria-label="Move {{.Name}}" aria-describedby="order-help"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01"/></svg></button>
@@ -31,11 +31,11 @@
   <section class="empty s-empty" data-cat>
     {{.Cat}}
     <h1>Nothing to watch yet</h1>
-    <p class="sub">Add a website, port or domain. CrayonKat checks it on a timer and shows it on the status page.</p>
+    <p class="sub">Add a website, port or domain. CrayonKat checks it regularly and shows it on the Status page.</p>
     <a class="btn btn-primary btn-lg" href="/admin/new">Add your first monitor</a>
   </section>
   {{end}}
-  <p class="foot about">CrayonKat {{label .Nav.Version}} · saved in <code>{{.Folder}}</code></p>
+  <p class="foot about">CrayonKat {{label .Nav.Version}} · Your data is saved in <code>{{.Folder}}</code></p>
 </main>
 {{/* Outside main: some browsers would pin it to the bottom of main, not of the window. */}}
 {{if .Rows}}<p class="toast" id="order-say" role="status"></p>{{end}}
@@ -161,7 +161,7 @@ glides into its place from wherever it was let go. */}}
       <label for="name">Name</label>
       <input id="name" name="name" value="{{.Name}}" placeholder="My website" autocomplete="off" required{{if .NameErr}} aria-invalid="true" aria-describedby="name-err"{{end}}>
       {{with .NameErr}}<p class="err" id="name-err">{{.}}</p>{{end}}
-      <p class="hint">Shown on the status page.</p>
+      <p class="hint">Shown on the Status page.</p>
     </div>
     <div class="field{{if .PictureErr}} bad{{end}}">
       <label for="picture">Picture</label>
@@ -172,7 +172,7 @@ glides into its place from wherever it was let go. */}}
         <label class="rm"><input type="checkbox" name="remove-picture" value="1">Remove</label>
       </div>
       <p class="err" id="picture-err" role="alert"{{if not .PictureErr}} hidden{{end}}>{{.PictureErr}}</p>
-      <p class="hint" id="picture-hint">Optional. Everyone who can open the status page sees it.<noscript> PNG, JPEG or GIF, at most 512 × 512 pixels.</noscript></p>
+      <p class="hint" id="picture-hint">Optional. Anyone who can open the Status page will see it.<noscript> PNG, JPEG or GIF, at most 512 × 512 pixels.</noscript></p>
       {{if .Upload}}<input type="hidden" name="picked" value="{{.UploadBase64}}">{{end}}
     </div>
     <div class="field">
@@ -184,25 +184,25 @@ glides into its place from wherever it was let go. */}}
       <select id="server" name="server" data-by-game{{if .Pings}} data-smooth="{{.Smooth}}" data-playable="{{.Playable}}"{{end}} aria-describedby="server-hint{{if .AddressErr}} server-err{{end}}"{{if .AddressErr}} aria-invalid="true"{{end}}><option value="" data-name="">Pick a server</option>{{range .Games}}<optgroup label="{{.Game}}">{{range .Servers}}<option value="{{.ID}}" data-name="{{.Name}}"{{if and (eq $.Kind "game") (eq $.Address .ID)}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>{{end}}</select>
       <div id="logos" hidden>{{range .Games}}<i data-game="{{.Game}}">{{logo .Game}}</i>{{end}}</div>
       {{with .AddressErr}}<p class="err" id="server-err">{{.}}</p>{{end}}
-      <p class="hint" id="server-hint">Only CS2, Deadlock, TF2 and Fortnite have servers that answer pings. For the other games, another one in or near that city is measured. If it stays silent, the page says “No answer” and there's no alert.{{if not .Pings}} Press Start on the Connection page to see your ping to each server here.{{end}}</p>
+      <p class="hint" id="server-hint">CS2, Deadlock, TF2 and Fortnite servers answer pings. For other games, CrayonKat measures another server in or near the same city. If it doesn't answer, the page shows “No answer” and you don't get an alert.{{if not .Pings}} Press Start on the Connection page to see your ping to each server here.{{end}}</p>
     </div>{{end}}
     <div class="field not-game{{if .AddressErr}} bad{{end}}">
       <label for="address">Address</label>
       <input id="address" name="address" value="{{if ne .Kind "game"}}{{.Address}}{{end}}" placeholder="example.com" spellcheck="false" autocomplete="off"{{if .AddressErr}} aria-invalid="true" aria-describedby="address-err"{{end}}>
       {{with .AddressErr}}<p class="err" id="address-err">{{.}}</p>{{end}}
-      <p class="hint">Website: <code>example.com</code> or a full <code>http://</code> address. Port: <code>host:port</code>. DNS: a domain. Certificate: a domain, on 443 unless you add a port.</p>
+      <p class="hint">Website: <code>example.com</code>, or a full <code>http://</code> address. Port: <code>example.com:25</code>. DNS or certificate: <code>example.com</code>. Certificates use port 443 unless you add another one.</p>
     </div>
     <div class="field web-only{{if .ExpectTextErr}} bad{{end}}">
       <label for="expect-text">Text on the page</label>
       <input id="expect-text" name="expect-text" value="{{.ExpectText}}" placeholder="Add to cart" maxlength="200" autocomplete="off" aria-describedby="expect-text-hint{{if .ExpectTextErr}} expect-text-err{{end}}"{{if .ExpectTextErr}} aria-invalid="true"{{end}}>
       {{with .ExpectTextErr}}<p class="err" id="expect-text-err">{{.}}</p>{{end}}
-      <p class="hint" id="expect-text-hint">Optional. Words that are only there when the page works, like a product name. If they're missing, the site counts as down.</p>
+      <p class="hint" id="expect-text-hint">Optional. Enter words that only appear when the page works, like a product name. If they're missing, the website counts as down.</p>
     </div>
     <div class="field web-only{{if .ExpectStatusErr}} bad{{end}}">
       <label for="expect-status">Status code</label>
-      <input id="expect-status" name="expect-status" value="{{.ExpectStatus}}" placeholder="Any below 400" inputmode="numeric" maxlength="3" autocomplete="off" aria-describedby="expect-status-hint{{if .ExpectStatusErr}} expect-status-err{{end}}"{{if .ExpectStatusErr}} aria-invalid="true"{{end}}>
+      <input id="expect-status" name="expect-status" value="{{.ExpectStatus}}" placeholder="Any code below 400" inputmode="numeric" maxlength="3" autocomplete="off" aria-describedby="expect-status-hint{{if .ExpectStatusErr}} expect-status-err{{end}}"{{if .ExpectStatusErr}} aria-invalid="true"{{end}}>
       {{with .ExpectStatusErr}}<p class="err" id="expect-status-err">{{.}}</p>{{end}}
-      <p class="hint" id="expect-status-hint">Optional. Only this code counts as up, like 401 for a page behind a login.</p>
+      <p class="hint" id="expect-status-hint">Optional. The website only counts as up if it answers with this code. A page behind a login may use 401.</p>
     </div>
     <div class="field{{if .IntervalErr}} bad{{end}}">
       <label for="interval">Check every</label>
@@ -217,12 +217,12 @@ glides into its place from wherever it was let go. */}}
   {{if .Editing}}
   {{if not .First}}
   <section class="card danger">
-    <div><h2>Move to top</h2><p class="sub">Shows {{.Editing}} first on both pages.</p></div>
+    <div><h2>Move to top</h2><p class="sub">Shows {{.Editing}} first on the Dashboard and the Status page.</p></div>
     <form method="post" action="/admin/monitors/{{path .Editing}}/move"><button type="submit" class="btn btn-ghost">Move to top</button></form>
   </section>
   {{end}}
   <section class="card danger">
-    <div><h2>Remove monitor</h2><p class="sub">Stops checking {{.Editing}}. Its history is kept until it's too old.</p></div>
+    <div><h2>Remove monitor</h2><p class="sub">CrayonKat stops checking {{.Editing}}. Its history is deleted after about 90 days.</p></div>
     <form method="post" action="/admin/monitors/{{path .Editing}}/delete"><button type="submit" class="btn btn-danger">Remove {{.Editing}}</button></form>
   </section>
   {{end}}

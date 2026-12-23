@@ -160,17 +160,17 @@ func compareTimes(parts []dayPart) (lead, note string) {
 		}
 	}
 	if len(known) < 2 {
-		return "Not enough yet", fmt.Sprintf("It can compare once two times of the day have %d days each. Only what's measured counts, so leave CrayonKat running while you're at the PC.", enoughDays)
+		return "Not enough data yet", fmt.Sprintf("This needs %d days of data for at least two times of day. Leave CrayonKat running while you use your PC.", enoughDays)
 	}
 	byPing := func(a, b *dayPart) int { return cmp.Compare(a.ping(), b.ping()) }
 	byShare := func(a, b *dayPart) int { return cmp.Compare(a.share(), b.share()) }
 	lowest, highest := slices.MinFunc(known, byPing).ping(), slices.MaxFunc(known, byPing).ping()
 	if lowest == noPing {
-		return "No answers", "No pings came back at the times with enough days to compare."
+		return "No answers", "No pings were answered at the times measured, so there's nothing to compare."
 	}
 	if fewest := slices.MinFunc(known, byShare); highest-lowest <= samePing && slices.MaxFunc(known, byShare).share()-fewest.share() < sameDays {
 		if fewest.share() >= 0.5 {
-			return "No time is better", "Your ping is about " + shortTime(lowest) + " whenever you play, with trouble on at least half of the days."
+			return "No time is better", "Your ping is about " + shortTime(lowest) + " whenever you play, with problems on at least half of the days."
 		}
 		return "Any time is fine", "Your ping is about " + shortTime(lowest) + ", whenever you play."
 	}
@@ -199,7 +199,7 @@ func (p dayPart) about() string {
 	if p.usual == 0 {
 		return "no answers at all"
 	}
-	return fmt.Sprintf("usually %s, trouble on %d of %d days", shortTime(p.usual), p.Bad, p.Days)
+	return fmt.Sprintf("usually %s, problems on %d of %d days", shortTime(p.usual), p.Bad, p.Days)
 }
 
 // middle is the median, 0 for an empty list.

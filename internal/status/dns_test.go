@@ -42,7 +42,7 @@ func TestDNSPage(t *testing.T) {
 	}}}
 	h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), DNS: d})
 	body := do(h, "GET", "/admin/dns", nil).Body.String()
-	for _, want := range []string{`data-pick="auto" aria-checked="true"`, `data-pick="quad9" aria-checked="false"`, "21 ms", "No answer", "Only for Ethernet"} {
+	for _, want := range []string{`data-pick="auto" aria-checked="true"`, `data-pick="quad9" aria-checked="false"`, "21 ms", "No answer", "Changes apply to Ethernet"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %q in %s", want, body)
 		}
@@ -70,12 +70,12 @@ func TestDNSPage(t *testing.T) {
 		t.Errorf("mode %q, picked %q", d.mode, d.picked)
 	}
 	d.status.Busy, d.status.Doing = true, dns.Trying
-	if body := do(h, "GET", "/admin/dns/part", nil).Body.String(); strings.Contains(body, "Click Yes") || !strings.Contains(body, "Trying") {
+	if body := do(h, "GET", "/admin/dns/part", nil).Body.String(); strings.Contains(body, "Click Yes") || !strings.Contains(body, "Checking that it works") {
 		t.Errorf("while it's tried: %s", body)
 	}
 	d.status.Busy, d.status.Doing = false, ""
 	d.status.Changed, d.status.Before = true, "Automatic"
-	if body := do(h, "GET", "/admin/dns", nil).Body.String(); strings.Contains(body, `data-pick="reset" disabled`) || !strings.Contains(body, "Back to what this PC had: Automatic") {
+	if body := do(h, "GET", "/admin/dns", nil).Body.String(); strings.Contains(body, `data-pick="reset" disabled`) || !strings.Contains(body, "Goes back to the DNS this PC had before: Automatic") {
 		t.Errorf("no way back: %s", body)
 	}
 	d.err = errors.New("it went wrong")
@@ -88,7 +88,7 @@ func TestDNSPage(t *testing.T) {
 	}
 
 	d.err, d.status.Busy, d.status.Doing, d.status.Locked = nil, false, "", dns.ErrTunnel
-	if body := do(h, "GET", "/admin/dns", nil).Body.String(); !strings.Contains(body, "Your VPN picks") || !strings.Contains(body, `aria-checked="false" disabled`) {
+	if body := do(h, "GET", "/admin/dns", nil).Body.String(); !strings.Contains(body, "Your VPN controls") || !strings.Contains(body, `aria-checked="false" disabled`) {
 		t.Errorf("with a VPN: %s", body)
 	}
 
@@ -147,12 +147,12 @@ func TestTunnelModes(t *testing.T) {
 	page("data-busy", "")
 	// Windows' own DNS setting is locked by our tunnel, but the modes aren't.
 	f.status.State, d.status.Locked = tunnel.On, dns.ErrTunnel
-	page(`data-mode="all-udp" aria-checked="true">`, "Your VPN picks")
+	page(`data-mode="all-udp" aria-checked="true">`, "Your VPN controls")
 	page(`data-mode="https" aria-checked="false">`, `data-mode="https" aria-checked="true"`)
 	page(`data-pick="quad9" aria-checked="false" disabled`, "")
 	page("Your traffic goes through Cloudflare", "")
 	f.status.Quiet = true
-	page("Cloudflare doesn&#39;t answer", "")
+	page("Cloudflare isn&#39;t responding", "")
 	f.status = tunnel.Status{State: tunnel.On, Mode: tunnel.Proxy, Accepted: true}
 	page("127.0.0.1:40000", "")
 
@@ -186,7 +186,7 @@ func TestOwnDNSOnPage(t *testing.T) {
 	}}}
 	h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), DNS: d})
 	body := do(h, "GET", "/admin/dns", nil).Body.String()
-	for _, want := range []string{`data-pick="my-a"`, `data-remove="my-a"`, "&lt;b&gt;Home&lt;/b&gt;", "Only works on its own network", "Not encrypted", "asks your router too", `id="dns-clear"`, `name="v6b"`} {
+	for _, want := range []string{`data-pick="my-a"`, `data-remove="my-a"`, "&lt;b&gt;Home&lt;/b&gt;", "Only works on the network it belongs to", "Not encrypted", "also asks your router", `id="dns-clear"`, `name="v6b"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %q in %s", want, body)
 		}
@@ -247,7 +247,7 @@ func TestDNSTiles(t *testing.T) {
 	if n := strings.Count(body, "data-mode="); n != 8 {
 		t.Errorf("%d modes, want 8", n)
 	}
-	for _, want := range []string{`class="logo cloudflare"`, `class="logo google"`, `class="logo quad9"`, `<b><span class="cf">Cloudflare</span></b>`, `goes through <span class="cf">Cloudflare</span>`, "<b>My Cloudflare &lt;3</b>", `id="dns-new"`} {
+	for _, want := range []string{`class="logo cloudflare"`, `class="logo google"`, `class="logo quad9"`, `<b><span class="cf">Cloudflare</span></b>`, `sends it through <span class="cf">Cloudflare</span>`, "<b>My Cloudflare &lt;3</b>", `id="dns-new"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %q in %s", want, body)
 		}

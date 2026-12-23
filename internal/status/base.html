@@ -621,7 +621,7 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 .chans{display:grid;gap:8px}
 .chan{border:1px solid var(--line);border-radius:20px;transition:border-color calc(.2s*var(--t))}
 .chan:has([name=channel]:checked){border-color:var(--edge)}
-.chan-h{display:flex;align-items:center;gap:14px;min-height:60px;padding:0 20px;border-radius:20px;cursor:pointer}
+.chan-h{display:flex;align-items:center;gap:14px;min-height:68px;padding:10px 20px;border-radius:20px;cursor:pointer}
 .chan-h:hover{background:var(--tile)}
 /* An arrow that turns when its channel opens. Below it's a radio button, so it
    works with the keyboard and without JavaScript. */
@@ -635,7 +635,8 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 .cf{color:light-dark(#bd4700,#f6821f)}
 .logo{flex:none;width:22px;height:22px;fill:currentColor}
 .logo-discord{color:light-dark(#5865f2,#7983f5)}.logo-telegram{color:#26a5e4}.logo-ntfy{color:light-dark(#2f7d6d,#5cc2ac)}
-.chan-n{flex:1}
+.chan-n{flex:1;min-width:0}
+.chan-n .dim{display:block;font-size:13.5px;font-weight:400;line-height:1.4}
 .chan-st{font-size:13.5px;font-weight:400}
 .chan-st:not(.on){color:var(--text-2)}
 .chan-st.on{font-weight:500}
@@ -850,11 +851,11 @@ pages have no version, so nothing shows there. */}}
       <a href="{{.Path}}" class="rail-link{{if .Open}} on{{end}}"{{if .Open}} aria-current="page"{{end}} title="{{.Name}}">{{template "page-icon" .ID}}<span class="rail-text">{{.Name}}</span></a>
       <form method="post" action="/admin/menu" data-pin>
         <input type="hidden" name="back" value="{{$.Settings.Back}}"><input type="hidden" name="page" value="{{.ID}}">
-        <button class="pin" name="on" value="{{if .Pinned}}0{{else}}1{{end}}" aria-pressed="{{.Pinned}}" aria-label="{{.Name}} at the top" title="{{if .Pinned}}Take off the top{{else}}Put at the top{{end}}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 2h5l-.8 4.5 2.3 2.5H4l2.3-2.5zM8 9v5"/></svg></button>
+        <button class="pin" name="on" value="{{if .Pinned}}0{{else}}1{{end}}" aria-pressed="{{.Pinned}}" aria-label="{{.Name}} in the top bar" title="{{if .Pinned}}Remove from the top bar{{else}}Add to the top bar{{end}}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 2h5l-.8 4.5 2.3 2.5H4l2.3-2.5zM8 9v5"/></svg></button>
       </form>
     </div>{{end}}
   </nav>
-  <button type="button" class="rail-link rail-set" popovertarget="settings" title="Settings">{{template "gear-icon"}}<span class="rail-text">Settings</span>{{if .Settings.Newer}}<span class="gear-dot" role="img" aria-label="a new version is out"></span>{{end}}</button>
+  <button type="button" class="rail-link rail-set" popovertarget="settings" title="Settings">{{template "gear-icon"}}<span class="rail-text">Settings</span>{{if .Settings.Newer}}<span class="gear-dot" role="img" aria-label="a new version is available"></span>{{end}}</button>
 </aside>
 {{template "rail-script"}}
 {{end}}<header class="top"><div class="wrap top-in">
@@ -883,17 +884,17 @@ pages have no version, so nothing shows there. */}}
   <div class="top-r">
     {{template "theme"}}
     {{with .Settings}}
-    <button type="button" class="gear" popovertarget="settings" aria-label="Settings{{if .Newer}}, a new version is out{{end}}">
+    <button type="button" class="gear" popovertarget="settings" aria-label="Settings{{if .Newer}}, a new version is available{{end}}">
       {{template "gear-icon"}}
       {{if .Newer}}<span class="gear-dot" aria-hidden="true"></span>{{end}}
     </button>
     <div id="settings" class="settings card" popover role="dialog" aria-labelledby="settings-h">{{template "settings-body" .}}</div>
     {{with .Newer}}
     <dialog class="card popup" data-version="{{.Version}}" aria-labelledby="popup-h">
-      <h2 id="popup-h">CrayonKat {{label .Version}} is out</h2>
+      <h2 id="popup-h">CrayonKat {{label .Version}} is available</h2>
       {{with .Notes}}<div class="news"><h3>What's new</h3><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
       {{if $.Settings.Install}}
-      <p class="sub" role="status" data-install-said>{{with $.Settings.InstallSaid}}{{.}}{{else}}{{with $.Version}}You have {{label .}}. {{end}}CrayonKat installs it and opens again. Your sites and history stay.{{end}}</p>
+      <p class="sub" role="status" data-install-said>{{with $.Settings.InstallSaid}}{{.}}{{else}}{{with $.Version}}You have {{label .}}. {{end}}CrayonKat installs it and reopens. Your sites and history are kept.{{end}}</p>
       <form method="post" action="/admin/updates/install" data-install class="popup-act">
         <input type="hidden" name="back" value="{{$.Settings.Back}}">
         <button type="button" class="btn btn-ghost" data-close>Close</button>
@@ -927,44 +928,44 @@ settings-script then sends them without leaving the page. */}}
   <div class="set-main">
   <section data-pane="general">
   <h3>General</h3>
-  <div class="set-row js-only" data-local="motion"><span><b>Animations</b><span class="dim">Movement when pages and rows open</span></span><button type="button" class="switch" role="switch" aria-checked="true" aria-label="Animations"><i></i></button></div>
-  <div class="set-row js-only" data-local="speed"><span><b>Animation speed</b><span class="dim">How fast things move</span></span><div class="seg" role="radiogroup" aria-label="Animation speed"><i aria-hidden="true"></i><button type="button" role="radio" data-speed="slow" aria-checked="false">Slow</button><button type="button" role="radio" data-speed="normal" aria-checked="true">Normal</button><button type="button" role="radio" data-speed="fast" aria-checked="false">Fast</button></div></div>
+  <div class="set-row js-only" data-local="motion"><span><b>Animations</b><span class="dim">Shows movement when pages and rows open.</span></span><button type="button" class="switch" role="switch" aria-checked="true" aria-label="Animations"><i></i></button></div>
+  <div class="set-row js-only" data-local="speed"><span><b>Animation speed</b><span class="dim">Sets how fast things move.</span></span><div class="seg" role="radiogroup" aria-label="Animation speed"><i aria-hidden="true"></i><button type="button" role="radio" data-speed="slow" aria-checked="false">Slow</button><button type="button" role="radio" data-speed="normal" aria-checked="true">Normal</button><button type="button" role="radio" data-speed="fast" aria-checked="false">Fast</button></div></div>
   {{if .Background}}
   <form method="post" action="/admin/background" class="set-row">
     <input type="hidden" name="back" value="{{.Back}}">
-    <span><b>Keep running when closed</b><span class="dim">Stays next to the clock. Right-click the tray icon to quit</span></span>
+    <span><b>Keep running when closed</b><span class="dim">Keeps monitoring after you close the window. To quit, right-click the icon next to the clock.</span></span>
     <button type="submit" class="switch" role="switch" aria-checked="{{.BackgroundOn}}" aria-label="Keep running when closed" name="on" value="{{if .BackgroundOn}}0{{else}}1{{end}}"><i></i></button>
   </form>
   {{end}}
   {{if .Internet}}
   <form method="post" action="/admin/internet" class="set-row">
     <input type="hidden" name="back" value="{{.Back}}">
-    <span><b>Internet check</b><span class="dim">Tells a dead connection from a dead site</span></span>
+    <span><b>Internet check</b><span class="dim">If your own internet drops, your sites aren't marked as down.</span></span>
     <button type="submit" class="switch" role="switch" aria-checked="{{.InternetOn}}" aria-label="Internet check" name="on" value="{{if .InternetOn}}0{{else}}1{{end}}"><i></i></button>
   </form>
   {{end}}
   </section>
   <section data-pane="looks">
   <h3>Appearance</h3>
-  <div class="set-row js-only" data-local="theme"><span><b>Light or dark</b><span class="dim">Or whatever the system uses</span></span>{{template "theme"}}</div>
+  <div class="set-row js-only" data-local="theme"><span><b>Light or dark</b><span class="dim">Choose one, or match your system.</span></span>{{template "theme"}}</div>
   <div class="set-block js-only" data-local="look"><b id="look-h">Theme</b><div class="looks" role="radiogroup" aria-labelledby="look-h">{{range looks}}
     <button type="button" class="look" role="radio" aria-checked="false" data-set-look="{{.ID}}"><span class="look-pic" data-look="{{.ID}}" aria-hidden="true"><i></i><span><i></i><i></i><i></i></span></span>{{.Name}}</button>{{end}}
   </div></div>
-  <div class="set-block js-only" data-local="color"><b id="color-h">Color</b><span class="dim">For buttons and tabs. Good stays green and down stays red.</span><div class="colors" role="radiogroup" aria-labelledby="color-h">{{range colors}}
+  <div class="set-block js-only" data-local="color"><b id="color-h">Color</b><span class="dim">Changes buttons and tabs. Good stays green, and down stays red.</span><div class="colors" role="radiogroup" aria-labelledby="color-h">{{range colors}}
     <button type="button" class="color" role="radio" aria-checked="false" data-color-pick="{{.Hex}}" style="--c:{{.Hex}}" aria-label="{{.Name}}" title="{{.Name}}"></button>{{end}}
     <label class="color color-own" title="Your own color"><input type="color" value="#b5f23d" aria-label="Your own color"></label>
   </div></div>
   <form method="post" action="/admin/mascot" class="set-row">
     <input type="hidden" name="back" value="{{.Back}}">
-    <span><b>Show the cat</b><span class="dim">On every page, and for visitors of your status page</span></span>
+    <span><b>Show the cat</b><span class="dim">Appears on every page, also for visitors to your Status page.</span></span>
     <button type="submit" class="switch" role="switch" aria-checked="{{.Cat}}" aria-label="Show the cat" name="on" value="{{if .Cat}}0{{else}}1{{end}}"><i></i></button>
   </form>
   </section>
   {{if .Checkup}}<section data-pane="checkup">
   <h3>Checkup</h3>
   <div id="checkup" data-local="checkup">
-    <p class="dim check-by">Looks at your connection from the router to the internet, and says what to do about each problem.</p>
-    <div class="set-row"><span><b id="busy-h">Also test with a busy line</b><span class="dim">Downloads and uploads at full speed for 16 seconds, at most 1 GB. Don't run it during a match.</span></span><button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="busy-h" id="check-busy"><i></i></button></div>
+    <p class="dim check-by">Checks your connection from your router to the internet, and tells you what to do about each problem.</p>
+    <div class="set-row"><span><b id="busy-h">Also test during downloads and uploads</b><span class="dim">Shows if downloads slow your games. Runs at full speed for 16 seconds and uses up to 1 GB. Don't run it during a match.</span></span><button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="busy-h" id="check-busy"><i></i></button></div>
     <div class="set-row"><span class="dim" id="check-time">Takes about half a minute</span><button type="button" class="btn btn-primary btn-sm" id="check-run">Start</button></div>
     <div class="check-out" id="check-out" role="status"></div>
   </div>
@@ -975,17 +976,17 @@ settings-script then sends them without leaving the page. */}}
   {{if .Updates}}
   <form method="post" action="/admin/updates" class="set-row">
     <input type="hidden" name="back" value="{{.Back}}">
-    <span><b>Look for updates</b><span class="dim">Every 6 hours</span></span>
-    <button type="submit" class="switch" role="switch" aria-checked="{{.On}}" aria-label="Look for updates every 6 hours" name="on" value="{{if .On}}0{{else}}1{{end}}"><i></i></button>
+    <span><b>Check for updates automatically</b><span class="dim">Every 6 hours.</span></span>
+    <button type="submit" class="switch" role="switch" aria-checked="{{.On}}" aria-label="Check for updates every 6 hours" name="on" value="{{if .On}}0{{else}}1{{end}}"><i></i></button>
   </form>
   {{with .Newer}}{{if $.Install}}
   <form method="post" action="/admin/updates/install" data-install class="set-row set-new"{{if $.Installing}} data-installing{{end}}>
     <input type="hidden" name="back" value="{{$.Back}}">
-    <span><span data-install-said>{{with $.InstallSaid}}{{.}}{{else}}CrayonKat {{label .Version}} is out{{end}}</span>{{if and $.InstallSaid (not $.Installing)}}<a class="dim" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Download it instead</a>{{else if .Notes}}<button type="button" class="more-link" data-news>What's new</button>{{end}}</span>
+    <span><span data-install-said>{{with $.InstallSaid}}{{.}}{{else}}CrayonKat {{label .Version}} is available{{end}}</span>{{if and $.InstallSaid (not $.Installing)}}<a class="dim" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Download it instead</a>{{else if .Notes}}<button type="button" class="more-link" data-news>What's new</button>{{end}}</span>
     <button class="btn btn-primary btn-sm"{{if $.Installing}} disabled{{end}}>Install</button>
   </form>
   {{else}}
-  <p class="set-row set-new"><span>CrayonKat {{label .Version}} is out</span><a class="btn btn-primary btn-sm" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Download</a></p>
+  <p class="set-row set-new"><span>CrayonKat {{label .Version}} is available</span><a class="btn btn-primary btn-sm" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Download</a></p>
   {{end}}{{end}}
   <form method="post" action="/admin/updates/check" class="set-row">
     <input type="hidden" name="back" value="{{.Back}}">
@@ -993,7 +994,7 @@ settings-script then sends them without leaving the page. */}}
     <button class="btn btn-ghost btn-sm">Check now</button>
   </form>
   {{else}}
-  <p class="set-row dim">This version doesn't look for updates.</p>
+  <p class="set-row dim">This version doesn't check for updates.</p>
   {{end}}
   </section>
   </div>
@@ -1113,7 +1114,7 @@ pins still work as plain forms. */}}
     ease="cubic-bezier(.2,.8,.2,1)",saving=Promise.resolve(),waiting=0,saved;
   function mark(){
     var open=!d.classList.contains("rail-small");
-    fold.setAttribute("aria-expanded",open);fold.title=open?"Retract the sidebar":"Extend the sidebar";
+    fold.setAttribute("aria-expanded",open);fold.title=open?"Collapse the sidebar":"Expand the sidebar";
   }
   fold.addEventListener("click",function(){
     var small=d.classList.toggle("rail-small");
@@ -1142,7 +1143,7 @@ pins still work as plain forms. */}}
       gone={width:"0px",paddingLeft:"0px",paddingRight:"0px",opacity:0,scale:.6,overflow:"hidden"};
     pin.value=on?"0":"1";
     pin.setAttribute("aria-pressed",on);
-    pin.title=on?"Take off the top":"Put at the top";
+    pin.title=on?"Remove from the top bar":"Add to the top bar";
     // In: it drops and sinks in. Out: it's pulled up and falls back loose.
     move(pin.querySelector("svg"),on?
       [{translate:"0 -9px",rotate:"-25deg"},{translate:"0 3px",rotate:"0deg",offset:.55},{translate:"0 0",rotate:"0deg"}]:
@@ -1159,7 +1160,7 @@ pins still work as plain forms. */}}
     if(p)p.remove();
     p=document.createElement("p");
     p.className="toast bad show pin-sorry";p.setAttribute("role","alert");
-    p.textContent="Couldn't save the pin. Is CrayonKat still running?";
+    p.textContent="Couldn't save the change. Is CrayonKat still running?";
     document.body.append(p);setTimeout(function(){p.remove()},6000);
   }
   rail.addEventListener("submit",function(e){
@@ -1259,7 +1260,7 @@ Also opens the popup once for each new version. */}}
   function checkups(){
     var found=document.getElementById("check-out"),go=document.getElementById("check-run"),full=document.getElementById("check-busy"),time=document.getElementById("check-time"),checking=null;
     if(!go)return;
-    var steps=[["ping","Router and internet"],["dns","Finding websites (DNS)"],["idle","Ping with a quiet line"],["down","Ping while downloading"],["up","Ping while uploading"]];
+    var steps=[["ping","Router and internet"],["dns","Finding websites (DNS)"],["idle","Normal ping"],["down","Ping while downloading"],["up","Ping while uploading"]];
     function busy(){return full.getAttribute("aria-checked")==="true"}
     function plan(){
       var ul=document.createElement("ul");ul.className="check-steps";
@@ -1303,7 +1304,7 @@ Also opens the popup once for each new version. */}}
         if(!r.ok)return r.text().then(function(t){if(checking!==mine)return;over=true;rest();
           if(r.status!==404)return answer(t.trim());
           // It may have been stopped in another window, so the page can't know.
-          answer("It needs the measuring on the Connection page. Press Start there first. ");go.textContent="Start";
+          answer("The checkup needs the Connection page to be on. Press Start there first. ");go.textContent="Start";
           var a=document.createElement("a");a.href="/admin/connection";a.textContent="Open Connection";found.firstChild.append(a);
         });
         var from=r.body.getReader(),text=new TextDecoder(),left="";
@@ -1317,7 +1318,7 @@ Also opens the popup once for each new version. */}}
         });
       }).catch(function(){
         if(checking!==mine)return; // Closed meanwhile.
-        rest();answer("CrayonKat isn't running, or the checkup broke off.");
+        rest();answer("The checkup was interrupted. Is CrayonKat still running?");
       });
     });
   }
@@ -1417,7 +1418,7 @@ Also opens the popup once for each new version. */}}
         say=document.createElement("p");say.className="set-row";say.setAttribute("role","alert");
         pane.append(say);
       }
-      say.textContent="Couldn't reach CrayonKat. Is it still running?";
+      say.textContent="CrayonKat isn't responding. Is it still running?";
     });
   });
 })();

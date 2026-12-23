@@ -88,7 +88,7 @@ func TestSlackErrors(t *testing.T) {
 		{"deleted", 404, "no_service", "404: no_service (the webhook link is wrong", 0},
 		{"wrong secret", 403, "invalid_token", "the webhook link is wrong", 0},
 		{"archived", 410, "channel_is_archived", "(the channel is archived", 0},
-		{"blocked", 403, "action_prohibited", "(an admin of the workspace doesn't allow it)", 0},
+		{"blocked", 403, "action_prohibited", "(your Slack workspace admin doesn't allow this)", 0},
 		{"too fast", 429, "rate_limited", "429: rate_limited", 30 * time.Second},
 		{"not slack", 502, "<html>bad gateway", "without a readable reason", 0},
 		{"a redirect isn't followed", 302, "", "302", 0},

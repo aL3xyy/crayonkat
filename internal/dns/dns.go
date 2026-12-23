@@ -33,13 +33,13 @@ const (
 
 var (
 	// ErrDeclined means someone clicked No when Windows asked.
-	ErrDeclined = errors.New("windows needs your OK to change the DNS. Pick it again and click Yes")
-	ErrTunnel   = errors.New("your VPN picks the DNS while it's on. Turn it off to change it here")
+	ErrDeclined = errors.New("windows needs your permission to change the DNS. Choose it again and click Yes")
+	ErrTunnel   = errors.New("your VPN controls the DNS while it's on. Turn off the VPN to change it here")
 	ErrBusy     = errors.New("windows is still asking about the last change")
 	ErrUnknown  = errors.New("no such DNS")
-	errNoAuto   = errors.New("this PC has a fixed IP address, so your router gives it no DNS")
-	errOdd      = errors.New("the DNS set in Windows is one CrayonKat couldn't put back. Change it in the Windows settings")
-	errNotTaken = errors.New("windows didn't take the new DNS. Try again")
+	errNoAuto   = errors.New("this PC has a fixed IP address, so it can't get a DNS server from your router")
+	errOdd      = errors.New("CrayonKat couldn't restore your current DNS later, so it won't change it. Change it in the Windows settings")
+	errNotTaken = errors.New("windows didn't accept the new DNS. Try again")
 )
 
 // service is a public DNS anyone may use.
@@ -52,7 +52,7 @@ type service struct {
 var services = []service{
 	{"cloudflare", "Cloudflare", "", addrs("1.1.1.1", "1.0.0.1"), addrs("2606:4700:4700::1111", "2606:4700:4700::1001"), "https://cloudflare-dns.com/dns-query", "tls://one.one.one.one"},
 	{"google", "Google", "", addrs("8.8.8.8", "8.8.4.4"), addrs("2001:4860:4860::8888", "2001:4860:4860::8844"), "https://dns.google/dns-query", "tls://dns.google"},
-	{"quad9", "Quad9", "Blocks sites known to be harmful", addrs("9.9.9.9", "149.112.112.112"), addrs("2620:fe::fe", "2620:fe::9"), "https://dns.quad9.net/dns-query", "tls://dns.quad9.net"},
+	{"quad9", "Quad9", "Blocks websites known to be harmful", addrs("9.9.9.9", "149.112.112.112"), addrs("2620:fe::fe", "2620:fe::9"), "https://dns.quad9.net/dns-query", "tls://dns.quad9.net"},
 }
 
 func addrs(list ...string) []netip.Addr {
@@ -310,9 +310,9 @@ func (s *Switch) choices(c card) []Choice {
 	var list []Choice
 	switch {
 	case !c.fixed:
-		list = []Choice{{ID: Auto, Name: "Automatic", About: "The one your router gives you", Addrs: c.given}}
+		list = []Choice{{ID: Auto, Name: "Automatic", About: "Uses the DNS server from your router", Addrs: c.given}}
 	case now == Auto:
-		list = []Choice{{ID: Auto, Name: "None", About: "Nothing is set on this PC"}}
+		list = []Choice{{ID: Auto, Name: "None", About: "No DNS server is set on this PC"}}
 	}
 	for _, v := range s.all() {
 		list = append(list, Choice{ID: v.id, Name: v.name, About: v.about, Addrs: v.v4, Saved: v.own(),
@@ -320,7 +320,7 @@ func (s *Switch) choices(c card) []Choice {
 			NoIPv6: c.ipv6 && len(v.v6) == 0})
 	}
 	if own := s.own(c); len(own) > 0 {
-		list = append(list, Choice{ID: Own, Name: "Your own", About: "Set by hand before", Addrs: addrsOf(own)})
+		list = append(list, Choice{ID: Own, Name: "Your own", About: "Set in Windows before", Addrs: addrsOf(own)})
 	}
 	for i := range list {
 		list[i].On = list[i].ID == now
@@ -486,7 +486,7 @@ func (s *Switch) pick(c card, id string, h How) error {
 			err = s.apply(c.id, servers, drop)
 		}
 		if err == nil && cached && !s.forgotten() {
-			note = strings.TrimSpace(note + " Windows still remembers old answers. Press Clear cache.")
+			note = strings.TrimSpace(note + " Windows still remembers old addresses. Press Clear cache to remove them.")
 		}
 		if err != nil {
 			slog.Warn("change the DNS", "adapter", c.name, "to", id, "err", err)
@@ -535,7 +535,7 @@ func (s *Switch) tryFirst(servers []server, h How) (note string, err error) {
 		failed = append(failed, err)
 	}
 	slog.Warn("try the encrypted DNS", "how", h, "err", errors.Join(failed...))
-	return "", fmt.Errorf("it doesn't answer over %s on this network, so nothing was changed", strings.ToUpper(string(h)))
+	return "", fmt.Errorf("this DNS server doesn't answer over %s on this network, so nothing was changed", strings.ToUpper(string(h)))
 }
 
 // tryAll asks the ones someone typed in, each of them: a typing mistake in the
@@ -558,7 +558,7 @@ func (s *Switch) tryAll(servers []server) (note string, err error) {
 	}
 	slog.Warn("try the new DNS", "err", errors.Join(failed...))
 	if len(silent) == len(servers) {
-		return "", errors.New("this DNS doesn't answer on this network, so nothing was changed")
+		return "", errors.New("this DNS server doesn't answer on this network, so nothing was changed")
 	}
 	return "It works, but there's no answer from " + strings.Join(silent, " and ") + ".", nil
 }

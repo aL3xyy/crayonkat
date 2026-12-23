@@ -73,7 +73,7 @@ func TestWayCard(t *testing.T) {
 203.0.113.1: 138 ms (server in Dubai)
 203.0.113.2: 64 ms (another server in Dubai)
 
-The way to 203.0.113.1:
+Route to 203.0.113.1:
 1  Your router  1.0 ms
 2 to 3  no answer
 4  203.0.113.44  130 ms

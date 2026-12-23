@@ -39,7 +39,7 @@ func toWayCard(s connection.Status, now time.Time) *wayCard {
 	c := &wayCard{ID: server.ID, Name: server.Name(), Set: server.ID}
 	if way.Checked.IsZero() {
 		c.Lead = "Not checked yet"
-		c.Note = "Compares it with other servers in " + server.City + ", and shows the routers on the way. It takes about 10 seconds."
+		c.Note = "Compares your ping with other servers in " + server.City + " and shows the route. This takes about 10 seconds."
 		return c
 	}
 	at := way.Checked.In(now.Location())
@@ -50,9 +50,9 @@ func toWayCard(s connection.Status, now time.Time) *wayCard {
 		c.Lead, c.Note = "No answer", server.Name()+" didn't answer. You can still see how far it got."
 	case way.Detour():
 		c.Lead, c.State = "It takes a detour", "degraded"
-		c.Note = fmt.Sprintf("%s, but only %s to another server in %s. It's usually the provider that picks the way, so send them this.", shortTime(way.Ping), shortTime(way.NearPing), server.City)
+		c.Note = fmt.Sprintf("%s, but only %s to another server in %s. Your provider usually chooses the route, so send them this result.", shortTime(way.Ping), shortTime(way.NearPing), server.City)
 	case way.NearPing == 0:
-		c.Lead, c.Note = "Nothing to compare with", "No other server in "+server.City+" answered, so it can't tell if there's a shorter way."
+		c.Lead, c.Note = "Nothing to compare with", "No other server in "+server.City+" answered, so CrayonKat can't tell if there's a shorter route."
 	default:
 		c.Lead, c.State = "No detour", "up"
 		c.Note = fmt.Sprintf("%s, and %s to another server in %s.", shortTime(way.Ping), shortTime(way.NearPing), server.City)
@@ -108,7 +108,7 @@ func wayText(way connection.Way, rows []wayRow, at time.Time) string {
 	if way.NearPing > 0 {
 		line(way.NearAddress.String(), "another server in "+way.Near.City, way.NearPing)
 	}
-	fmt.Fprintf(&b, "\nThe way to %s:\n", way.Address)
+	fmt.Fprintf(&b, "\nRoute to %s:\n", way.Address)
 	for _, r := range rows {
 		if r.What == "" {
 			fmt.Fprintf(&b, "%s  no answer\n", r.Number)
@@ -138,7 +138,7 @@ func (a *admin) checkWay(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The network or the list of servers just changed. Try again.", http.StatusConflict)
 	case err != nil:
 		slog.Error("check the way to a game server", "err", err)
-		http.Error(w, "That didn't work. The reason is in CrayonKat's log.", http.StatusInternalServerError)
+		http.Error(w, "That didn't work. Details are in CrayonKat's log.", http.StatusInternalServerError)
 	default:
 		http.Redirect(w, r, "/admin/connection", http.StatusSeeOther)
 	}

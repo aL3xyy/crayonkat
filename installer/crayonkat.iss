@@ -183,22 +183,22 @@ begin
   WizardForm.WelcomeLabel1.AdjustHeight;
   WizardForm.WelcomeLabel2.Visible := False;
   Y := WizardForm.WelcomeLabel1.Top + WizardForm.WelcomeLabel1.Height + ScaleY(8);
-  AddPoint(Y, 'What it does', 'It''s a network monitoring tool. It watches your websites, ports and game servers, helps you find out what''s wrong, and alerts you. You can change your DNS and combine internet connections too.');
+  AddPoint(Y, 'What it does', 'CrayonKat watches your websites, ports and game servers, alerts you when one goes down, and helps you find the cause. You can also change your DNS and combine internet connections.');
   AddPoint(Y, 'Made for gamers too', 'The Connection page shows how your internet is doing, when it''s best and when it gets unstable. Over 200 game servers are built in.');
-  AddPoint(Y, 'Light, and yours to change', 'Close the window and it keeps running in the Windows tray, next to the clock, with about 60 MB of memory and almost no CPU. Change the theme, colors and layout, and turn the animated cat on or off.');
-  AddPoint(Y, 'Can I trust it?', 'All the code is open source, so anyone can check what it does. No account, no ads, no tracking, and your data stays on this PC. It installs without admin rights and refuses fake updates.');
+  AddPoint(Y, 'Light and easy to customize', 'Close the window and it keeps running next to the clock, with about 60 MB of memory and almost no CPU. Change the theme, colors and layout, and turn the animated cat on or off.');
+  AddPoint(Y, 'Can I trust it?', 'All the code is open source, so anyone can check what it does. No account, no ads, no tracking, and your data stays on this PC. It installs without admin rights and only installs updates signed by CrayonKat.');
   AddWelcome(Y, 'Found a bug or missing a feature?', 3).Font.Style := [fsBold];
   X := WizardForm.WelcomeLabel2.Left;
-  AddLink(X, Y, 'Tell me on GitHub', GitHub + '/issues');
+  AddLink(X, Y, 'Report it on GitHub', GitHub + '/issues');
   AddLink(X, Y, 'Read the code', GitHub);
 
   // Keep it true: a new feature that goes online belongs here too.
   OnlinePage := CreateCustomPage(wpWelcome, 'When it goes online, and why', 'CrayonKat collects nothing about you. It only connects for this:');
   Y := 0;
   AddOnline(Y, 'To check your websites', 'It opens the sites and servers you add, as often as you choose. It also tests Cloudflare and Google, to know if your own internet is down.');
-  AddOnline(Y, 'To watch your connection', 'Once you turn on the Connection page, it pings your router, Cloudflare or Google and game servers every second: Valorant, CS2, Call of Duty, Fortnite, PUBG, Rainbow Six Siege, Marvel Rivals, The Finals, Deadlock and Team Fortress 2. If a game''s own servers don''t answer pings, it uses one from Amazon or Valve nearby. Valve and Riot also tell it new addresses and known problems.');
+  AddOnline(Y, 'To watch your connection', 'Once you turn on the Connection page, it pings your router, Cloudflare or Google and game servers every second: Valorant, CS2, Call of Duty, Fortnite, PUBG, Rainbow Six Siege, Marvel Rivals, The Finals, Deadlock and Team Fortress 2. If a game''s own servers don''t answer pings, it uses one from Amazon or Valve nearby. It also asks Valve for new server addresses and Riot for known problems.');
   AddOnline(Y, 'To stay up to date', 'It asks GitHub every 6 hours if there''s a new version. You can turn that off in Settings.');
-  AddOnline(Y, 'Only when you use it', 'Alerts go to the service you set up, like Discord, Slack, Telegram, ntfy or a webhook. Speed tests and WARP use Cloudflare, Net Fusion tests your lines with Cloudflare and Google, and the DNS page uses Cloudflare, Google, Quad9 or the one you add. Your provider''s name comes from Cloudflare and Team Cymru, who gets part of your IP address for it.');
+  AddOnline(Y, 'Only when you use it', 'Alerts go to the service you set up, like Discord, Slack, Telegram, ntfy or a webhook. Speed tests and the traffic modes on the DNS page use Cloudflare, Net Fusion tests your connections with Cloudflare and Google, and the DNS page uses Cloudflare, Google, Quad9 or the one you add. Your provider''s name comes from Cloudflare and Team Cymru, which gets part of your IP address.');
 end;
 
 function UninstallKey: String;

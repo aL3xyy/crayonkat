@@ -89,9 +89,9 @@ func wordOf(s probe.Status, r probe.Reason) string {
 	case r == probe.ReasonSlow:
 		return "Slow"
 	case r == probe.ReasonCertExpiring:
-		return "Cert expiring"
+		return "Expires soon"
 	case s == probe.StatusDegraded:
-		return "Degraded"
+		return "Problem"
 	default:
 		return "Unknown"
 	}
@@ -101,18 +101,18 @@ func wordOf(s probe.Status, r probe.Reason) string {
 // SLOW are missing on purpose: their sentence needs the check's numbers, see
 // reasonText.
 var reasonWords = map[probe.Reason]string{
-	probe.ReasonTimeout:            "Timed out. No answer in time.",
-	probe.ReasonRefused:            "Connection refused. Nothing is listening on that port.",
+	probe.ReasonTimeout:            "There was no answer in time.",
+	probe.ReasonRefused:            "The connection was refused. Nothing answers on that port.",
 	probe.ReasonReset:              "The connection was cut off mid-way.",
-	probe.ReasonDNS:                "The name didn't resolve.",
-	probe.ReasonTLS:                "The certificate failed: expired, untrusted or for another name.",
-	probe.ReasonUnexpectedRedirect: "Redirected to another site.",
+	probe.ReasonDNS:                "The address for this name couldn't be found.",
+	probe.ReasonTLS:                "The certificate isn't valid. It's expired, untrusted or for another name.",
+	probe.ReasonUnexpectedRedirect: "The website redirected to another one.",
 	probe.ReasonTextMissing:        "Answered, but the text that should be on the page is missing.",
 	probe.ReasonCertExpiring:       "The certificate expires soon.",
-	probe.ReasonRateLimited:        "Rate limited (429), so this check says nothing about the site.",
+	probe.ReasonRateLimited:        "The website is limiting requests (429), so this check can't tell if it's up.",
 	probe.ReasonCanceled:           "The check was stopped before it finished.",
-	probe.ReasonNoInternet:         "CrayonKat couldn't reach the internet, so this check says nothing about the site.",
-	probe.ReasonNoPing:             "No ping came back. That can also be the network in between, so it doesn't mean the game is down.",
+	probe.ReasonNoInternet:         "CrayonKat couldn't reach the internet, so this check can't tell if the site is up.",
+	probe.ReasonNoPing:             "The server didn't answer the ping. The game may still be up, because the network in between can cause this too.",
 	probe.ReasonOther:              "The check failed with an unexpected error.",
 }
 
@@ -147,9 +147,9 @@ func responseText(kind string, c Check) string {
 	case "TCP":
 		return "Port open"
 	case "DNS":
-		return "Resolves"
+		return "Address found"
 	case "TLS":
-		return "Handshake OK"
+		return "Certificate valid"
 	case "HTTP", "HTTPS", "":
 		return "–"
 	}

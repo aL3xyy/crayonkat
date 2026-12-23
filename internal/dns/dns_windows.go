@@ -30,7 +30,7 @@ var (
 
 // Why the DNS of an adapter can't be changed, besides ErrTunnel.
 var (
-	errDialed  = errors.New("a VPN or dial-up connection picks the DNS itself")
+	errDialed  = errors.New("a VPN or dial-up connection controls the DNS")
 	errNetwork = errors.New("this WiFi network has its own DNS in the Windows settings. Change it there")
 )
 

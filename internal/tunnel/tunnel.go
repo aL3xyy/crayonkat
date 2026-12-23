@@ -49,17 +49,17 @@ var (
 	// ErrTerms means nobody said yes to Cloudflare's terms yet.
 	ErrTerms = errors.New("read what this does first, then turn it on")
 	// ErrDeclined means someone clicked No when Windows asked.
-	ErrDeclined = errors.New("windows needs your OK to send your traffic another way. Pick it again and click Yes")
+	ErrDeclined = errors.New("windows needs your permission to change where traffic goes. Choose the mode again and click Yes")
 	// ErrVPN means a VPN has the traffic already.
 	ErrVPN = errors.New("a VPN is on already. Turn it off first, then pick this again")
 	// ErrBusy means it does something else already.
-	ErrBusy = errors.New("one moment, it's still busy")
+	ErrBusy = errors.New("CrayonKat is still working on the last change. Try again in a moment")
 
 	errNoMode     = errors.New("no such mode")
 	errRefused    = errors.New("cloudflare didn't give this PC an account. Try again in a few minutes")
 	errNoAnswer   = errors.New("cloudflare didn't answer. This network may block it, so nothing was changed")
-	errNoInternet = errors.New("no website opened through it, so it's off again")
-	errStopped    = errors.New("it stopped by itself. Your normal connection is back")
+	errNoInternet = errors.New("no website opened through Cloudflare, so it was turned off again")
+	errStopped    = errors.New("the connection to Cloudflare stopped. Your normal connection is back")
 )
 
 // Status is what the page shows.

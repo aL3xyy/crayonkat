@@ -18,14 +18,14 @@
   </section>
   {{if .Rows}}
   <div class="card list">
-    <div class="thead"><span>Monitor</span><span>Status</span><span>Last 60 checks</span><span class="r">Uptime</span><span class="r">Latency</span><span></span></div>
+    <div class="thead"><span>Monitor</span><span>Status</span><span>Last 60 checks</span><span class="r">Uptime</span><span class="r">Response</span><span></span></div>
     {{range .Rows}}
     <details class="row"><summary>
       <span class="c-name">{{template "pic" .}}<span class="c-text"><span class="nm">{{.Name}}</span><span class="kind">{{.Kind}}</span></span></span>
       <span class="c-status"><span class="st st-{{.State}}"><i></i>{{.Word}}</span></span>
       <span class="c-bars strip"><span class="bars">{{range .Bars}}<i class="b-{{.State}}" title="{{.Title}}"></i>{{end}}</span></span>
       <span class="c-num c-up" data-l="Uptime">{{units .Uptime}}</span>
-      <span class="c-num c-lat" data-l="Latency">{{units .Latency}}</span>
+      <span class="c-num c-lat" data-l="Response">{{units .Latency}}</span>
       <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
     </summary>
     {{if not .Checked}}
@@ -38,8 +38,8 @@
       </div>
       <dl class="facts">
         {{if .What}}<div class="wide"><dt>What happened</dt><dd>{{.What}}{{if .Since}} <span class="dim">{{.Word}} {{.Since}}</span>{{end}}</dd></div>{{end}}
-        <div><dt>Response</dt><dd>{{.Response}}</dd></div>
-        <div><dt>Response time</dt><dd>{{if .ResponseTime}}{{.ResponseTime}} avg <span class="dim">· {{.ResponseP95}} p95</span>{{else}}–{{end}}</dd></div>
+        <div><dt>Answer</dt><dd>{{.Response}}</dd></div>
+        <div><dt>Response time</dt><dd>{{if .ResponseTime}}{{.ResponseTime}} average <span class="dim">· 95% within {{.ResponseP95}}</span>{{else}}–{{end}}</dd></div>
         {{if .HasCert}}<div><dt>Certificate</dt><dd{{if .Cert.Warn}} class="cert-warn"{{end}}>{{if .Cert.Expired}}Expired {{.Cert.Date}}{{else}}Expires {{.Cert.Date}} <span class="dim">({{.Cert.Left}})</span>{{end}}</dd></div>{{end}}
         <div><dt>Last outage</dt><dd>{{.LastOutage}}</dd></div>
         <div><dt>Checks</dt><dd>{{.Kind}} every {{.Every}} <span class="dim">· last {{.Checked}}</span></dd></div>

@@ -134,7 +134,7 @@ func TestDownAndBack(t *testing.T) {
 		time.Sleep(time.Minute)
 		stop(t, a)
 	})
-	if len(p.got) != 2 || !strings.HasPrefix(p.got[0], "8s 🔴 shop is down") || !strings.HasPrefix(p.got[1], "1m10s 🟢 shop is back up after 1 min") {
+	if len(p.got) != 2 || !strings.HasPrefix(p.got[0], "8s 🔴 shop has been down") || !strings.HasPrefix(p.got[1], "1m10s 🟢 shop is back up after 1 min") {
 		t.Errorf("got %q, want one alert each", p.got)
 	}
 	want(t, "noted as sent", p.sent, "down", "back")
@@ -176,7 +176,7 @@ func TestTriedUntilItWorks(t *testing.T) {
 		stop(t, a)
 	})
 	// One message for both: shop came back without anyone hearing about it.
-	if len(p.got) != 1 || !strings.Contains(p.got[0], "🔴 blog is down") {
+	if len(p.got) != 1 || !strings.Contains(p.got[0], "🔴 blog has been down") {
 		t.Errorf("got %q, want one message", p.got)
 	}
 	want(t, "noted as sent", p.sent, "down", "back", "down")
@@ -239,7 +239,7 @@ func TestRemovedSite(t *testing.T) {
 		time.Sleep(time.Minute)
 		stop(t, a)
 	})
-	if len(p.got) != 1 || !strings.Contains(p.got[0], "shop is down") {
+	if len(p.got) != 1 || !strings.Contains(p.got[0], "shop has been down") {
 		t.Errorf("got %q, want only that shop is down", p.got)
 	}
 }
@@ -305,7 +305,7 @@ func TestTurnedOnLater(t *testing.T) {
 		time.Sleep(time.Minute)
 		stop(t, a)
 	})
-	if len(p.got) != 1 || !strings.Contains(p.got[0], "🔴 shop is down") {
+	if len(p.got) != 1 || !strings.Contains(p.got[0], "🔴 shop has been down") {
 		t.Errorf("got %q, want only that shop is down", p.got)
 	}
 }
@@ -369,7 +369,7 @@ func TestCertWarning(t *testing.T) {
 		stop(t, a)
 	})
 	want(t, "noted as sent", p.sent, "cert 14", "cert 7")
-	if len(p.got) != 2 || !strings.Contains(p.got[0], "shop runs out in 7 days") || !strings.Contains(p.got[1], "shop runs out in 6 days") {
+	if len(p.got) != 2 || !strings.Contains(p.got[0], "shop expires in 7 days") || !strings.Contains(p.got[1], "shop expires in 6 days") {
 		t.Errorf("got %q, want one warning at 14 and one at 7 days", p.got)
 	}
 }
@@ -387,7 +387,7 @@ func TestCertRenewedBeforeItWasSent(t *testing.T) {
 		time.Sleep(time.Minute)
 		stop(t, a)
 	})
-	if len(p.got) != 1 || !strings.Contains(p.got[0], "blog runs out in 47 h") {
+	if len(p.got) != 1 || !strings.Contains(p.got[0], "blog expires in 47 h") {
 		t.Errorf("got %q, want only blog", p.got)
 	}
 }

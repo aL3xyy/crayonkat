@@ -91,9 +91,9 @@ func (n *Ntfy) Send(ctx context.Context, a Alert) error {
 	case code/100 == 3:
 		return errors.New("the ntfy server points to another address, use that one instead")
 	case code == http.StatusUnauthorized || code == http.StatusForbidden:
-		return errors.New("ntfy doesn't let CrayonKat write to this topic, check the topic and the token")
+		return errors.New("ntfy didn't accept messages for this topic. Check the topic and the token")
 	case code == http.StatusTooManyRequests:
-		return retryAfter(resp, errors.New("ntfy got too many messages from here and wants a break"))
+		return retryAfter(resp, errors.New("ntfy received too many messages from this network. Try again later"))
 	default:
 		return retryAfter(resp, fmt.Errorf("ntfy answered %d %s", code, http.StatusText(code)))
 	}

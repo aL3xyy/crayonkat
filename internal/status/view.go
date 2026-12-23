@@ -117,7 +117,7 @@ func buildRow(m MonitorStatus, now time.Time, showLinks bool) row {
 
 	if !live {
 		r.State, r.Word, r.Response = "waiting", "Waiting", "–"
-		r.What = "No recent check, so its state isn't known yet."
+		r.What = "There's no recent check, so the status isn't known yet."
 		return r
 	}
 	r.State, r.Word = stateOf[last.Status], wordOf(last.Status, last.Reason)
@@ -278,18 +278,18 @@ func summary(snap []MonitorStatus, now time.Time) headline {
 		}
 	}
 	total := len(snap)
-	fine := fmt.Sprintf("%d of %d monitors fine", up, total)
+	fine := fmt.Sprintf("%d of %d monitors are up", up, total)
 	switch {
 	case total == 0:
 		return headline{Lead: "Nothing to watch yet", State: "empty", Note: "Add a website, port or domain to start"}
 	case checked == 0:
 		return headline{Word: "Waiting", Tail: " for the first checks", State: "waiting", Note: "Results show up after the first round of checks"}
 	case up+down+degraded == 0:
-		return headline{Lead: "Status ", Word: "unknown", State: "unknown", Note: "The latest checks couldn't tell either way"}
+		return headline{Lead: "Status ", Word: "unknown", State: "unknown", Note: "The latest checks couldn't tell if your monitors are up"}
 	case down > 0:
 		return headline{Lead: count(down, downName), Word: "down", State: "down", Note: fine}
 	case degraded > 0:
-		return headline{Lead: count(degraded, degradedName), Word: "degraded", State: "degraded", Note: fine}
+		return headline{Lead: count(degraded, degradedName), Word: "having problems", State: "degraded", Note: fine}
 	case up < total:
 		return headline{Lead: fmt.Sprintf("%d of %d monitors ", up, total), Word: "up", State: "up", Note: "The rest have no result yet"}
 	case total == 1:

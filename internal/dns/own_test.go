@@ -306,7 +306,7 @@ func TestClearCache(t *testing.T) {
 		if st := s.Status(); f.cleared != 1 || st.Note != "" {
 			t.Errorf("after a change: cleared %d times, %q", f.cleared, st.Note)
 		}
-		if st := press(); st.Busy || st.Err != nil || f.cleared != 2 || !strings.Contains(st.Note, "empty") {
+		if st := press(); st.Busy || st.Err != nil || f.cleared != 2 || !strings.Contains(st.Note, "cleared") {
 			t.Errorf("the button: %+v, %d times", st, f.cleared)
 		}
 		// Windows says it did, but the test name is still there. The change counts.
@@ -320,7 +320,7 @@ func TestClearCache(t *testing.T) {
 		}
 		// Without internet there's no way to tell, so it doesn't say it's empty.
 		f.offline = true
-		if st := press(); st.Err != nil || !strings.Contains(st.Note, "couldn't check") {
+		if st := press(); st.Err != nil || !strings.Contains(st.Note, "couldn't confirm") {
 			t.Errorf("offline: %q, %v", st.Note, st.Err)
 		}
 		f.offline, f.keeps, f.err = false, false, elevate.ErrDeclined

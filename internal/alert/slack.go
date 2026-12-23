@@ -63,8 +63,8 @@ var slackHints = map[string]string{
 	"invalid_token":                     "the webhook link is wrong, or the webhook was deleted",
 	"channel_not_found":                 "the channel was deleted, make a webhook for another one",
 	"channel_is_archived":               "the channel is archived, make a webhook for another one",
-	"action_prohibited":                 "an admin of the workspace doesn't allow it",
-	"posting_to_general_channel_denied": "an admin of the workspace doesn't allow it in this channel",
+	"action_prohibited":                 "your Slack workspace admin doesn't allow this",
+	"posting_to_general_channel_denied": "your Slack workspace admin doesn't allow this in this channel",
 }
 
 // post also returns Slack's word for what's wrong, if it said one.

@@ -106,7 +106,7 @@ func TestWordOf(t *testing.T) {
 		{unknown, probe.ReasonRateLimited, "Unknown"},
 		{unknown, probe.ReasonNoInternet, "No internet"},
 		{degraded, probe.ReasonSlow, "Slow"},
-		{degraded, probe.ReasonCertExpiring, "Cert expiring"},
+		{degraded, probe.ReasonCertExpiring, "Expires soon"},
 	}
 	for _, tt := range tests {
 		if got := wordOf(tt.status, tt.reason); got != tt.want {
@@ -121,7 +121,7 @@ func TestReasonText(t *testing.T) {
 		c    Check
 		want string
 	}{
-		{"timeout", Check{Status: down, Reason: probe.ReasonTimeout}, "Timed out. No answer in time."},
+		{"timeout", Check{Status: down, Reason: probe.ReasonTimeout}, "There was no answer in time."},
 		{"http status uses the code", Check{Status: down, Reason: probe.ReasonHTTPStatus, StatusCode: 503},
 			"Answered with an error: 503 Service Unavailable."},
 		{"wrong status uses the code", Check{Status: down, Reason: probe.ReasonWrongStatus, StatusCode: 200},
@@ -165,9 +165,9 @@ func TestResponseText(t *testing.T) {
 		{"http error", "HTTP", Check{Status: down, StatusCode: 500}, "500 Internal Server Error"},
 		{"http no answer", "HTTPS", Check{Status: down}, "No response"},
 		{"tcp up", "TCP", Check{Status: up}, "Port open"},
-		{"dns up", "DNS", Check{Status: up}, "Resolves"},
-		{"tls up", "TLS", Check{Status: up}, "Handshake OK"},
-		{"tls expiring", "TLS", Check{Status: degraded}, "Handshake OK"},
+		{"dns up", "DNS", Check{Status: up}, "Address found"},
+		{"tls up", "TLS", Check{Status: up}, "Certificate valid"},
+		{"tls expiring", "TLS", Check{Status: degraded}, "Certificate valid"},
 		{"tcp down", "TCP", Check{Status: down}, "No response"},
 		// A cancel or a 429 says nothing about what the site answers.
 		{"unknown", "HTTPS", Check{Status: unknown}, "–"},
@@ -219,7 +219,7 @@ func TestOutageText(t *testing.T) {
 		{"none", timed(up, up), "None in the last 30 min"},
 		{"still down", withReason(timed(up, down, down), 1, probe.ReasonTimeout), "Now, since 14:00:30"},
 		// Down at 14:00:30, answering again at 14:01:30.
-		{"over", withReason(timed(up, down, down, up), 1, probe.ReasonRefused), "14:00:30, for 1 min (refused)"},
+		{"over", withReason(timed(up, down, down, up), 1, probe.ReasonRefused), "14:00:30, for 1 min (connection refused)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -232,7 +232,7 @@ func TestOutageText(t *testing.T) {
 	if got, want := outageText(timed(up, down, down), tomorrow, true), "Now, since 18 Dec 14:00:30"; got != want {
 		t.Errorf("outageText() a day later = %q, want %q", got, want)
 	}
-	if got, want := outageText(withReason(timed(down, down, up), 0, probe.ReasonDNS), tomorrow, true), "18 Dec 14:00:00, for 1 min (DNS)"; got != want {
+	if got, want := outageText(withReason(timed(down, down, up), 0, probe.ReasonDNS), tomorrow, true), "18 Dec 14:00:00, for 1 min (DNS lookup failed)"; got != want {
 		t.Errorf("outageText() a day later = %q, want %q", got, want)
 	}
 }

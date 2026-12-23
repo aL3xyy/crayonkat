@@ -328,11 +328,11 @@ asks for "connection-live" every second and copies what changed. */}}
     <h2>What Start does</h2>
     <ul>
       <li>Sends a tiny ping every second to your router, to Cloudflare or Google, and to the game servers in your list.</li>
-      <li>Keeps going while CrayonKat runs, until you press Stop. It remembers that after a restart.</li>
-      <li>Notices when you start a game it has servers for, and adds the nearest one. Then it also checks if your traffic takes a detour to it. It only reads the names of running programs, and you can turn it off.</li>
-      <li>If you have a Valorant server, it also reads Riot's status page, every 5 minutes while this page is open.</li>
-      <li>The checkup in Settings, and the name of your provider, only run when you ask for them. They use Cloudflare too.</li>
-      <li>Never touches your games. The results stay on this computer.</li>
+      <li>Keeps measuring while CrayonKat runs, also after a restart, until you press Stop.</li>
+      <li>Detects when you start a game it knows, adds the nearest server and checks if your traffic takes a detour. It only reads the names of running programs. You can turn this off.</li>
+      <li>If your list has a Valorant server, it also reads Riot's status page every 5 minutes while this page is open.</li>
+      <li>The checkup in Settings and your provider's name only run when you ask for them. Both use Cloudflare. For the name, Team Cymru also gets part of your IP address.</li>
+      <li>Never touches your games. The results stay on this computer, unless you show a server on the Status page.</li>
     </ul>
     <button class="btn btn-primary btn-lg" name="on" value="1">Start</button>
   </form>
@@ -346,15 +346,15 @@ asks for "connection-live" every second and copies what changed. */}}
     <p class="result" id="add-said" role="alert" hidden></p>
     <div class="opts" id="add-list">{{range .Games}}<details data-game><summary><h3>{{logo .Game}}{{.Game}}</h3><span class="dim" data-near>{{len .Servers}} {{if eq (len .Servers) 1}}server{{else}}servers{{end}}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary>{{range .Servers}}
       <div class="opt" data-id="{{.ID}}" data-name="{{.Name}}"><span><b>{{.City}}</b></span><span class="num dim" data-ping></span><button type="button" class="btn btn-sm btn-ghost" aria-label="Add {{.Name}}">Add</button></div>{{end}}</details>{{end}}
-      <p class="dim" id="add-none" hidden>Nothing found. Try a game or a city.</p></div>
-    <div class="also"><span><b id="also-h">Also show on the Status page</b><span class="dim">Everyone who can open that page sees it</span></span><button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="also-h" id="add-show"><i></i></button></div>
+      <p class="dim" id="add-none" hidden>No results. Try the name of a game or city.</p></div>
+    <div class="also"><span><b id="also-h">Also show on the Status page</b><span class="dim">Anyone who can open that page will see it</span></span><button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="also-h" id="add-show"><i></i></button></div>
     <form method="dialog" class="popup-act"><button class="btn btn-ghost">Done</button></form>
   </dialog>
   <dialog class="card popup addp" id="game-test" aria-labelledby="test-h">
-    <h2 id="test-h">How would it play now?</h2>
+    <h2 id="test-h">How would a game run right now?</h2>
     <div class="games" role="group" aria-label="Game">{{range .Games}}<button type="button" data-game="{{.Game}}" aria-pressed="false">{{logo .Game}}{{.Game}}</button>{{end}}</div>
     <div class="t-out" id="test-out" role="status" tabindex="0"></div>
-    <p class="hint">Tests the connection only, not how many frames your PC can draw.</p>
+    <p class="hint">This tests your connection, not how well your PC runs the game.</p>
     <form method="dialog" class="popup-act"><button class="btn btn-ghost">Close</button><button type="button" class="btn btn-primary" id="test-run">Test</button></form>
   </dialog>
   <p class="toast" id="say" role="status"></p>
@@ -368,12 +368,12 @@ asks for "connection-live" every second and copies what changed. */}}
 </html>{{end}}
 
 {{define "connection-live"}}{{if not .On}}<p id="stopped">Stopped</p>{{else if .Fail}}
-  <section class="sum s-waiting" data-cat>{{.Cat}}<div class="sum-t"><h1>Can't measure on this computer</h1><p class="sub">This only works on Windows so far. The reason is in the log.</p></div>{{template "connection-stop"}}</section>
+  <section class="sum s-waiting" data-cat>{{.Cat}}<div class="sum-t"><h1>Can't measure your connection here</h1><p class="sub">This page only works on Windows for now. Details are in CrayonKat's log.</p></div>{{template "connection-stop"}}</section>
 {{else}}
   <section class="sum s-{{.State}}" id="sum" data-live>
     <div id="mood-{{.State}}" data-cat data-live>{{.Cat}}</div>
     <div class="sum-t" role="status"><h1 id="verdict" data-live>{{.Lead}}{{with .Word}}<span class="kw-{{$.State}}">{{.}}</span>{{end}}{{.Tail}}</h1><p class="sub" id="note" data-live>{{.Note}}</p></div>
-    <div class="sum-b"><button type="button" class="btn btn-primary js-only" id="test">Test a game</button><button type="button" class="btn btn-ghost js-only" id="lay-reset" title="Drag a card by the grip on its top edge to move it."{{if not .Moved}} disabled{{end}}>Reset layout</button>{{template "connection-stop"}}</div>
+    <div class="sum-b"><button type="button" class="btn btn-primary js-only" id="test">Test a game</button><button type="button" class="btn btn-ghost js-only" id="lay-reset" title="To move a card, drag the handle on its top edge."{{if not .Moved}} disabled{{end}}>Reset layout</button>{{template "connection-stop"}}</div>
   </section>
   <div class="riot" id="riot" data-set="{{.RiotSet}}">{{with .Riot}}<section class="card list" aria-labelledby="riot-t">
     <div class="riot-h">{{logo "Valorant"}}<h2 id="riot-t">Message from Riot</h2></div>{{range .}}
@@ -393,13 +393,13 @@ asks for "connection-live" every second and copies what changed. */}}
   </div>
 {{end}}{{end}}
 
-{{define "connection-path"}}<section class="card path" id="path" data-set="{{len .Hops}}" aria-label="The way your traffic takes">{{range .Hops}}
+{{define "connection-path"}}<section class="card path" id="path" data-set="{{len .Hops}}" aria-label="The route your traffic takes">{{range .Hops}}
     <div class="hop h-{{or .State "none"}}{{if .Broken}} h-broken{{end}}" id="{{.ID}}" data-live>
-      <div class="hop-h"><span id="{{.ID}}-name" data-live>{{logo .Game}}<b>{{.Name}}</b>{{if eq .Link "wifi"}}<span class="via"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 6.2a9.5 9.5 0 0 1 13 0M4 9a6 6 0 0 1 8 0M6.4 11.6a2.6 2.6 0 0 1 3.2 0"/></svg>WiFi</span>{{else if eq .Link "cable"}}<span class="via"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11v8H11v2H5v-2H2.5zM5.5 3v2.5M8 3v2.5M10.5 3v2.5"/></svg>Ethernet cable</span>{{else if .Naming}}<form class="isp" method="post" action="/admin/connection/provider">{{if eq .Naming "on"}}<span class="dim">{{.About}}</span><button class="link" name="on" value="0" aria-label="Hide your provider's name">Hide</button>{{else}}<button class="link" name="on" value="1" title="Asks Cloudflare who your provider is">Show your provider</button>{{end}}</form>{{else}}{{with .About}}<span class="dim">{{.}}</span>{{end}}{{end}}</span>
+      <div class="hop-h"><span id="{{.ID}}-name" data-live>{{logo .Game}}<b>{{.Name}}</b>{{if eq .Link "wifi"}}<span class="via"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 6.2a9.5 9.5 0 0 1 13 0M4 9a6 6 0 0 1 8 0M6.4 11.6a2.6 2.6 0 0 1 3.2 0"/></svg>WiFi</span>{{else if eq .Link "cable"}}<span class="via"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11v8H11v2H5v-2H2.5zM5.5 3v2.5M8 3v2.5M10.5 3v2.5"/></svg>Ethernet cable</span>{{else if .Naming}}<form class="isp" method="post" action="/admin/connection/provider">{{if eq .Naming "on"}}<span class="dim">{{.About}}</span><button class="link" name="on" value="0" aria-label="Hide your provider's name">Hide</button>{{else}}<button class="link" name="on" value="1" title="Asks Cloudflare and Team Cymru, which gets part of your IP address">Show your provider</button>{{end}}</form>{{else}}{{with .About}}<span class="dim">{{.}}</span>{{end}}{{end}}</span>
         <span id="{{.ID}}-state" data-live>{{if .Word}}<span class="st st-{{.State}}"><i></i>{{.Word}}</span>{{end}}</span></div>
       <div class="hop-n {{pingColor .Ping}}" id="{{.ID}}-ping" data-live>{{if .Measured}}{{units .Ping}}{{else}}<span class="dim">–</span>{{end}}</div>
       <div class="hop-k" id="{{.ID}}-more" data-live>{{if .Measured}}<span>Jitter <b class="{{jitterColor .Jitter}}">{{units .Jitter}}</b></span><span>Packet loss <b>{{units .Loss}}</b></span>{{end}}</div>{{if eq .ID "internet"}}
-      <div class="hop-by" id="internet-by" data-live>{{with .Through}}{{with .VPN}}<span>VPN</span><b title="{{.}}">{{cf .}}</b>{{end}}{{with .DNS}}<span title="Turns names like example.com into addresses. It doesn't change the ping in games.">DNS</span><b title="{{.}}">{{cf .}}</b>{{end}}{{end}}</div>{{end}}
+      <div class="hop-by" id="internet-by" data-live>{{with .Through}}{{with .VPN}}<span>VPN</span><b title="{{.}}">{{cf .}}</b>{{end}}{{with .DNS}}<span title="Finds the address behind names like example.com. It doesn't change your ping in games.">DNS</span><b title="{{.}}">{{cf .}}</b>{{end}}{{end}}</div>{{end}}
     </div>{{end}}
   </section>{{end}}
 
@@ -430,35 +430,35 @@ asks for "connection-live" every second and copies what changed. */}}
         <span class="srv-p" id="{{.ID}}-show" data-live><form method="post" action="/admin/connection/servers"><input type="hidden" name="do" value="{{if .Shown}}hide{{else}}show{{end}}"><button class="switch" role="switch" aria-checked="{{.Shown}}" name="id" value="{{.ID}}" aria-label="{{.Name}} on the Status page"><i></i></button></form></span>
         <form method="post" action="/admin/connection/servers"><input type="hidden" name="do" value="remove"><button class="srv-x" name="id" value="{{.ID}}" aria-label="Remove {{.Name}}" title="Remove"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></form>
       </div>{{end}}
-    </div>{{else}}<p class="none">None yet. Add the server you play on, and you'll see the way there too.</p>{{end}}</div>
+    </div>{{else}}<p class="none">No servers yet. Add the one you play on to see your ping to it.</p>{{end}}</div>
   </section>{{end}}
 
 {{define "connection-way"}}<div id="way" data-set="{{with .Way}}{{.Set}}{{end}}">{{with .Way}}<section class="card way" aria-labelledby="way-t">
-    <div class="block-h"><div><h2 id="way-t">The way to {{.Name}}</h2><span class="dim">{{with .Checked}}Checked {{.}}{{else}}Finds out if your traffic takes a detour{{end}}</span></div>
+    <div class="block-h"><div><h2 id="way-t">Route to {{.Name}}</h2><span class="dim">{{with .Checked}}Checked {{.}}{{else}}Checks if your traffic takes a detour{{end}}</span></div>
       <div class="way-b">{{with .Copy}}<button type="button" class="btn btn-sm btn-ghost js-only" data-copy="{{.}}">Copy for your provider</button>{{end}}<form method="post" action="/admin/connection/way"><button class="btn btn-sm btn-ghost" id="way-go" name="id" value="{{.ID}}">{{if .Checked}}Check again{{else}}Check{{end}}</button></form></div></div>
     <p class="way-l{{with .State}} kw-{{.}}{{end}}">{{.Lead}}</p><p class="dim">{{colored .Note}}</p>{{with .Rows}}
-    <details><summary>Show the way<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary><ol>{{range .}}<li><span class="dim">{{.Number}}</span>{{if .What}}<span>{{.What}}</span><span class="num {{pingColor .Ping}}">{{units .Ping}}</span>{{else}}<span class="dim">No answer</span>{{end}}</li>{{end}}</ol><p class="dim">Many routers don't answer. That's normal, and says nothing about your connection.</p></details>{{end}}
+    <details><summary>Show the route<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary><ol>{{range .}}<li><span class="dim">{{.Number}}</span>{{if .What}}<span>{{.What}}</span><span class="num {{pingColor .Ping}}">{{units .Ping}}</span>{{else}}<span class="dim">No answer</span>{{end}}</li>{{end}}</ol><p class="dim">Many routers don't answer. That's normal and doesn't mean something is wrong.</p></details>{{end}}
   </section>{{end}}</div>{{end}}
 
 {{define "connection-best"}}<div><h2>Best time to play</h2><span class="dim">{{.Name}}, last 30 days</span></div>
 <div class="seg" role="radiogroup" aria-label="Show"><i aria-hidden="true"></i><button type="button" role="radio" data-by="hour" aria-checked="true">By hour</button><button type="button" role="radio" data-by="day" aria-checked="false">By day</button></div>
 <div class="bt-s"><p class="bt">{{.Lead}}</p><span class="dim">{{colored .Note}}</span>{{with .Low}}
-  <div class="bt-r"><span><span class="dim">Lowest, for a minute</span><b class="{{pingColor .Ping}}">{{units .Ping}}</b><span class="dim">{{.When}}</span></span>{{with $.High}}<span><span class="dim">Highest ping</span><b class="{{pingColor .Ping}}">{{units .Ping}}</b><span class="dim">{{.When}}</span></span>{{end}}</div>{{end}}</div>
-<div class="bt-t"><div class="bt-hour"><ul class="bt-c">{{range .Parts}}<li class="{{if .Worst}}w{{else if not .Days}}none{{end}}" title="{{.Hours}}"><em>{{if .Days}}{{.Bad}} <span>of {{.Days}}</span>{{else}}–{{end}}</em><i><b style="--h:{{.Height}}"></b></i>{{.From}}</li>{{end}}</ul><span class="dim">Days with a spike or 1% lost pings, out of the days measured</span></div>
-<table class="bt-d bt-day"><tr><th>Day</th><th>Lowest, for a minute</th><th>Highest ping</th></tr>{{range .Days}}<tr><td>{{.Day}}</td><td><span class="{{pingColor .Low}}">{{units .Low}}</span><span class="dim">{{.LowWhen}}</span></td><td><span class="{{pingColor .High}}">{{units .High}}</span><span class="dim">{{.HighWhen}}</span></td></tr>{{end}}</table></div>{{end}}
+  <div class="bt-r"><span><span class="dim">Best minute</span><b class="{{pingColor .Ping}}">{{units .Ping}}</b><span class="dim">{{.When}}</span></span>{{with $.High}}<span><span class="dim">Highest ping</span><b class="{{pingColor .Ping}}">{{units .Ping}}</b><span class="dim">{{.When}}</span></span>{{end}}</div>{{end}}</div>
+<div class="bt-t"><div class="bt-hour"><ul class="bt-c">{{range .Parts}}<li class="{{if .Worst}}w{{else if not .Days}}none{{end}}" title="{{.Hours}}"><em>{{if .Days}}{{.Bad}} <span>of {{.Days}}</span>{{else}}–{{end}}</em><i><b style="--h:{{.Height}}"></b></i>{{.From}}</li>{{end}}</ul><span class="dim">Days with a spike or 1% packet loss, out of the days measured</span></div>
+<table class="bt-d bt-day"><tr><th>Day</th><th>Best minute</th><th>Highest ping</th></tr>{{range .Days}}<tr><td>{{.Day}}</td><td><span class="{{pingColor .Low}}">{{units .Low}}</span><span class="dim">{{.LowWhen}}</span></td><td><span class="{{pingColor .High}}">{{units .High}}</span><span class="dim">{{.HighWhen}}</span></td></tr>{{end}}</table></div>{{end}}
 
 {{define "connection-played"}}<section class="card list log pl">
-    <div class="block-h"><div><h2>Games you played</h2><span class="dim">How the connection was while a game was open. A spike is a ping 50 ms over your usual one. The cause is a good guess.</span></div>{{if .On}}
-      <div class="follow"><span id="follow-t" title="Looks every 5 seconds which programs are running, only by their names">Notice games by itself</span><span id="follow" data-live><form method="post" action="/admin/connection/games"><button class="switch" role="switch" aria-checked="{{.Follow}}" name="on" value="{{if .Follow}}0{{else}}1{{end}}" id="follow-b" aria-labelledby="follow-t"><i></i></button></form></span></div>{{end}}</div>
+    <div class="block-h"><div><h2>Games you played</h2><span class="dim">How your connection was during each game. A spike is a ping 50 ms above your usual one. Causes are estimates.</span></div>{{if .On}}
+      <div class="follow"><span id="follow-t" title="Checks the names of running programs every 5 seconds">Detect games automatically</span><span id="follow" data-live><form method="post" action="/admin/connection/games"><button class="switch" role="switch" aria-checked="{{.Follow}}" name="on" value="{{if .Follow}}0{{else}}1{{end}}" id="follow-b" aria-labelledby="follow-t"><i></i></button></form></span></div>{{end}}</div>
     <div id="played" data-set="{{.PlayedSet}}">{{range $i,$m := .Played}}<details{{if eq $i 0}} open{{end}}><summary><b>{{.Name}}</b><span class="dim" id="play-sum-{{$i}}" data-live>{{.Sum}}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary>
       <ul><li class="pl-r pl-h" aria-hidden="true"><span></span><span>Ping</span><span>Worst</span><span>Packet loss</span><span>Spikes</span></li>{{range .Rows}}<li class="pl-r"><span class="pl-n">{{logo .Game}}<b>{{.Name}}</b><span class="dim" id="{{.ID}}" data-live>{{if .Going}}<span class="playing">Playing now</span> · {{end}}{{.When}}</span></span>
-        <span class="num {{pingColor .Ping}}" data-l="Ping" id="{{.ID}}-avg" data-live>{{units .Ping}}</span><span class="num {{pingColor .Worst}}" data-l="Worst" id="{{.ID}}-worst" data-live>{{units .Worst}}</span><span class="num" data-l="Packet loss" id="{{.ID}}-loss" data-live>{{units .Loss}}</span><span class="num" data-l="Spikes" id="{{.ID}}-spikes" data-live>{{.Spikes}}</span><span class="pl-w" id="{{.ID}}-why" data-live>{{with .Causes}}<b>Spikes</b> {{.}}{{end}}</span><span class="pl-w" id="{{.ID}}-way" data-live>{{with .Detour}}<b>Detour</b> {{colored .}}{{end}}</span></li>{{end}}</ul>{{with .More}}<p class="none">And {{.}} more</p>{{end}}</details>{{else}}<p class="none">None yet. {{if .Follow}}Start a game, and it shows up here after a minute.{{else}}Turn on the switch above, and the games you play show up here.{{end}}</p>{{end}}</div>
+        <span class="num {{pingColor .Ping}}" data-l="Ping" id="{{.ID}}-avg" data-live>{{units .Ping}}</span><span class="num {{pingColor .Worst}}" data-l="Worst" id="{{.ID}}-worst" data-live>{{units .Worst}}</span><span class="num" data-l="Packet loss" id="{{.ID}}-loss" data-live>{{units .Loss}}</span><span class="num" data-l="Spikes" id="{{.ID}}-spikes" data-live>{{.Spikes}}</span><span class="pl-w" id="{{.ID}}-why" data-live>{{with .Causes}}<b>Spikes</b> {{.}}{{end}}</span><span class="pl-w" id="{{.ID}}-way" data-live>{{with .Detour}}<b>Detour</b> {{colored .}}{{end}}</span></li>{{end}}</ul>{{with .More}}<p class="none">And {{.}} more</p>{{end}}</details>{{else}}<p class="none">No games yet. {{if .Follow}}Start a game, and it appears here after a minute.{{else}}Turn on the switch above to see the games you play here.{{end}}</p>{{end}}</div>
   </section>{{end}}
 
 {{define "connection-outages"}}<section class="card list log">
-    <div class="block-h"><div><h2>Internet outages</h2><span class="dim">Every time the internet was gone for 5 seconds or more, while CrayonKat was measuring</span></div></div>
+    <div class="block-h"><div><h2>Internet outages</h2><span class="dim">Each time your internet was down for 5 seconds or more while CrayonKat was measuring</span></div></div>
     <div id="outages" data-set="{{.OutageSet}}">{{range $i,$m := .Outages}}<details{{if eq $i 0}} open{{end}}><summary><b>{{.Name}}</b><span class="dim" id="out-sum-{{$i}}" data-live>{{.Sum}}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary>
-      <ul>{{range .Rows}}<li><span>{{.When}}</span><span class="dim" id="{{.ID}}-cause" data-live>{{.Cause}}</span><span class="num{{if .Going}} now{{end}}" id="{{.ID}}" data-live>{{if .Going}}Now, {{end}}{{.Length}}</span></li>{{end}}</ul>{{with .More}}<p class="none">And {{.}} more</p>{{end}}</details>{{else}}<p class="none">None so far.</p>{{end}}</div>
+      <ul>{{range .Rows}}<li><span>{{.When}}</span><span class="dim" id="{{.ID}}-cause" data-live>{{.Cause}}</span><span class="num{{if .Going}} now{{end}}" id="{{.ID}}" data-live>{{if .Going}}Now, {{end}}{{.Length}}</span></li>{{end}}</ul>{{with .More}}<p class="none">And {{.}} more</p>{{end}}</details>{{else}}<p class="none">No outages so far.</p>{{end}}</div>
   </section>{{end}}
 
 {{define "connection-test"}}<p class="t-v"><b>{{.Best.Word}} on {{.Best.City}}</b><span class="dim">{{.Note}}</span></p>{{range .All}}
@@ -541,7 +541,7 @@ asks for "connection-live" every second and copies what changed. */}}
         if(!r.ok)throw new Error(text.trim());
         changes++;busy=false;ask();
       });
-    },function(){throw new Error("CrayonKat isn't running.")});
+    },function(){throw new Error("CrayonKat isn't responding. Is it still running?")});
   }
   var say=document.getElementById("say"),hide;
   function toast(text,bad){
@@ -569,7 +569,7 @@ asks for "connection-live" every second and copies what changed. */}}
       fetch(form.action,{method:"POST",body:new URLSearchParams({id:b.value}),redirect:"manual"}).then(function(r){
         if(r.type!=="opaqueredirect")return r.text().then(function(text){throw new Error(text.trim())});
         changes++;busy=false;ask();
-      },function(){throw new Error("CrayonKat isn't running.")}).catch(function(err){toast(err.message,true)}).then(function(){b.disabled=false;b.textContent=was});
+      },function(){throw new Error("CrayonKat isn't responding. Is it still running?")}).catch(function(err){toast(err.message,true)}).then(function(){b.disabled=false;b.textContent=was});
       return;
     }
     if(form.getAttribute("action")!=="/admin/connection/servers"||!b)return;
@@ -679,7 +679,7 @@ asks for "connection-live" every second and copies what changed. */}}
   function choose(name){
     game=name;run.textContent="Test";
     games.forEach(function(b){b.setAttribute("aria-pressed",b.dataset.game===name)});
-    line("Pings every "+name+" place once, then the nearest ones for 10 seconds.");
+    line("Tests every "+name+" server once, then the nearest ones for 10 seconds.");
   }
   function idle(){
     clearInterval(tick);stop=null;run.disabled=false;
@@ -711,7 +711,7 @@ asks for "connection-live" every second and copies what changed. */}}
       });
     }).catch(function(){
       if(stop!==mine)return; // Closed meanwhile.
-      idle();run.textContent="Test again";line("CrayonKat isn't running.");
+      idle();run.textContent="Test again";line("CrayonKat isn't responding. Is it still running?");
     });
   });
   // Best time to play. It hardly changes, so it's only asked for when another
@@ -784,7 +784,7 @@ asks for "connection-live" every second and copies what changed. */}}
     end();
     var m=marks(),html=m.filter(function(k){return k[0]>.01}).map(function(k){return '<i class="v" style="left:'+k[0]*100+'%"></i>'}).join("");
     html+='<svg viewBox="0 0 590 80" preserveAspectRatio="none" role="img" aria-label="Ping over time, '+ms(data.average)+' on average">'+gaps+worst+lines+"</svg>";
-    if(peak<0)html+='<span class="pc-none">'+(p.some(Boolean)?"No answers in this time.":long?"Nothing measured yet. It fills up while CrayonKat runs.":"The first pings are on their way.")+"</span>";
+    if(peak<0)html+='<span class="pc-none">'+(p.some(Boolean)?"No answers in this time.":long?"Nothing measured yet. The chart fills in while CrayonKat runs.":"Waiting for the first pings.")+"</span>";
     else{
       if(data.limit<top*.95)html+='<span class="lim" style="top:'+(100-data.limit/top*100)+'%"><span>Spike, over '+Math.round(data.limit)+" ms</span></span>";
       var x=(peak+.5)/n*100;
@@ -796,7 +796,7 @@ asks for "connection-live" every second and copies what changed. */}}
     byId("pc-ticks").innerHTML=m.map(function(k){return "<span"+(k[0]<.01?' class="first"':"")+' style="left:'+k[0]*100+'%">'+k[1]+"</span>"}).join("")+'<span class="last">now</span>';
     var none=peak<0,bit=function(b,t){return "<span><b>"+b+"</b> "+t+"</span>"};
     byId("pc-legend").innerHTML=!p.some(Boolean)?"":(none?"":"<span>"+inColor(data.average)+" average</span><span>"+inColor(data.worst)+" worst</span>")+bit(data.lost+"%","packet loss")
-      +(none?"":bit(data.spikes,long?(data.spikes===1?"point":"points")+" with a spike":data.spikes===1?"spike":"spikes"))+(long&&!none?'<span class="k-w">Worst ping</span>':"")+(gaps?'<span class="gap-l">Lost pings</span>':"");
+      +(none?"":bit(data.spikes,long?(data.spikes===1?"point":"points")+" with a spike":data.spikes===1?"spike":"spikes"))+(long&&!none?'<span class="k-w">Worst ping</span>':"")+(gaps?'<span class="gap-l">Packet loss</span>':"");
     byId("pc-sub").textContent=units[range];
     hover();
   }
@@ -1023,7 +1023,7 @@ asks for "connection-live" every second and copies what changed. */}}
       toast(h.getAttribute("aria-label").replace(/^Move /,"")+": row "+(rowOf(seen,name)+1)+" of "+seen.length);
     });
     reset.addEventListener("click",function(){
-      arrange(read(usual));settle();toast("Back to the usual layout");
+      arrange(read(usual));settle();toast("Layout reset");
       part(rows[0][0]).querySelector(".part-h").focus({preventScroll:true}); // The button can't keep it, it's off now.
     });
     document.addEventListener("keydown",function(e){

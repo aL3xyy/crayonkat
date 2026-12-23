@@ -58,7 +58,7 @@ func TestOutageLogOnPage(t *testing.T) {
 		h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Connection: c, Servers: &fakeServers{}, History: db})
 		return do(h, "GET", path, nil).Body.String()
 	}
-	if body := page("/admin/connection"); !strings.Contains(body, "None so far.") {
+	if body := page("/admin/connection"); !strings.Contains(body, "No outages so far.") {
 		t.Error("no word about having no outages")
 	}
 	w, err := db.StartWriter(t.Context(), nil)

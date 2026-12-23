@@ -11,13 +11,13 @@ test('every channel is closed until it is clicked, and a second click closes it'
   for (const panel of await panels.all()) await expect(panel).toBeHidden();
   await expect(send).toBeHidden(); // Nothing to save yet.
 
-  await page.getByText('Discord', { exact: true }).click();
+  await page.locator('.chan-n', { hasText: 'Discord' }).click();
   await expect(page.locator('#webhook')).toBeVisible();
   await expect(send).toBeVisible();
-  await page.getByText('Telegram', { exact: true }).click(); // One at a time.
+  await page.locator('.chan-n', { hasText: 'Telegram' }).click(); // One at a time.
   await expect(page.locator('#token')).toBeVisible();
   await expect(page.locator('#webhook')).toBeHidden();
-  await page.getByText('Telegram', { exact: true }).click();
+  await page.locator('.chan-n', { hasText: 'Telegram' }).click();
   await expect(page.locator('#token')).toBeHidden();
   await expect(send).toBeHidden();
 
@@ -73,7 +73,7 @@ test('a webhook gets the test message as JSON, before it is saved', async ({ pag
     await page.getByRole('radio', { name: /Webhook/ }).check();
     await page.getByLabel('Address').fill(`http://127.0.0.1:${server.address().port}/hook`);
     await page.locator('#channel').getByRole('button', { name: 'Send test message' }).click();
-    await expect(page.locator('#channel .result')).toHaveText('Sent, and your webhook took it.');
+    await expect(page.locator('#channel .result')).toHaveText('Sent. Your webhook accepted it.');
     expect(got.url).toBe('/hook');
     expect(got.body.test).toBe(true);
     expect(got.body.events.map((e) => e.type)).toEqual(['down', 'up']);
@@ -87,10 +87,10 @@ test('a made-up ntfy topic is random, and both secrets are gone after saving', a
   await page.goto('/admin/alerts');
   await page.getByRole('radio', { name: /ntfy/ }).check();
   const topic = page.locator('#topic');
-  await page.getByRole('button', { name: 'Make one up' }).click();
+  await page.getByRole('button', { name: 'Suggest a topic' }).click();
   const first = await topic.inputValue();
   expect(first).toMatch(/^crayonkat-[a-z2-9]{12}$/);
-  await page.getByRole('button', { name: 'Make one up' }).click();
+  await page.getByRole('button', { name: 'Suggest a topic' }).click();
   expect(await topic.inputValue()).not.toBe(first);
   await page.locator('#ntfy-token').fill('tk_example');
   await page.locator('#channel').getByRole('button', { name: 'Save' }).click();

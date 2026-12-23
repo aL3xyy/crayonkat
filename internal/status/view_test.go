@@ -78,11 +78,11 @@ func TestHeadline(t *testing.T) {
 		{"the only one up", []MonitorStatus{mon("blog", up)}, headline{Lead: "blog is ", Word: "up", State: "up"}},
 		// One down gets named, so the headline answers "what's broken?".
 		{"one down", []MonitorStatus{mon("blog", up), mon("shop", up, down)},
-			headline{Lead: "shop is ", Word: "down", State: "down", Note: "1 of 2 monitors fine"}},
+			headline{Lead: "shop is ", Word: "down", State: "down", Note: "1 of 2 monitors are up"}},
 		{"two down beats degraded", []MonitorStatus{mon("a", down), mon("b", down), mon("c", degraded), mon("d", up)},
-			headline{Lead: "2 monitors ", Word: "down", State: "down", Note: "1 of 4 monitors fine"}},
+			headline{Lead: "2 monitors ", Word: "down", State: "down", Note: "1 of 4 monitors are up"}},
 		{"one degraded", []MonitorStatus{mon("blog", up), mon("jellyfin", degraded)},
-			headline{Lead: "jellyfin is ", Word: "degraded", State: "degraded", Note: "1 of 2 monitors fine"}},
+			headline{Lead: "jellyfin is ", Word: "having problems", State: "degraded", Note: "1 of 2 monitors are up"}},
 		// Waiting and UNKNOWN don't make the page look broken, but "All up"
 		// would claim more than is known.
 		{"some not known yet", []MonitorStatus{mon("a", up), mon("b"), mon("c", unknown)},
@@ -95,7 +95,7 @@ func TestHeadline(t *testing.T) {
 			headline{Lead: "1 of 2 monitors ", Word: "up", State: "up", Note: "The rest have no result yet"}},
 		// Every latest result UNKNOWN: no evidence either way.
 		{"only unknown", []MonitorStatus{mon("a", up, unknown), mon("b")},
-			headline{Lead: "Status ", Word: "unknown", State: "unknown", Note: "The latest checks couldn't tell either way"}},
+			headline{Lead: "Status ", Word: "unknown", State: "unknown", Note: "The latest checks couldn't tell if your monitors are up"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -152,10 +152,10 @@ func TestBuildRow(t *testing.T) {
 		// For DOWN and UNKNOWN the latency is only how long it took to give
 		// up, so it's not shown as if it were the site's speed.
 		{"down", mon(Check{Status: down, Reason: probe.ReasonTimeout, Latency: 15 * time.Second}),
-			"down", "Down", "–", "Timed out. No answer in time.", "for over 2 min", "No response"},
+			"down", "Down", "–", "There was no answer in time.", "for over 2 min", "No response"},
 		// UNKNOWN has no "since": it isn't a state of the site.
 		{"unknown", mon(Check{Status: unknown, Reason: probe.ReasonRateLimited, StatusCode: 429}),
-			"unknown", "Unknown", "–", "Rate limited (429), so this check says nothing about the site.", "", "429 Too Many Requests"},
+			"unknown", "Unknown", "–", "The website is limiting requests (429), so this check can't tell if it's up.", "", "429 Too Many Requests"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -176,7 +176,7 @@ func TestBuildRowOldChecks(t *testing.T) {
 	m.Checks[0].Latency = 200 * time.Millisecond
 	r := buildRow(m, sinceBase.Add(24*time.Hour), false)
 	got := []string{r.State, r.Word, r.Latency, r.What, r.Since, r.Response, r.Checked, r.Uptime, r.ResponseTime, r.LastOutage, r.Bars[HistorySize-1].Title}
-	want := []string{"waiting", "Waiting", "–", "No recent check, so its state isn't known yet.", "", "–",
+	want := []string{"waiting", "Waiting", "–", "There's no recent check, so the status isn't known yet.", "", "–",
 		"23h ago", "33.3%", "200 ms", "18 Dec 14:00:30, still down at the last check", "18 Dec 14:01:00 · Down"}
 	if !slices.Equal(got, want) {
 		t.Errorf("row =\n%q\nwant\n%q", got, want)

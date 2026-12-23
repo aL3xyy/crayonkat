@@ -42,7 +42,7 @@ func TestCheckupView(t *testing.T) {
 		{"shaky line", func(c *connection.Checkup) {
 			c.Internet, c.BusyErr = box(connection.Bad, 30, 12), connection.ErrShaky
 		}, "One thing to look at", "internet Bad down", "provider"},
-		{"slow DNS", func(c *connection.Checkup) { c.DNS = 180 * time.Millisecond }, "One thing to look at", "dns Slow degraded", "doesn't change the ping"},
+		{"slow DNS", func(c *connection.Checkup) { c.DNS = 180 * time.Millisecond }, "One thing to look at", "dns Slow degraded", "ping in games stays the same"},
 		{"both slow", func(c *connection.Checkup) { c.DNS, c.OtherDNS = 180*time.Millisecond, 170*time.Millisecond }, "Everything looks good", "link Good up", ""},
 		{"DNS down", func(c *connection.Checkup) { c.DNS = 0 }, "One thing to look at", "dns No answer down", "Restart"},
 		{"grade D", func(c *connection.Checkup) { c.Busy.Up.Ping = 300 * time.Millisecond }, "One thing to look at", "busy Grade D down", "SQM"},

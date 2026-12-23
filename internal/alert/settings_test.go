@@ -209,7 +209,7 @@ func TestPause(t *testing.T) {
 	if sends() {
 		t.Error("alerts go out while paused")
 	}
-	if err := c.Test(t.Context(), func(*Settings) {}); err != nil || !strings.Contains((*body)["content"].(string), "Test") {
+	if err := c.Test(t.Context(), func(*Settings) {}); err != nil || !strings.Contains((*body)["content"].(string), "This is a test") {
 		t.Errorf("Test = %v with %v, want it to work while paused", err, *body)
 	}
 	if err := c.Update(func(s *Settings) { s.Paused = false }); err != nil || !sends() {

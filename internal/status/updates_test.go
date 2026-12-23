@@ -48,20 +48,20 @@ func TestSettingsMenu(t *testing.T) {
 		dontWant []string
 	}{
 		{name: "newer one out", updates: &fakeUpdates{status: update.Status{On: true, Found: newer, Checked: checked}},
-			want: []string{"0.1.1 Beta is out", `href="https://github.com/aL3xyy/crayonkat/releases/tag/v0.1.1"`,
+			want: []string{"0.1.1 Beta is available", `href="https://github.com/aL3xyy/crayonkat/releases/tag/v0.1.1"`,
 				`aria-checked="true"`, "Check now", `data-version="v0.1.1"`, `class="gear-dot"`}},
 		{name: "up to date", updates: &fakeUpdates{status: update.Status{On: true, Checked: checked}},
-			want: []string{"Up to date · checked 3m ago", `aria-checked="true"`}, dontWant: []string{" is out", "<dialog", `class="gear-dot"`}},
+			want: []string{"Up to date · checked 3m ago", `aria-checked="true"`}, dontWant: []string{" is available", "<dialog", `class="gear-dot"`}},
 		{name: "turned off", updates: &fakeUpdates{status: update.Status{}},
-			want: []string{`aria-checked="false"`, "Off · Check now still works", "Check now"}},
+			want: []string{`aria-checked="false"`, "Off · You can still check now", "Check now"}},
 		{name: "no internet", updates: &fakeUpdates{status: update.Status{On: true, Checked: checked, Err: fmt.Errorf("dial tcp: no such host")}},
 			want: []string{"Couldn&#39;t check · 3m ago"}, dontWant: []string{"no such host"}},
 		// A fake list is worth saying out loud, not just "couldn't check".
 		{name: "bad signature", updates: &fakeUpdates{status: update.Status{On: true, Checked: checked, Err: fmt.Errorf("check: %w", update.ErrSignature)}},
-			want: []string{"failed its signature check"}},
+			want: []string{"Couldn&#39;t confirm the update is genuine"}},
 		// A build between tags never looks, so there's nothing to switch.
 		{name: "not a release", updates: nil,
-			want: []string{"This version doesn't look for updates"}, dontWant: []string{"Check now", `action="/admin/updates"`, "<dialog"}},
+			want: []string{"This version doesn't check for updates"}, dontWant: []string{"Check now", `action="/admin/updates"`, "<dialog"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -86,7 +86,7 @@ func TestSettingsOnEveryPage(t *testing.T) {
 	for _, path := range []string{"/", "/m/shop%20one", "/admin", "/admin/new", "/admin/alerts"} {
 		rec := do(h, "GET", path, nil)
 		body := rec.Body.String()
-		if !strings.Contains(body, `id="settings"`) || !strings.Contains(body, "0.1.1 Beta is out") {
+		if !strings.Contains(body, `id="settings"`) || !strings.Contains(body, "0.1.1 Beta is available") {
 			t.Errorf("%s has no settings menu", path)
 		}
 		if !strings.Contains(body, `name="back" value="`+path+`"`) {
@@ -218,7 +218,7 @@ func TestInstallButton(t *testing.T) {
 		dontWant []string
 	}{
 		{name: "ready to install", install: &fakeInstall{},
-			want: []string{button, "0.2.0 Beta is out", "CrayonKat installs it and opens again"}, dontWant: []string{busy, instead, ">Download<"}},
+			want: []string{button, "0.2.0 Beta is available", "CrayonKat installs it and reopens"}, dontWant: []string{busy, instead, ">Download<"}},
 		{name: "can't install here", install: nil,
 			want: []string{">Download<"}, dontWant: []string{button}},
 		{name: "downloading", install: &fakeInstall{now: update.Progress{State: update.Downloading, Version: "v0.2.0", Percent: 40}},
@@ -226,14 +226,14 @@ func TestInstallButton(t *testing.T) {
 		{name: "went back", install: failed("v0.2.0", update.ErrWentBack),
 			want: []string{button, "0.2.0 Beta didn&#39;t start, so your old version is back", instead}, dontWant: []string{busy}},
 		{name: "wrong file", install: failed("v0.2.0", fmt.Errorf("x: %w", update.ErrWrongFile)),
-			want: []string{"wasn&#39;t right, so it was deleted", instead}},
+			want: []string{"didn&#39;t match the released file, so it was deleted", instead}},
 		{name: "not allowed", install: failed("v0.2.0", &fs.PathError{Op: "open", Path: "secret", Err: fs.ErrPermission}),
-			want: []string{"isn&#39;t allowed to change its own folder", instead}, dontWant: []string{"secret"}},
+			want: []string{"doesn&#39;t have permission to change its own folder", instead}, dontWant: []string{"secret"}},
 		{name: "something else", install: failed("v0.2.0", errors.New("dial tcp: oh no")),
 			want: []string{"Couldn&#39;t install 0.2.0 Beta", instead}, dontWant: []string{"oh no"}},
 		// v0.1.9 not starting says nothing about v0.2.0.
 		{name: "an older one went back", install: failed("v0.1.9", update.ErrWentBack),
-			want: []string{button, "0.2.0 Beta is out"}, dontWant: []string{"0.1.9", instead}},
+			want: []string{button, "0.2.0 Beta is available"}, dontWant: []string{"0.1.9", instead}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

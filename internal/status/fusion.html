@@ -69,22 +69,22 @@ second, and how much light there is comes from the real speed. */}}
   <section class="card race" id="nf-race">
     <div class="race-h"><div><h2>Before and after</h2><p id="nf-about"></p></div><button type="button" class="btn btn-ghost" id="nf-test">Test my speed</button></div>
     <div class="win" id="nf-win" aria-live="polite"></div>
-    <div class="lane-r before"><span><b>Before</b><span id="nf-name">Fastest one alone</span></span><div class="track"><i></i></div><div class="num"><span id="nf-before">–</span> <small>Mbit/s</small></div></div>
-    <div class="lane-r after"><span><b>With Net Fusion</b>All together</span><div class="track"><i></i></div><div class="num"><span id="nf-after">–</span> <small>Mbit/s</small></div></div>
+    <div class="lane-r before"><span><b>Before</b><span id="nf-name">Your fastest connection</span></span><div class="track"><i></i></div><div class="num"><span id="nf-before">–</span> <small>Mbit/s</small></div></div>
+    <div class="lane-r after"><span><b>With Net Fusion</b>All connections</span><div class="track"><i></i></div><div class="num"><span id="nf-after">–</span> <small>Mbit/s</small></div></div>
     <p id="nf-upload"></p>
-    <p class="fine">This is a quick test with Cloudflare's free server. After several tests in a row it stops for up to an hour. For a more accurate result, use <a href="https://www.speedtest.net" target="_blank" rel="noopener noreferrer">Speedtest by Ookla</a>, once with Net Fusion off and once with it on.</p>
+    <p class="fine">This is a quick test with Cloudflare's free server. After several tests in a row, you may have to wait up to an hour. For a more accurate result, use <a href="https://www.speedtest.net" target="_blank" rel="noopener noreferrer">Speedtest by Ookla</a>, once with Net Fusion off and once with it on.</p>
   </section>
 {{end}}
   <section class="card know">
     <h2>Good to know</h2>
     <ul>
-      <li>It adds up for anything that opens many connections: Steam, game updates, browsers, torrents. A single connection always stays on one line.</li>
-      <li>You need two separate lines, like home internet and a phone with mobile data. WiFi and cable from the same router share one.</li>
-      <li>It pauses by itself when a game CrayonKat knows starts, so your ping stays the same. For any other game, press Stop first.</li>
-      <li>Some sites may ask you to log in again, because you now come from two addresses.</li>
-      <li>Close CrayonKat and everything is back to normal.</li>
+      <li>It speeds up downloads that use many connections, like Steam, game updates, browsers and torrents. A single connection doesn't get faster.</li>
+      <li>You need two separate connections, like home internet and a phone that uses its mobile data. WiFi and cable from the same router count as one.</li>
+      <li>It pauses when you start a game CrayonKat knows, so the game uses your normal connection. For any other game, press Stop first.</li>
+      <li>Some sites may ask you to log in again, because they see you from two addresses.</li>
+      <li>When you quit CrayonKat, your normal connection comes back.</li>
     </ul>
-    <p class="dim">Net Fusion runs on the engine of <a href="https://github.com/net-merge/net-merge" target="_blank" rel="noopener noreferrer">net-merge</a> by Rohit Mahto. Thank you!</p>
+    <p class="dim">Net Fusion is built on <a href="https://github.com/net-merge/net-merge" target="_blank" rel="noopener noreferrer">net-merge</a> by Rohit Mahto.</p>
   </section>
   {{template "version" .Nav}}
 </main>
@@ -114,7 +114,7 @@ second, and how much light there is comes from the real speed. */}}
     b.textContent=name;b.title=name;el.append(i,b,s);el.said=s;
     return el;
   }
-  var ghost=tile(icons.add,"Your phone?");ghost.classList.add("ghost");ghost.said.textContent="Plug it in to join";
+  var ghost=tile(icons.add,"Add your phone");ghost.classList.add("ghost");ghost.said.textContent="Connect it with USB";
   function show(d){
     data=d;
     byId("nf-head").textContent=d.head;byId("nf-sub").textContent=d.sub;
@@ -173,11 +173,11 @@ second, and how much light there is comes from the real speed. */}}
   function bar(which,value,most){document.querySelector("."+which+" .track i").style.width=value>0?Math.max(2,100*value/most)+"%":"0"}
   function showTest(t,busy){
     test.disabled=t.running||!!t.again||busy||data.state==="paused";
-    test.textContent=t.running?"Testing…":t.again?"Again at "+t.again:t.done?"Test again":"Test my speed";
+    test.textContent=t.running?"Testing…":t.again?"Try again at "+t.again:t.done?"Test again":"Test my speed";
     byId("nf-about").classList.toggle("bad",!t.running&&!!t.err);
-    byId("nf-about").textContent=t.running?t.step+": "+speed(t.now)+" Mbit/s":t.err||(t.done?t.about:"Downloads and uploads for a few seconds over each connection alone, then over all of them. Uses up to "+t.most+".");
+    byId("nf-about").textContent=t.running?t.step+": "+speed(t.now)+" Mbit/s":t.err||(t.done?t.about:"Compares the speed of each connection alone with all of them together. Uses up to "+t.most+".");
     if(t.running){
-      var all=t.step==="All together",most=Math.max(run.most,t.now*1.25,1);run.most=most;
+      var all=t.step==="All connections together",most=Math.max(run.most,t.now*1.25,1);run.most=most;
       if(t.up);else if(all)run.after=t.now;else run.before=Math.max(run.before,t.now);
       bar("before",run.before,most);bar("after",run.after,most);
       byId("nf-before").textContent=run.before?speed(run.before):"–";byId("nf-after").textContent=run.after?speed(run.after):"–";
@@ -267,7 +267,7 @@ second, and how much light there is comes from the real speed. */}}
     fetch(path,{method:"POST",body:new URLSearchParams(body),redirect:"manual"}).then(function(r){
       if(r.type==="opaqueredirect"||r.ok)return;
       return r.text().then(function(t){said.textContent=t.trim()});
-    }).catch(function(){said.textContent="CrayonKat didn't answer. Is it still running?"}).then(ask);
+    }).catch(function(){said.textContent="CrayonKat isn't responding. Is it still running?"}).then(ask);
   }
   button.addEventListener("click",function(){post("/admin/fusion",{on:button.dataset.on},button)});
   test.addEventListener("click",function(){post("/admin/fusion/test",{},test)});

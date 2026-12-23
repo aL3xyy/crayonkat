@@ -129,8 +129,8 @@ func TestWebhookErrors(t *testing.T) {
 		"unknown host":         {"http://host-secret.invalid/path-secret", "host name"},
 		"other letters":        {"http://b\u00fccher-secret.invalid/path-secret", "host name"},
 		"nobody there":         {"http://127.0.0.1:1/path-secret", "connect"},
-		"moved to nonsense":    {bad("HTTP/1.1 301 Moved\r\nLocation: http://a.example:port/path-secret\r\n\r\n"), "usable answer"},
-		"not http":             {bad("SSH-path-secret\r\n"), "usable answer"},
+		"moved to nonsense":    {bad("HTTP/1.1 301 Moved\r\nLocation: http://a.example:port/path-secret\r\n\r\n"), "could read"},
+		"not http":             {bad("SSH-path-secret\r\n"), "could read"},
 		"unknown certificate":  {own.URL + "/path-secret", "certificate"},
 		"https to a http port": {strings.Replace(bad("HTTP/1.1 400 path-secret\r\n\r\n"), "http:", "https:", 1), "https"},
 	} {

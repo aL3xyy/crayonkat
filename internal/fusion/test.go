@@ -215,7 +215,7 @@ func (f *Fusion) runTest(ctx context.Context, links []Link, live bool) {
 		case errors.Is(err, errSwitched):
 			f.test.Err = "Stopped, because Net Fusion was turned off. The last result stays."
 		case errors.As(err, &busy):
-			f.test.Err, f.test.Again = "Cloudflare's test server only allows so many tests in an hour. The last result stays.", busy.Until
+			f.test.Err, f.test.Again = "Cloudflare limits how many tests you can run in an hour. The last result stays.", busy.Until
 		}
 		f.mu.Unlock()
 		return

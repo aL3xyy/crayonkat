@@ -215,7 +215,7 @@ func TestAlertsRefused(t *testing.T) {
 		{"unknown channel", "/admin/alerts", url.Values{"channel": {"pigeon"}}, "", "pigeon"},
 		{"text without a name", "/admin/alerts", url.Values{"down": {"oh no"}, "up": {"{name} is fine"}}, "down", "{name} is fine"},
 		{"test with a typo", "/admin/alerts/test", url.Values{"down": {""}, "up": {"{name} {tiem}"}}, "up", "{name} {tiem}"},
-		{"test with no channel", "/admin/alerts/test", url.Values{"down": {""}, "up": {""}}, "", "set up a channel first"},
+		{"test with no channel", "/admin/alerts/test", url.Values{"down": {""}, "up": {""}}, "", "Set up a channel first"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

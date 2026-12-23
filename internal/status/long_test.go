@@ -43,9 +43,9 @@ func TestOutageLine(t *testing.T) {
 		o    history.Outage
 		want outageRow
 	}{
-		{history.Outage{Start: start, End: start.Add(12 * time.Minute), Reason: probe.ReasonDNS}, outageRow{"17 Dec 12:00", "12 min", "DNS", false}},
-		{history.Outage{Start: start, Reason: probe.ReasonTimeout}, outageRow{"17 Dec 12:00", "26 h, not over yet", "timeout", true}},
-		{history.Outage{Start: start, End: start.Add(time.Hour), Removed: true, Reason: probe.ReasonTLS}, outageRow{"17 Dec 12:00", "1 h, then the site was removed", "TLS", false}},
+		{history.Outage{Start: start, End: start.Add(12 * time.Minute), Reason: probe.ReasonDNS}, outageRow{"17 Dec 12:00", "12 min", "DNS lookup failed", false}},
+		{history.Outage{Start: start, Reason: probe.ReasonTimeout}, outageRow{"17 Dec 12:00", "26 h, not over yet", "no answer in time", true}},
+		{history.Outage{Start: start, End: start.Add(time.Hour), Removed: true, Reason: probe.ReasonTLS}, outageRow{"17 Dec 12:00", "1 h, then the site was removed", "certificate problem", false}},
 	}
 	for _, tt := range tests {
 		if got := outageLine(tt.o, now); got != tt.want {
@@ -116,7 +116,7 @@ func TestDetailPageHistory(t *testing.T) {
 			t.Errorf("page is missing %q", want)
 		}
 	}
-	if n := strings.Count(body, "<td>3 min</td><td>refused</td>"); n != 20 {
+	if n := strings.Count(body, "<td>3 min</td><td>connection refused</td>"); n != 20 {
 		t.Errorf("page lists %d outages, want 20", n)
 	}
 	// One shade per outage, none where there was no check.

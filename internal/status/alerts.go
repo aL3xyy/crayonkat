@@ -60,7 +60,7 @@ type channelRow struct {
 	Paused   bool
 }
 
-// State is what the row says next to the name.
+// State is what the row says at its end. A channel nobody set up says nothing.
 func (c channelRow) State() string {
 	switch {
 	case c.InUse && c.Paused:
@@ -68,9 +68,24 @@ func (c channelRow) State() string {
 	case c.InUse:
 		return "In use"
 	case c.Saved:
-		return "Saved, not in use"
+		return "Saved"
 	}
-	return "Not set up"
+	return ""
+}
+
+// About says what the channel does, under its name.
+func (c channelRow) About() string {
+	switch c.ID {
+	case alert.OnDiscord:
+		return "Get alerts in a Discord channel."
+	case alert.OnSlack:
+		return "Get alerts in a Slack channel."
+	case alert.OnTelegram:
+		return "Get alerts in a Telegram chat."
+	case alert.OnNtfy:
+		return "Get alerts as notifications on your phone."
+	}
+	return "Send alerts to another app or service."
 }
 
 var standardTexts = alert.Messages{Down: alert.StandardDown, Up: alert.StandardUp}
@@ -78,7 +93,7 @@ var standardTexts = alert.Messages{Down: alert.StandardDown, Up: alert.StandardU
 var suggestedTexts = []alert.Messages{
 	standardTexts,
 	{Down: "{name} down: {reason}", Up: "{name} up after {duration}"},
-	{Down: "Heads up, {name} stopped answering at {since} ({reason})", Up: "Good news, {name} is back! It was gone for {duration}"},
+	{Down: "{name} stopped responding at {since}. Reason: {reason}", Up: "{name} is working again. It was down for {duration}."},
 }
 
 // answer is how saving or testing went. Field says which field Message is
@@ -201,9 +216,9 @@ func (a *admin) testAlerts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	channel := cmp.Or(r.PostFormValue("channel"), a.alerts.Settings().Channel)
-	ans := answer{OK: true, Message: "Sent. Look for it on " + channelNames[channel] + "."}
+	ans := answer{OK: true, Message: "Sent. Check " + channelNames[channel] + " for the message."}
 	if channel == alert.OnWebhook {
-		ans.Message = "Sent, and your webhook took it."
+		ans.Message = "Sent. Your webhook accepted it."
 	}
 	if wantsJSON(r) {
 		writeJSON(w, ans, http.StatusOK)

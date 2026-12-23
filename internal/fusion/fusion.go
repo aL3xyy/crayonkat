@@ -61,24 +61,24 @@ type Status struct {
 
 var (
 	// ErrDeclined means someone clicked No when Windows asked.
-	ErrDeclined = errors.New("windows needs your OK to change where traffic goes. Press Start again and click Yes")
+	ErrDeclined = errors.New("windows needs your permission to change where traffic goes. Press Start again and click Yes")
 	// ErrVPN means a VPN has the traffic already.
 	ErrVPN = errors.New("a VPN is on, like Cloudflare WARP. Turn it off first, then press Start")
 	// ErrOneLink means there's nothing to combine.
 	ErrOneLink = errors.New("there's only one connection. Plug in your phone with USB tethering on, or join a second network")
 	// ErrBusy means it does something else already.
-	ErrBusy = errors.New("one moment, it's still busy")
+	ErrBusy = errors.New("CrayonKat is still working on the last change. Try again in a moment")
 	// ErrTestBreak means the test server said when to come back.
-	ErrTestBreak = errors.New("the test server wants a break")
+	ErrTestBreak = errors.New("the test server has had too many tests from this network. Try again later")
 	// ErrStopped means the helper ended by itself.
-	ErrStopped = errors.New("it stopped by itself. Your normal connection is back. The reason is in crayonkat.log")
+	ErrStopped = errors.New("combining your connections stopped. Your normal connection is back. Details are in crayonkat.log")
 )
 
 // GameError means a game runs. Switching would cut its connection.
 type GameError struct{ Game string }
 
 func (e *GameError) Error() string {
-	return "finish " + e.Game + " first. Switching now would cut its connection"
+	return "close " + e.Game + " first. Switching now would interrupt its connection"
 }
 
 const (

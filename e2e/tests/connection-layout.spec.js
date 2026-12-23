@@ -61,7 +61,7 @@ test('Reset layout brings the usual layout back, also after a reload', async ({ 
   await expect(reset).toBeEnabled(); // ...and the app knows it was moved.
 
   await reset.click();
-  await expect(page.locator('#say')).toContainText('Back to the usual layout');
+  await expect(page.locator('#say')).toContainText('Layout reset');
   await expect(reset).toBeDisabled();
 
   await page.reload();

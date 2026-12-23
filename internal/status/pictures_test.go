@@ -246,7 +246,7 @@ func TestPictureRefused(t *testing.T) {
 		code int
 		want string
 	}{
-		"not a picture": {[]byte("hello"), http.StatusUnprocessableEntity, "not a picture"},
+		"not a picture": {[]byte("hello"), http.StatusUnprocessableEntity, "Not a picture"},
 		"huge file":     {make([]byte, maxForm+1), http.StatusRequestEntityTooLarge, "too big"},
 	} {
 		t.Run(name, func(t *testing.T) {

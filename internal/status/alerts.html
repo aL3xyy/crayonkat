@@ -6,14 +6,14 @@ data-live element from a fresh page after a change. */}}
 {{define "chan-head"}}<label class="chan-h">
           <input type="radio" name="channel" value="{{.ID}}"{{if .Open}} checked{{end}}>
           <svg class="logo logo-{{.ID}}" viewBox="0 0 24 24" aria-hidden="true">{{template "logo" .ID}}</svg>
-          <span class="chan-n">{{.Name}}</span>
+          <span class="chan-n">{{.Name}}<span class="dim">{{.About}}</span></span>
           <span class="chan-st{{if .InUse}}{{if .Paused}} paused{{else}} on{{end}}{{end}}" id="state-{{.ID}}" data-live>{{.State}}</span>
         </label>{{end}}
 {{/* The button belongs to the remove form below, so Enter can't press it. */}}
 {{define "chan-remove"}}<details class="forget" id="forget-{{.ID}}" data-live{{if not .Saved}} hidden{{end}}>
             <summary>Remove {{.Name}}</summary>
-            <p>Deletes the saved details from CrayonKat.{{if .InUse}} Alerts are off until you set up a channel again.{{end}}</p>
-            <button type="submit" class="btn btn-danger btn-sm" form="remove" name="channel" value="{{.ID}}">Yes, remove it</button>
+            <p>This deletes the saved details from CrayonKat.{{if .InUse}} Alerts stay off until you choose another channel.{{end}}</p>
+            <button type="submit" class="btn btn-danger btn-sm" form="remove" name="channel" value="{{.ID}}">Remove</button>
           </details>{{end}}
 {{define "alert-buttons"}}<div class="actions">
       <button type="submit" class="btn btn-primary">Save</button>
@@ -26,26 +26,26 @@ data-live element from a fresh page after a change. */}}
 {{template "top" .Nav}}
 <main class="wrap narrow alerts">
   <div class="title-st"><h1>Alerts</h1><span class="st st-{{if and .On (not .Paused)}}up{{else}}waiting{{end}}" id="state" data-live><i></i>{{if not .On}}Off{{else if .Paused}}Paused{{else}}On, {{.On}}{{end}}</span></div>
-  <p class="sub">A message when a site goes down, when it's back, and before its certificate runs out.</p>
+  <p class="sub">Get a message when a site goes down, when it's back, and before its certificate expires.</p>
   <p class="result" id="failing" role="alert" data-live{{if not .Failing}} hidden{{end}}>{{with .Failing}}The last alert couldn't be sent: {{.}}. CrayonKat keeps trying.{{end}}</p>
 
   {{if .FromEnv}}
   <form class="card form" method="post" action="/admin/alerts">
-    <p class="sub">Alerts go to {{.To}}. This is set with environment variables, so it can only be changed there.</p>
+    <p class="sub">Alerts go to {{.To}}. This was set up with environment variables, so you can only change it there.</p>
     {{template "alert-result" .}}
     <div class="actions"><button type="submit" class="btn btn-ghost" formaction="/admin/alerts/test" data-busy="Sending…">Send test message</button></div>
   </form>
   {{else}}
   <form class="card power" id="power" method="post" action="/admin/alerts/pause" data-live{{if not .On}} hidden{{end}}>
     <div id="power-text" data-live>
-      {{if .Paused}}<h2>Alerts are paused</h2><p class="sub">Nothing is sent. Your {{.On}} details are still saved. If a site comes back during the pause, you won't get a message about it.</p>
-      {{else}}<h2>Alerts are on</h2><p class="sub">Pause them any time. Your {{.On}} details stay saved.</p>{{end}}
+      {{if .Paused}}<h2>Alerts are paused</h2><p class="sub">Nothing is sent. Your {{.On}} details stay saved. If a site comes back while alerts are paused, you won't get a message about it.</p>
+      {{else}}<h2>Alerts are on</h2><p class="sub">You can pause them at any time. Your {{.On}} details stay saved.</p>{{end}}
     </div>
     <button type="submit" class="switch" id="switch" role="switch" aria-checked="{{if and .On (not .Paused)}}true{{else}}false{{end}}" aria-label="Send alerts" name="paused" value="{{if .Paused}}false{{else}}true{{end}}" data-live><i></i></button>
   </form>
 
   <form class="card form" id="channel" method="post" action="/admin/alerts">
-    <div><h2>Where alerts go</h2><p class="sub">One channel at a time. Saving one starts using it.</p></div>
+    <div><h2>Where alerts go</h2><p class="sub">Alerts go to one channel at a time. To switch, open another one and save it.</p></div>
     <div class="chans" role="radiogroup" aria-label="Send alerts to">
       <div class="chan">
         {{template "chan-head" .Discord}}
@@ -86,8 +86,8 @@ data-live element from a fresh page after a change. */}}
         <div class="panel"><div class="panel-in">
           <ol class="steps">
             <li><span>Open <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a> in Telegram, send <b>/newbot</b> and follow its questions.</span></li>
-            <li><span>It answers with a <b>token</b>. Paste it here.</span></li>
-            <li><span>Open your new bot and press <b>Start</b>. A bot can't write to you first.</span></li>
+            <li><span>BotFather replies with a <b>token</b>. Paste it here.</span></li>
+            <li><span>Open your new bot and press <b>Start</b>. A bot can't message you until you do.</span></li>
           </ol>
           <div class="field{{if eq .Field "token"}} bad{{end}}">
             <label for="token">Bot token</label>
@@ -97,10 +97,10 @@ data-live element from a fresh page after a change. */}}
           </div>
           <div class="find" id="find" role="status" hidden><i></i><span></span></div>
           <div class="field{{if eq .Field "chat"}} bad{{end}}">
-            <label for="chat">Chat id</label>
+            <label for="chat">Chat ID</label>
             <input id="chat" name="chat" value="{{.Form.Telegram.Chat}}" placeholder="987654321" spellcheck="false" autocomplete="off" aria-describedby="chat-err">
             <p class="err" id="chat-err" role="alert"{{if ne .Field "chat"}} hidden{{end}}>{{if eq .Field "chat"}}{{.Message}}{{end}}</p>
-            <p class="hint"><span class="js-only">Filled in on its own once you press Start in your bot.</span><noscript>Your bot's chat with you. The usage guide says how to find it.</noscript></p>
+            <p class="hint"><span class="js-only">Filled in automatically after you press Start in your bot.</span><noscript>The ID of your chat with the bot. The usage guide explains how to find it.</noscript></p>
           </div>
           {{template "chan-remove" .Telegram}}
         </div></div>
@@ -110,20 +110,20 @@ data-live element from a fresh page after a change. */}}
         <div class="panel"><div class="panel-in">
           <ol class="steps">
             <li><span>Install the <a href="https://ntfy.sh" target="_blank" rel="noopener noreferrer">ntfy</a> app on your phone. It's free and needs no account.</span></li>
-            <li><span>Pick a topic that nobody can guess. Everyone who knows it can read your alerts. <button type="button" class="btn btn-ghost btn-sm js-only" id="new-topic">Make one up</button></span></li>
+            <li><span>Choose a topic name that nobody can guess. Anyone who knows it can read your alerts. <button type="button" class="btn btn-ghost btn-sm js-only" id="new-topic">Suggest a topic</button></span></li>
             <li><span>Subscribe to the same topic in the app.</span></li>
           </ol>
           <div class="field{{if eq .Field "topic"}} bad{{end}}">
             <label for="topic">Topic</label>
             <input id="topic" name="topic" data-secret value="{{.Form.Ntfy.Topic}}" placeholder="{{if .Ntfy.Saved}}Saved. Type a new one to change it.{{else}}crayonkat-k3v9xw2mq7ht{{end}}" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="topic-err topic-hint">
             <p class="err" id="topic-err" role="alert"{{if ne .Field "topic"}} hidden{{end}}>{{if eq .Field "topic"}}{{.Message}}{{end}}</p>
-            <p class="hint" id="topic-hint">Set it up on your phone before you save, it isn't shown again. For a server of your own, enter the whole address: https://ntfy.example.com/my-topic</p>
+            <p class="hint" id="topic-hint">Subscribe on your phone before you save, because the topic isn't shown again. To use your own server, enter the full address: https://ntfy.example.com/my-topic</p>
           </div>
           <div class="field{{if eq .Field "ntfy-token"}} bad{{end}}">
-            <label for="ntfy-token">Access token, only for a server with a login</label>
+            <label for="ntfy-token">Access token (only if your server needs a login)</label>
             <input id="ntfy-token" name="ntfy-token" data-secret value="{{.Form.Ntfy.Token}}" placeholder="tk_…" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="ntfy-token-err ntfy-token-hint">
             <p class="err" id="ntfy-token-err" role="alert"{{if ne .Field "ntfy-token"}} hidden{{end}}>{{if eq .Field "ntfy-token"}}{{.Message}}{{end}}</p>
-            <p class="hint" id="ntfy-token-hint">With a new topic, enter it again.</p>
+            <p class="hint" id="ntfy-token-hint">If you change the topic, enter the token again.</p>
           </div>
           {{template "chan-remove" .Ntfy}}
         </div></div>
@@ -131,12 +131,12 @@ data-live element from a fresh page after a change. */}}
       <div class="chan">
         {{template "chan-head" .Webhook}}
         <div class="panel"><div class="panel-in">
-          <p class="sub">For any other program or service that takes a webhook. It gets a POST request with JSON: the text, and what happened to which site. <a href="https://github.com/aL3xyy/crayonkat/blob/main/docs/usage.md#webhook" target="_blank" rel="noopener noreferrer">See an example</a></p>
+          <p class="sub">Sends each alert to another app or service that accepts webhooks. It gets a POST request with JSON: the text, and what happened to which site. <a href="https://github.com/aL3xyy/crayonkat/blob/main/docs/usage.md#webhook" target="_blank" rel="noopener noreferrer">See an example</a></p>
           <div class="field{{if eq .Field "address"}} bad{{end}}">
             <label for="address">Address</label>
             <input id="address" name="address" data-secret value="{{.Form.Webhook.Address}}" placeholder="{{if .Webhook.Saved}}Saved. Paste a new one to change it.{{else}}https://example.com/hook{{end}}" spellcheck="false" autocomplete="off" aria-describedby="address-err">
             <p class="err" id="address-err" role="alert"{{if ne .Field "address"}} hidden{{end}}>{{if eq .Field "address"}}{{.Message}}{{end}}</p>
-            <p class="hint">Use https, unless it's in your own network. Everyone on the way can read http.</p>
+            <p class="hint">Use https unless the address is on your own network. With http, others along the way can read your alerts.</p>
           </div>
           {{template "chan-remove" .Webhook}}
         </div></div>
@@ -148,7 +148,7 @@ data-live element from a fresh page after a change. */}}
   <form id="remove" method="post" action="/admin/alerts/remove"></form>
 
   <form class="card form" id="texts" method="post" action="/admin/alerts">
-    <div><h2>What they say</h2><p class="sub">Write your own, or start from one of these.</p></div>
+    <div><h2>Alert messages</h2><p class="sub">Write your own messages, or start with one of these.</p></div>
     <div class="ideas js-only">
       {{range .Suggestions}}<button type="button" class="idea" data-down="{{.Down}}" data-up="{{.Up}}"><span>🔴 {{.Down}}</span><span>🟢 {{.Up}}</span></button>
       {{end}}
@@ -164,15 +164,15 @@ data-live element from a fresh page after a change. */}}
       <p class="err" id="up-err" role="alert"{{if ne .Field "up"}} hidden{{end}}>{{if eq .Field "up"}}{{.Message}}{{end}}</p>
     </div>
     <div class="fills" id="fills">
-      <p class="hint">CrayonKat fills these in:</p>
-      <dl><div><dt><code>{name}</code></dt><dd>the site, always needed</dd></div><div><dt><code>{reason}</code></dt><dd>what went wrong, like “timeout”</dd></div><div><dt><code>{since}</code></dt><dd>when it went down</dd></div><div><dt><code>{duration}</code></dt><dd>how long it was down, only for “back up”</dd></div></dl>
-      <p class="hint">Leave a field empty for the standard text. Formatting like **bold** isn't supported. When many sites go down at once, you get one message with a line for each.</p>
+      <p class="hint">CrayonKat replaces these with the details:</p>
+      <dl><div><dt><code>{name}</code></dt><dd>The site's name. Always required.</dd></div><div><dt><code>{reason}</code></dt><dd>What went wrong, like “no answer in time”.</dd></div><div><dt><code>{since}</code></dt><dd>When it went down.</dd></div><div><dt><code>{duration}</code></dt><dd>How long it was down. Only for the “back up” message.</dd></div></dl>
+      <p class="hint">Leave a field empty to use the standard message. Formatting like **bold** isn't supported. If several sites go down at once, you get one message with a line for each.</p>
     </div>
     {{if .InTexts}}{{template "alert-result" .}}{{else}}{{template "no-result"}}{{end}}
     {{template "alert-buttons"}}
   </form>
   {{end}}
-  <p class="foot">Alerts go out after two failed checks in a row, so a short hiccup stays quiet.</p>
+  <p class="foot">You get an alert after two failed checks in a row, so a brief interruption doesn't send one.</p>
   {{template "version" .Nav}}
 </main>
 {{template "enter-script"}}
@@ -244,7 +244,7 @@ data-live element from a fresh page after a change. */}}
     button.disabled=true;
     if(button.dataset.busy)button.textContent=button.dataset.busy;
     fetch(test?button.formAction:from.action,{method:"POST",headers:{Accept:"application/json"},body:body}).then(function(res){return res.json();}).catch(function(){
-      return {message:"CrayonKat didn't answer. Is it still running?"};
+      return {message:"CrayonKat isn't responding. Is it still running?"};
     }).then(function(ans){
       button.disabled=false;
       if(button.dataset.busy)button.textContent=word;

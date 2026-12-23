@@ -69,7 +69,7 @@ func TestRecentChecks(t *testing.T) {
 	got := recentChecks(cs, "HTTPS", sinceBase)
 	// Newest first, the way people read a log.
 	want := []recentCheck{
-		{Time: "14:00:30", State: "down", Word: "Down", Response: "No response", Took: "15.0 s", What: "Timed out. No answer in time."},
+		{Time: "14:00:30", State: "down", Word: "Down", Response: "No response", Took: "15.0 s", What: "There was no answer in time."},
 		{Time: "14:00:00", State: "up", Word: "Up", Response: "200 OK", Took: "212 ms"},
 	}
 	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
@@ -103,7 +103,7 @@ func TestDetailPage(t *testing.T) {
 		never    []string
 	}{
 		{"public view", Options{}, "status.example", "/m/db%20%2F%20main", http.StatusOK,
-			[]string{"db / main", "Connection refused", "Recent checks"}, []string{"db.internal", `href="/admin`}},
+			[]string{"db / main", "The connection was refused", "Recent checks"}, []string{"db.internal", `href="/admin`}},
 		// At the machine with the dashboard on: the address and an Edit link.
 		{"local view", Options{Monitors: NewMonitors("", ms, nil)}, "127.0.0.1:8080", "/m/db%20%2F%20main", http.StatusOK,
 			[]string{"tcp://db.internal:5432", `href="/admin/monitors/db%20%2F%20main/edit"`}, nil},

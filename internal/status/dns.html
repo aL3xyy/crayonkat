@@ -119,15 +119,15 @@ draws everything below the headline again after each click. */}}
   <section class="card">
     <h2>Good to know</h2>
     <ul class="know dim">
-      <li><b>DNS only stays on</b>It keeps working when you close CrayonKat. The addresses you connect to can still be seen.</li>
-      <li><b>Traffic ends with CrayonKat</b>Your ping in games can get better or worse, because the way through {{cf "Cloudflare"}} is another one.</li>
-      <li><b>One at a time</b>Traffic and Net Fusion can't be on together.</li>
-      <li><b>Hotel or train WiFi?</b>If its login page doesn't open, pick Off and Automatic.</li>
+      <li><b>DNS only stays on</b>It keeps working after you quit CrayonKat. Your provider can still see which addresses you connect to.</li>
+      <li><b>The other modes stop when you quit</b>They need CrayonKat running. Your ping in games can go up or down, because {{cf "Cloudflare"}} uses a different route.</li>
+      <li><b>One at a time</b>Net Fusion can't run while all your traffic goes through {{cf "Cloudflare"}}.</li>
+      <li><b>Hotel or train WiFi?</b>If the login page doesn't open, choose Off under Protection and Automatic under DNS server.</li>
     </ul>
   </section>
   <dialog class="card own-w" id="dns-add" aria-labelledby="own-h">
-    <h2 id="own-h">Add your own DNS</h2>
-    <p class="dim">Like one at home that blocks ads, or the one from work.</p>
+    <h2 id="own-h">Add your own DNS server</h2>
+    <p class="dim">For example, one at home that blocks ads, or the one you use at work.</p>
     <div id="dns-form">{{template "dns-form" .Form}}</div>
   </dialog>{{end}}
   {{template "version" .Nav}}
@@ -144,7 +144,7 @@ draws everything below the headline again after each click. */}}
 {{with .Ask}}<section class="card dns-ask" id="dns-ask" tabindex="-1">
 <h2>Before you turn this on</h2>
 <ul class="dim">
-  <li>Your traffic goes through Cloudflare's free WARP network. Cloudflare then sees what your provider sees now: which sites you connect to.</li>
+  <li>Your traffic goes through Cloudflare's free WARP network. Cloudflare can then see which sites you connect to, as your provider can now.</li>
   <li>CrayonKat makes a free account there for this PC. It needs no name and no email.</li>
   <li>CrayonKat isn't made by Cloudflare, and Cloudflare can block or limit this at any time.</li>
 </ul>
@@ -152,24 +152,24 @@ draws everything below the headline again after each click. */}}
 <div class="dns-do"><button type="button" class="btn btn-primary btn-sm" id="dns-yes" data-accept="{{.}}">Agree and turn on</button><button type="button" class="btn btn-ghost btn-sm" id="dns-no" data-cancel>Cancel</button></div>
 </section>{{end}}
 <section class="card">
-<div class="sec-h"><div><h2 id="dns-m">Protection</h2><p class="dim">How much of what you do online is encrypted</p></div></div>
+<div class="sec-h"><div><h2 id="dns-m">Protection</h2><p class="dim">Choose what to encrypt, so your internet provider can't read it.</p></div></div>
 <div class="tiles modes" role="radiogroup" aria-labelledby="dns-m">{{range $t := .Tiles}}
   <div class="tile mode{{if .On}} on{{end}}"><span class="ic">{{template "mode-icon" .ID}}</span>{{if eq (len .Modes) 1}}{{range .Modes}}<button type="button" class="cover" role="radio" id="dns-m-{{.ID}}" aria-describedby="dns-d-{{$t.ID}}" data-mode="{{.ID}}" aria-checked="{{.On}}"{{if or $v.Busy .Locked}} disabled{{end}}><b>{{.Name}}</b></button>{{end}}<span class="dim" id="dns-d-{{.ID}}">{{cf .About}}</span>
   {{else}}<b>{{.Name}}</b><span class="dim" id="dns-d-{{.ID}}">{{cf .About}}</span><span class="over"><span class="ways">{{range .Modes}}<button type="button" role="radio" id="dns-m-{{.ID}}" aria-label="{{.Name}}" title="{{.About}}" aria-describedby="dns-d-{{$t.ID}}" data-mode="{{.ID}}" aria-checked="{{.On}}"{{if or $v.Busy .Locked}} disabled{{end}}>{{.Over}}</button>{{end}}</span><span class="dim">{{.Note}}</span></span>{{end}}</div>{{end}}
 </div>
 </section>
 <section class="card">
-<div class="sec-h"><div><h2 id="dns-s">DNS server</h2><p class="dim">{{if .Locked}}{{cf .Locked}}{{else}}Turns names like example.com into addresses{{with .Card}}. Only for {{.}}, the connection you use now{{end}}{{end}}</p></div>
+<div class="sec-h"><div><h2 id="dns-s">DNS server</h2><p class="dim">{{if .Locked}}{{cf .Locked}}{{else}}Finds the address behind names like example.com.{{with .Card}} Changes apply to {{.}}, the connection you're using now.{{end}}{{end}}</p></div>
   {{if .Rows}}<button type="button" class="btn btn-ghost btn-sm" id="dns-compare"{{if or .Busy .Locked}} disabled{{end}}>{{if .Timed}}Compare again{{else}}Compare speeds{{end}}</button>{{end}}</div>
 <div class="tiles" role="radiogroup" aria-labelledby="dns-s">{{range .Rows}}
   <div class="tile{{if .On}} on{{end}}{{if .Saved}} own{{end}}">{{template "dns-logo" .}}<button type="button" class="cover" role="radio" id="dns-{{.ID}}" data-pick="{{.ID}}" aria-checked="{{.On}}"{{if or $v.Busy $v.Locked}} disabled{{end}} aria-describedby="dns-i-{{.ID}}{{if .Time}} dns-t-{{.ID}}{{end}}">{{if eq .ID "cloudflare"}}<b>{{cf .Name}}</b>{{else}}<b>{{.Name}}</b>{{end}}</button><span class="info" id="dns-i-{{.ID}}">{{with .Addr}}<span class="addr">{{.}}</span>{{end}}{{with .About}}<span class="dim">{{.}}</span>{{end}}{{range .Notes}}<span class="note">{{.}}</span>{{end}}</span>{{if .Time}}<span class="t-foot" id="dns-t-{{.ID}}"><span>{{.Time}}</span>{{if .Fastest}}<span class="st"><i></i>Fastest</span>{{end}}</span>{{end}}{{if .Saved}}<button type="button" class="rm-own" data-remove="{{.ID}}" aria-label="Remove {{.Name}}"{{if $v.Busy}} disabled{{end}}>Remove</button>{{end}}</div>{{end}}
-  <button type="button" class="tile add" id="dns-new"><span class="ic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></span><b>Add your own</b><span class="dim">Any DNS, with a name</span></button>
+  <button type="button" class="tile add" id="dns-new"><span class="ic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></span><b>Add your own</b><span class="dim">Save any DNS server under a name.</span></button>
 </div>
-{{if .Timed}}<p class="dim timed">The time is for one lookup. Your router remembers sites it was asked for, so it's often the fastest.</p>{{end}}
+{{if .Timed}}<p class="dim timed">This is the time for one lookup. Your router remembers recent lookups, so it's often the fastest.</p>{{end}}
 <div class="acts">
-  <div class="act"><span class="ic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.600-3.700L3 5.800M3 2.500v3.300h3.300"/></svg></span><span><b>Reset</b><span class="dim">{{if .Changed}}Back to what this PC had: {{.Before}}{{else}}Nothing to undo{{end}}</span></span>
+  <div class="act"><span class="ic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.600-3.700L3 5.800M3 2.500v3.300h3.300"/></svg></span><span><b>Reset</b><span class="dim">{{if .Changed}}Goes back to the DNS this PC had before: {{.Before}}{{else}}There's no change to undo.{{end}}</span></span>
     <button type="button" class="btn btn-ghost btn-sm" id="dns-reset" data-pick="reset"{{if or .Busy .Locked (not .Changed)}} disabled{{end}}>Reset</button></div>
-  <div class="act"><span class="ic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 4.500h11M6 4.500V2.800h4v1.700M4 4.500l.600 8.700h6.800l.600-8.700M6.700 7v3.800M9.300 7v3.800"/></svg></span><span><b>DNS cache</b><span class="dim">Makes Windows look up every site again. Your browser keeps a few addresses of its own</span></span>
+  <div class="act"><span class="ic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 4.500h11M6 4.500V2.800h4v1.700M4 4.500l.600 8.700h6.800l.600-8.700M6.700 7v3.800M9.300 7v3.800"/></svg></span><span><b>DNS cache</b><span class="dim">Clears the website addresses Windows has saved. Your browser keeps some of its own.</span></span>
     <button type="button" class="btn btn-ghost btn-sm" id="dns-clear"{{if .Busy}} disabled{{end}}>Clear cache</button></div>
 </div>
 </section>{{end}}
@@ -217,7 +217,7 @@ draws everything below the headline again after each click. */}}
       show(mine);
       if(then)then();
     }).catch(function(){
-      if(mine===asked)box.querySelector(".dns-said").textContent="CrayonKat isn't running.";
+      if(mine===asked)box.querySelector(".dns-said").textContent="CrayonKat isn't responding. Is it still running?";
     });
   }
   // Cloudflare in its color, like the server does it.
@@ -246,7 +246,7 @@ draws everything below the headline again after each click. */}}
     if(b.id==="dns-clear")return ask("/admin/dns/clear",{now:1});
     if(b.dataset.remove){
       // The addresses are gone after it, so one wrong click isn't enough.
-      if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Really?";b.setAttribute("aria-label",b.getAttribute("aria-label")+"? Click again to do it");return;}
+      if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Remove?";b.setAttribute("aria-label",b.getAttribute("aria-label")+"? Click again to confirm");return;}
       return ask("/admin/dns/own/remove",{id:b.dataset.remove},function(){document.getElementById("dns-new").focus()});
     }
     if(b.id!=="dns-compare")return;
@@ -272,7 +272,7 @@ draws everything below the headline again after each click. */}}
     }).catch(function(){
       save.disabled=false;
       add.close();
-      box.querySelector(".dns-said").textContent="CrayonKat isn't running.";
+      box.querySelector(".dns-said").textContent="CrayonKat isn't responding. Is it still running?";
     });
   });
   // It can be changed in Windows or the WARP app meanwhile.

@@ -25,7 +25,7 @@ type Messages struct {
 // The standard texts. In every text, {name}, {reason}, {since} and {duration}
 // are filled in.
 const (
-	StandardDown = "{name} is down since {since} ({reason})"
+	StandardDown = "{name} has been down since {since} ({reason})"
 	StandardUp   = "{name} is back up after {duration}"
 	// For a site that came back before anyone could be told it was down.
 	bothText = "{name} was down for {duration} ({reason}), and is back up"
@@ -37,9 +37,9 @@ func certLine(c history.CertEvent, now time.Time) string {
 	left := c.Expiry.Sub(now)
 	// It can run out while alerts are off or nothing can be sent.
 	if left <= 0 {
-		return fmt.Sprintf("The certificate of %s ran out (%s)", name, date)
+		return fmt.Sprintf("The certificate for %s expired (%s)", name, date)
 	}
-	return fmt.Sprintf("The certificate of %s runs out in %s (%s)", name, words.Span(left), date)
+	return fmt.Sprintf("The certificate for %s expires in %s (%s)", name, words.Span(left), date)
 }
 
 const (
@@ -47,7 +47,7 @@ const (
 	maxListed = 10
 	// How long a name, a text and a filled in text can be. A text that has
 	// every placeholder once always fits.
-	maxName, maxText, maxLine = 40, 200, 250
+	maxName, maxText, maxLine = 40, 200, 256
 	// Discord takes 2,000 and Telegram 4,096, counted like size does, and
 	// Slack more. The rest is for the empty lines between the groups.
 	maxMessage = 1990
@@ -74,18 +74,18 @@ func checkText(text string, allowed ...string) error {
 		return nil
 	}
 	if utf8.RuneCountInString(text) > maxText {
-		return fmt.Errorf("the text is too long, it can have %d characters", maxText)
+		return fmt.Errorf("this message is too long. Use at most %d characters", maxText)
 	}
 	if strings.ContainsFunc(text, unicode.IsControl) {
-		return errors.New("the text has to be one line")
+		return errors.New("use only one line of text")
 	}
 	for _, p := range placeholder.FindAllString(text, -1) {
 		if !slices.Contains(allowed, p) {
-			return fmt.Errorf("%s can't be filled in here, use %s", p, strings.Join(allowed, ", "))
+			return fmt.Errorf("%s doesn't work in this message. You can use %s", p, strings.Join(allowed, ", "))
 		}
 	}
 	if !strings.Contains(text, "{name}") {
-		return errors.New("the text needs {name}, or nobody knows which site it's about")
+		return errors.New("add {name}, so the message says which site it's about")
 	}
 	return nil
 }
@@ -116,7 +116,7 @@ func (m Messages) about(due Due, now time.Time) string {
 		parts = append(parts, g.text(room/len(groups)))
 	}
 	if len(due.Certs) > 0 {
-		certs := group{icon: "🟠", title: "certificates run out soon"}
+		certs := group{icon: "🟠", title: "certificates expire soon"}
 		for _, c := range due.Certs {
 			certs.lines = append(certs.lines, certLine(c, now))
 		}

@@ -50,7 +50,7 @@ func TestCausesText(t *testing.T) {
 		"All look like your WiFi":   {WiFi: 7},
 		"Too short to tell why":     {TooShort: 1},
 		"All too short to tell why": {TooShort: 3},
-		"1 looks like your router or cable, 1 like the way to the server":                   {Home: 1, GameServer: 1},
+		"1 looks like your router or cable, 1 like the route to the server":                 {Home: 1, GameServer: 1},
 		"5 look like your home or your provider, 2 like your provider, 9 too short to tell": {HomeOrProvider: 5, Provider: 2, TooShort: 9},
 	} {
 		if got := causesText(c); got != want {

@@ -16,8 +16,8 @@ func TestFusionHeadline(t *testing.T) {
 	}{
 		{fusion.Status{}, "only works on Windows"},
 		{fusion.Status{Supported: true, State: fusion.Off, Links: two[:1]}, "Add a second"},
-		{fusion.Status{Supported: true, State: fusion.Off, Links: two}, "all your internet"},
-		{fusion.Status{Supported: true, State: fusion.Asking, Links: two}, "your OK"},
+		{fusion.Status{Supported: true, State: fusion.Off, Links: two}, "all your connections"},
+		{fusion.Status{Supported: true, State: fusion.Asking, Links: two}, "needs your permission"},
 		{fusion.Status{Supported: true, State: fusion.On, Links: two}, "2 connections"},
 		{fusion.Status{Supported: true, State: fusion.On, Links: two[:1]}, "one connection"},
 		{fusion.Status{Supported: true, State: fusion.Paused, Game: "CS2", Links: two}, "CS2"},
@@ -27,13 +27,19 @@ func TestFusionHeadline(t *testing.T) {
 			t.Errorf("%s with %d: %q, want %q", c.s.State, len(c.s.Links), head, c.head)
 		}
 	}
+	// What it's good for, before it's on.
+	for _, links := range [][]fusion.Link{two[:1], two} {
+		if _, note := fusionText(fusion.Status{Supported: true, State: fusion.Off, Links: links}); !strings.Contains(note, "download speed") {
+			t.Errorf("off with %d doesn't mention the download speed: %q", len(links), note)
+		}
+	}
 }
 
 func TestFusionTestResult(t *testing.T) {
 	now := time.Now()
 	alone := []fusion.Measured{{Name: "WiFi", Mbps: 80}, {Name: "Phone", Mbps: 40}}
 	v := toFusionTest(fusion.Test{At: now, Alone: alone, Together: 112, Used: 90_000_000}, 2, now)
-	if !v.Done || v.Before != 80 || v.Name != "WiFi" || v.After != 112 || v.Times != "1.4" || !strings.Contains(v.About, "90 MB") || !strings.Contains(v.About, "would") {
+	if !v.Done || v.Before != 80 || v.Name != "WiFi" || v.After != 112 || v.Times != "1.4" || !strings.Contains(v.About, "90 MB") || !strings.Contains(v.About, "as if") {
 		t.Errorf("got %+v", v)
 	}
 	// Not faster has to say so, not round up to a win.

@@ -65,11 +65,11 @@ func ownWords(server string, err error) error {
 	case errors.As(err, &cert):
 		return fmt.Errorf("the certificate of %s isn't valid", server)
 	case errors.Is(err, http.ErrSchemeMismatch):
-		return fmt.Errorf("%s doesn't speak https there, only http", server)
+		return fmt.Errorf("%s doesn't support https at this address, only http", server)
 	case errors.As(err, &dial) && dial.Op == "dial":
 		return fmt.Errorf("can't connect to %s", server)
 	}
-	return fmt.Errorf("%s gave no usable answer", server)
+	return fmt.Errorf("%s didn't send an answer CrayonKat could read", server)
 }
 
 // webhookEvent is one thing that happened. Other people's programs read it:

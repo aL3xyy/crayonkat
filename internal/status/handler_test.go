@@ -44,7 +44,7 @@ func TestHandler(t *testing.T) {
 	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
 		t.Errorf("Content-Type = %q, want text/html", ct)
 	}
-	for _, want := range []string{"blog", "shop", "shop is", "Down", "Connection refused",
+	for _, want := range []string{"blog", "shop", "shop is", "Down", "The connection was refused",
 		// Without JavaScript the page still refreshes, the old way.
 		`<noscript><meta http-equiv="refresh" content="30"></noscript>`} {
 		if !strings.Contains(body, want) {
@@ -70,7 +70,7 @@ func TestHandlerOldChecks(t *testing.T) {
 		rec := httptest.NewRecorder()
 		Handler(s, Options{}).ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
 		body := rec.Body.String()
-		for _, want := range []string{"Waiting", "No recent check", "3d ago", "still down at the last check", "sp-waiting"} {
+		for _, want := range []string{"Waiting", "no recent check", "3d ago", "still down at the last check", "sp-waiting"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s is missing %q", path, want)
 			}
