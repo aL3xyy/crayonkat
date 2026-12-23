@@ -3,6 +3,7 @@ package update
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -160,6 +161,15 @@ func TestMakeRefusesSetup(t *testing.T) {
 				t.Error("no error")
 			}
 		})
+	}
+}
+
+func TestVersions(t *testing.T) {
+	const log = "# What's new\r\n\r\n- not a version\r\n\r\n## v0.3.0\r\n\r\n- three\r\n\r\n## v0.2.1\r\n\r\n- one\r\n- two\r\n\r\n## v0.2.0\r\n"
+	got := Versions(log)
+	want := []Version{{"v0.3.0", []string{"three"}}, {"v0.2.1", []string{"one", "two"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Versions = %q, want %q", got, want)
 	}
 }
 

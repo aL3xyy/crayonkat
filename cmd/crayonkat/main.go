@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/aL3xyy/crayonkat"
 	"github.com/aL3xyy/crayonkat/internal/alert"
 	"github.com/aL3xyy/crayonkat/internal/connection"
 	"github.com/aL3xyy/crayonkat/internal/dns"
@@ -244,6 +245,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 		ShowLinks: *showLinks,
 		History:   db,
 		Version:   version(),
+		Changelog: crayonkat.Changelog,
 		Folder:    filepath.Dir(file),
 		Pictures:  status.Pictures(filepath.Join(filepath.Dir(file), "crayonkat-pictures")),
 		Menu:      status.NewMenu(filepath.Join(filepath.Dir(file), "crayonkat-menu.json")),

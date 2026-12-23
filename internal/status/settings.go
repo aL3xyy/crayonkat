@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"runtime"
 	"strings"
 	"time"
 
@@ -23,6 +24,10 @@ type settingsMenu struct {
 	Back string
 	// Version is the one that's running.
 	Version string
+	// Releases are the release notes from v1 on, the newest first.
+	Releases []releaseNotes
+	// Windows is true where Windows asks before something gets admin rights.
+	Windows bool
 	// Updates is false for a build between tags, which never looks.
 	Updates bool
 	On      bool
@@ -45,8 +50,36 @@ type settingsMenu struct {
 	Background, BackgroundOn bool
 }
 
+// releaseNotes is a version in the settings.
+type releaseNotes struct {
+	update.Version
+	Yours, Open bool
+}
+
+// notesFor marks the version that runs and opens it. A build between two
+// versions isn't in the list, so it opens the newest. The list starts with
+// v1.0.0, so until then the settings don't have this section.
+func notesFor(changelog, running string) []releaseNotes {
+	var list []releaseNotes
+	open := 0
+	for _, v := range update.Versions(changelog) {
+		if strings.HasPrefix(v.Version, "v0.") {
+			continue
+		}
+		yours := v.Version == running
+		if yours {
+			open = len(list)
+		}
+		list = append(list, releaseNotes{Version: v, Yours: yours})
+	}
+	if len(list) > 0 {
+		list[open].Open = true
+	}
+	return list
+}
+
 func (a *admin) settings(r *http.Request) *settingsMenu {
-	m := &settingsMenu{Back: "/admin", Version: a.version, Cat: a.menu.HasCat()}
+	m := &settingsMenu{Back: "/admin", Version: a.version, Releases: a.releases, Windows: runtime.GOOS == "windows", Cat: a.menu.HasCat()}
 	// A page shown after a POST, like a form with a mistake in it, has no
 	// address of its own to come back to.
 	if r.Method == http.MethodGet {

@@ -54,10 +54,11 @@ type admin struct {
 	lastCheckup lastCheckup
 
 	version, folder string
+	releases        []releaseNotes
 }
 
 func newAdmin(store *Store, opts Options) *admin {
-	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, background: opts.Background, dns: opts.DNS, tunnel: opts.Tunnel, connection: opts.Connection, servers: opts.Servers, menu: opts.Menu, history: opts.History, riot: opts.Riot, provider: opts.Provider, fusion: opts.Fusion, version: opts.Version, folder: opts.Folder}
+	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, background: opts.Background, dns: opts.DNS, tunnel: opts.Tunnel, connection: opts.Connection, servers: opts.Servers, menu: opts.Menu, history: opts.History, riot: opts.Riot, provider: opts.Provider, fusion: opts.Fusion, version: opts.Version, folder: opts.Folder, releases: notesFor(opts.Changelog, opts.Version)}
 }
 
 func (a *admin) handler() http.Handler {

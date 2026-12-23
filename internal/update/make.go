@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -82,23 +83,37 @@ func fileOf(path string) (File, error) {
 	return File{Name: name, Size: size, SHA256: sum}, nil
 }
 
-// Notes returns the points under "## version" in the changelog. None is an
-// error: a release that can't say what's new isn't finished.
-func Notes(changelog, version string) ([]string, error) {
-	var notes []string
-	here := false
+// Version is a release with its points from the changelog.
+type Version struct {
+	Version string
+	Notes   []string
+}
+
+// Versions returns the releases in the changelog that have points, in the
+// order they're in there.
+func Versions(changelog string) []Version {
+	var all []Version
 	for line := range strings.Lines(changelog) {
 		line = strings.TrimSpace(line)
 		if title, ok := strings.CutPrefix(line, "## "); ok {
-			here = title == version
-		} else if note, ok := strings.CutPrefix(line, "- "); ok && here {
-			notes = append(notes, note)
+			all = append(all, Version{Version: title})
+		} else if note, ok := strings.CutPrefix(line, "- "); ok && len(all) > 0 {
+			last := &all[len(all)-1]
+			last.Notes = append(last.Notes, note)
 		}
 	}
-	if len(notes) == 0 {
-		return nil, fmt.Errorf("the changelog has no points under \"## %s\"", version)
+	return slices.DeleteFunc(all, func(v Version) bool { return len(v.Notes) == 0 })
+}
+
+// Notes returns the points under "## version" in the changelog. None is an
+// error: a release that can't say what's new isn't finished.
+func Notes(changelog, version string) ([]string, error) {
+	for _, v := range Versions(changelog) {
+		if v.Version == version {
+			return v.Notes, nil
+		}
 	}
-	return notes, nil
+	return nil, fmt.Errorf("the changelog has no points under \"## %s\"", version)
 }
 
 // systemOf returns "linux/amd64" for "crayonkat-linux-amd64". The Windows file

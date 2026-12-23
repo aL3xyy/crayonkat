@@ -59,6 +59,8 @@ type Options struct {
 	History *history.DB
 	// Version and Folder, where everything is saved, show up in the dashboard.
 	Version, Folder string
+	// Changelog is CHANGELOG.md, for the release notes in the settings.
+	Changelog string
 	// Updates fills the settings: the switch, Check now, and the popup
 	// when a newer release is out. Nil for a build between tags, which
 	// never looks.

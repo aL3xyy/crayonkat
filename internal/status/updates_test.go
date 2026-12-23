@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -165,6 +166,43 @@ func TestWhatsNew(t *testing.T) {
 	u.status.Found.Notes = nil // Releases before v0.2.1 have none.
 	if body := do(updateServer(t, u), "GET", "/admin", nil).Body.String(); strings.Contains(body, `class="news"`) {
 		t.Error("an empty list is shown")
+	}
+}
+
+func TestReleaseNotes(t *testing.T) {
+	const log = "## v1.1.0\n- Added <b>tags</b>\n\n## v1.0.1\n- Fixed the gear\n\n## v1.0.0\n- Added a gear\n\n## v0.9.0\n- Tried a beta\n"
+	page := func(version, log string) string {
+		_, m := adminServer(t)
+		h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Version: version, Changelog: log})
+		return do(h, "GET", "/admin", nil).Body.String()
+	}
+	for version, open := range map[string]string{
+		"v1.0.1": "v1.0.1", // The one that runs.
+		"v1.1.1-0.20261223135615-95fa8d914964+dirty": "v1.1.0", // A build after it: the newest.
+	} {
+		body := page(version, log)
+		if n := strings.Count(body, "<details data-notes"); n != 3 {
+			t.Errorf("%s: %d versions, want 3", version, n)
+		}
+		if strings.Count(body, "<details data-notes open") != 1 || !strings.Contains(body, `<details data-notes open><summary><b>`+update.Label(open)) {
+			t.Errorf("%s: %s isn't the one that's open", version, open)
+		}
+		if got := strings.Contains(body, "Your version</span></summary>"); got != (version == open) {
+			t.Errorf("%s: marked as yours = %v", version, got)
+		}
+		if strings.Contains(body, "Tried a beta") {
+			t.Errorf("%s: a version from before v1 is in the list", version)
+		}
+		if strings.Contains(body, "<b>tags") || strings.Index(body, "Fixed the gear") > strings.Index(body, "Added a gear") {
+			t.Errorf("%s: a tag got through, or the order is wrong", version)
+		}
+		if got := strings.Contains(body, "When Windows asks for permission"); got != (runtime.GOOS == "windows") {
+			t.Errorf("advice about Windows = %v on %s", got, runtime.GOOS)
+		}
+	}
+	// Before v1 there's nothing to list.
+	if strings.Contains(page("v0.9.0", "## v0.9.0\n- Tried a beta\n"), `value="notes"`) {
+		t.Error("an empty section")
 	}
 }
 
