@@ -30,7 +30,7 @@ Checked on 2026-12-23. Cloudflare's terms are about its own app and don't mentio
 1. **An account.** CrayonKat makes a WireGuard key and sends the public half to Cloudflare, which answers with its own key and two addresses. It's saved and used again.
 2. **The tunnel** is WireGuard's Go code, inside a second copy of CrayonKat with admin rights, like [Net Fusion's](009-net-fusion.md). Both start and talk the same way (`internal/elevate`).
 3. **First the connection, then the routes.** The helper tries Cloudflare's four ports for 3 seconds each, twice, because now and then a try gets no answer. Only after an answer does it touch Windows.
-4. **Routes.** Two halves, `0.0.0.0/1` and `128.0.0.0/1`, win over the normal route without replacing it. The home network has closer routes and stays reachable. The tunnel's own packets are tied to the real adapter, or they would go into the tunnel again.
+4. **Routes.** Two halves, `0.0.0.0/1` and `128.0.0.0/1`, win over the normal route without replacing it. The home network has closer routes and stays reachable. The tunnel's own packets are tied to the real adapter, or they would go into the tunnel again. Windows' own routes on the tunnel's adapter are deleted, or a search for a printer at home would go into the tunnel. Only the one to the tunnel's address stays: the small DNS server below is only reached over that.
 5. **A last look.** CrayonKat opens a page of Cloudflare's that says if the visit came through WARP. If it doesn't, everything is turned off again.
 
 Changing between the four modes for the whole PC only changes the DNS, so Windows doesn't ask again.

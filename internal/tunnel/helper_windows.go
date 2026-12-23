@@ -165,13 +165,13 @@ func (w *wholePC) setUp(o order) error {
 	}
 	// Two halves win over the normal way without touching it. What's in the home
 	// network has a closer route and stays there.
-	if err := w.routes(windows.AF_INET, "0.0.0.0/1", "128.0.0.0/1"); err != nil {
+	if err := w.routes(windows.AF_INET, w.own, "0.0.0.0/1", "128.0.0.0/1"); err != nil {
 		return fmt.Errorf("send the traffic through the tunnel: %w", err)
 	}
 	if !has6 {
 		return nil
 	}
-	if err := w.routes(windows.AF_INET6, "::/1", "8000::/1"); err != nil {
+	if err := w.routes(windows.AF_INET6, six, "::/1", "8000::/1"); err != nil {
 		return fmt.Errorf("send the IPv6 traffic through the tunnel: %w", err)
 	}
 	return nil
@@ -193,17 +193,32 @@ func (w *wholePC) addresses(family winipcfg.AddressFamily, own netip.Prefix) err
 	return row.Set()
 }
 
-func (w *wholePC) routes(family winipcfg.AddressFamily, to ...string) error {
-	var list []*winipcfg.RouteData
-	for _, s := range to {
-		p := netip.MustParsePrefix(s)
-		hop := netip.IPv4Unspecified()
-		if p.Addr().Is6() {
-			hop = netip.IPv6Unspecified()
-		}
-		list = append(list, &winipcfg.RouteData{Destination: p, NextHop: hop})
+// routes replaces the ones Windows made for the adapter, except the one to its own
+// address: without that, nobody reaches our DNS server there. The others, like
+// 224.0.0.0/4, would pull a search for a printer at home into the tunnel.
+func (w *wholePC) routes(family winipcfg.AddressFamily, own netip.Addr, to ...string) error {
+	rows, err := winipcfg.GetIPForwardTable2(family)
+	if err != nil {
+		return err
 	}
-	return w.luid.SetRoutesForFamily(family, list)
+	for i := range rows {
+		if rows[i].InterfaceLUID != w.luid || rows[i].DestinationPrefix.Prefix() == netip.PrefixFrom(own, own.BitLen()) {
+			continue
+		}
+		if err := rows[i].Delete(); err != nil && !errors.Is(err, windows.ERROR_NOT_FOUND) {
+			return err
+		}
+	}
+	hop := netip.IPv4Unspecified()
+	if family == windows.AF_INET6 {
+		hop = netip.IPv6Unspecified()
+	}
+	for _, s := range to {
+		if err := w.luid.AddRoute(netip.MustParsePrefix(s), hop, 0); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // setDNS is all that differs between the modes. The rule stays while it changes:
