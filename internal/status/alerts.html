@@ -1,8 +1,8 @@
 {{/* Where alerts go and what they say. The picked channel shows its fields
 with CSS alone, so it works without JavaScript. The script copies every
 data-live element from a fresh page after a change. */}}
-{{/* The shapes are from simpleicons.org, the webhook is from lucide.dev. */}}
-{{define "logo"}}{{if eq . "discord"}}<path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/>{{else if eq . "slack"}}<path fill="#e01e5a" d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52v2.52zM6.313 15.165a2.527 2.527 0 0 1 2.521-2.52 2.527 2.527 0 0 1 2.521 2.52v6.313A2.528 2.528 0 0 1 8.834 24a2.528 2.528 0 0 1-2.521-2.522v-6.313z"/><path fill="#36c5f0" d="M8.834 5.042a2.528 2.528 0 0 1-2.521-2.52A2.528 2.528 0 0 1 8.834 0a2.528 2.528 0 0 1 2.521 2.522v2.52H8.834zM8.834 6.313a2.528 2.528 0 0 1 2.521 2.521 2.528 2.528 0 0 1-2.521 2.521H2.522A2.528 2.528 0 0 1 0 8.834a2.528 2.528 0 0 1 2.522-2.521h6.312z"/><path fill="#2eb67d" d="M18.956 8.834a2.528 2.528 0 0 1 2.522-2.521A2.528 2.528 0 0 1 24 8.834a2.528 2.528 0 0 1-2.522 2.521h-2.522V8.834zM17.688 8.834a2.528 2.528 0 0 1-2.523 2.521 2.527 2.527 0 0 1-2.52-2.521V2.522A2.527 2.527 0 0 1 15.165 0a2.528 2.528 0 0 1 2.523 2.522v6.312z"/><path fill="#ecb22e" d="M15.165 18.956a2.528 2.528 0 0 1 2.523 2.522A2.528 2.528 0 0 1 15.165 24a2.527 2.527 0 0 1-2.52-2.522v-2.522h2.52zM15.165 17.688a2.527 2.527 0 0 1-2.52-2.523 2.526 2.526 0 0 1 2.52-2.52h6.313A2.527 2.527 0 0 1 24 15.165a2.528 2.528 0 0 1-2.522 2.523h-6.313z"/>{{else if eq . "telegram"}}<path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>{{else if eq . "webhook"}}<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2m3.43 2 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06M12 6l3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8"/>{{end}}{{end}}
+{{/* The shapes are from simpleicons.org, the webhook is from lucide.dev, and ntfy's is drawn after its own. */}}
+{{define "logo"}}{{if eq . "discord"}}<path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/>{{else if eq . "slack"}}<path fill="#e01e5a" d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52v2.52zM6.313 15.165a2.527 2.527 0 0 1 2.521-2.52 2.527 2.527 0 0 1 2.521 2.52v6.313A2.528 2.528 0 0 1 8.834 24a2.528 2.528 0 0 1-2.521-2.522v-6.313z"/><path fill="#36c5f0" d="M8.834 5.042a2.528 2.528 0 0 1-2.521-2.52A2.528 2.528 0 0 1 8.834 0a2.528 2.528 0 0 1 2.521 2.522v2.52H8.834zM8.834 6.313a2.528 2.528 0 0 1 2.521 2.521 2.528 2.528 0 0 1-2.521 2.521H2.522A2.528 2.528 0 0 1 0 8.834a2.528 2.528 0 0 1 2.522-2.521h6.312z"/><path fill="#2eb67d" d="M18.956 8.834a2.528 2.528 0 0 1 2.522-2.521A2.528 2.528 0 0 1 24 8.834a2.528 2.528 0 0 1-2.522 2.521h-2.522V8.834zM17.688 8.834a2.528 2.528 0 0 1-2.523 2.521 2.527 2.527 0 0 1-2.52-2.521V2.522A2.527 2.527 0 0 1 15.165 0a2.528 2.528 0 0 1 2.523 2.522v6.312z"/><path fill="#ecb22e" d="M15.165 18.956a2.528 2.528 0 0 1 2.523 2.522A2.528 2.528 0 0 1 15.165 24a2.527 2.527 0 0 1-2.52-2.522v-2.522h2.52zM15.165 17.688a2.527 2.527 0 0 1-2.52-2.523 2.526 2.526 0 0 1 2.52-2.52h6.313A2.527 2.527 0 0 1 24 15.165a2.528 2.528 0 0 1-2.522 2.523h-6.313z"/>{{else if eq . "telegram"}}<path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>{{else if eq . "ntfy"}}<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-5 3V6a2 2 0 0 1 2-2zM8 8.500l3 2.500-3 2.500M13.500 14H17"/>{{else if eq . "webhook"}}<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2m3.43 2 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06M12 6l3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8"/>{{end}}{{end}}
 {{define "chan-head"}}<label class="chan-h">
           <input type="radio" name="channel" value="{{.ID}}"{{if .Open}} checked{{end}}>
           <svg class="logo logo-{{.ID}}" viewBox="0 0 24 24" aria-hidden="true">{{template "logo" .ID}}</svg>
@@ -103,6 +103,29 @@ data-live element from a fresh page after a change. */}}
             <p class="hint"><span class="js-only">Filled in on its own once you press Start in your bot.</span><noscript>Your bot's chat with you. The usage guide says how to find it.</noscript></p>
           </div>
           {{template "chan-remove" .Telegram}}
+        </div></div>
+      </div>
+      <div class="chan">
+        {{template "chan-head" .Ntfy}}
+        <div class="panel"><div class="panel-in">
+          <ol class="steps">
+            <li><span>Install the <a href="https://ntfy.sh" target="_blank" rel="noopener noreferrer">ntfy</a> app on your phone. It's free and needs no account.</span></li>
+            <li><span>Pick a topic that nobody can guess. Everyone who knows it can read your alerts. <button type="button" class="btn btn-ghost btn-sm js-only" id="new-topic">Make one up</button></span></li>
+            <li><span>Subscribe to the same topic in the app.</span></li>
+          </ol>
+          <div class="field{{if eq .Field "topic"}} bad{{end}}">
+            <label for="topic">Topic</label>
+            <input id="topic" name="topic" data-secret value="{{.Form.Ntfy.Topic}}" placeholder="{{if .Ntfy.Saved}}Saved. Type a new one to change it.{{else}}crayonkat-k3v9xw2mq7ht{{end}}" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="topic-err topic-hint">
+            <p class="err" id="topic-err" role="alert"{{if ne .Field "topic"}} hidden{{end}}>{{if eq .Field "topic"}}{{.Message}}{{end}}</p>
+            <p class="hint" id="topic-hint">Set it up on your phone before you save, it isn't shown again. For a server of your own, enter the whole address: https://ntfy.example.com/my-topic</p>
+          </div>
+          <div class="field{{if eq .Field "ntfy-token"}} bad{{end}}">
+            <label for="ntfy-token">Access token, only for a server with a login</label>
+            <input id="ntfy-token" name="ntfy-token" data-secret value="{{.Form.Ntfy.Token}}" placeholder="tk_…" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="ntfy-token-err ntfy-token-hint">
+            <p class="err" id="ntfy-token-err" role="alert"{{if ne .Field "ntfy-token"}} hidden{{end}}>{{if eq .Field "ntfy-token"}}{{.Message}}{{end}}</p>
+            <p class="hint" id="ntfy-token-hint">With a new topic, enter it again.</p>
+          </div>
+          {{template "chan-remove" .Ntfy}}
         </div></div>
       </div>
       <div class="chan">
@@ -232,7 +255,7 @@ data-live element from a fresh page after a change. */}}
       if(test||!ans.ok)return;
       // Saved secrets aren't shown again, and removed ones are gone.
       var channel=body.get("channel");
-      if(channel)form.querySelector(".chan:has([value="+channel+"]) [data-secret]").value="";
+      if(channel)form.querySelectorAll(".chan:has([value="+channel+"]) [data-secret]").forEach(function(field){field.value="";});
       if(channel==="telegram"&&from.id==="remove")el("chat").value="";
       if(channel)look();
       return refresh().then(function(){if(from.id==="power")button.focus();});
@@ -247,6 +270,13 @@ data-live element from a fresh page after a change. */}}
     look();
     // The room of the old answer closes together with the channel.
     if(space&&ckMotion.on())form.querySelector(".chans").animate({paddingBottom:[space+"px","0px"]},{duration:ckMotion.ms(450),easing:"cubic-bezier(.2,.8,.2,1)"});
+  });
+  // Easy to type on a phone: no letters that look alike. 12 of 32 are 60 bits.
+  el("new-topic").addEventListener("click",function(){
+    var letters="abcdefghijkmnpqrstuvwxyz23456789",name="crayonkat-";
+    crypto.getRandomValues(new Uint8Array(12)).forEach(function(n){name+=letters[n%32];});
+    say(form,null);
+    el("topic").value=name;el("topic").focus();
   });
   form.addEventListener("toggle",glide,true); // Remove was opened or closed.
 

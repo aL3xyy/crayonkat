@@ -21,7 +21,7 @@ import (
 const alertTimeout = 8 * time.Second
 
 // channelNames is how the pages call each channel.
-var channelNames = map[string]string{alert.OnDiscord: "Discord", alert.OnSlack: "Slack", alert.OnTelegram: "Telegram", alert.OnWebhook: "Webhook"}
+var channelNames = map[string]string{alert.OnDiscord: "Discord", alert.OnSlack: "Slack", alert.OnTelegram: "Telegram", alert.OnNtfy: "ntfy", alert.OnWebhook: "Webhook"}
 
 // goesTo is a channel inside of a sentence, after "to".
 func goesTo(channel string) string {
@@ -36,10 +36,10 @@ type alertsPage struct {
 	FromEnv bool
 	Failing string // why the last alert couldn't be sent
 
-	On                                string // name of the channel in use, or empty
-	To                                string // the same inside of a sentence
-	Paused                            bool
-	Discord, Slack, Telegram, Webhook channelRow
+	On                                      string // name of the channel in use, or empty
+	To                                      string // the same inside of a sentence
+	Paused                                  bool
+	Discord, Slack, Telegram, Ntfy, Webhook channelRow
 
 	// Form is what the fields show: what's saved without the secrets, or what
 	// was just typed.
@@ -99,6 +99,7 @@ func (a *admin) renderAlerts(w http.ResponseWriter, r *http.Request, ans answer,
 	saved := a.alerts.Settings()
 	form := saved
 	form.Discord.Webhook, form.Slack.Webhook, form.Telegram.Token, form.Webhook.Address = "", "", "", "" // Never sent to the browser.
+	form.Ntfy = alert.NtfySettings{}
 	typedAlerts(r)(&form)
 	row := func(id string) channelRow {
 		return channelRow{
@@ -111,7 +112,7 @@ func (a *admin) renderAlerts(w http.ResponseWriter, r *http.Request, ans answer,
 	p := alertsPage{
 		Nav: a.nav(r, "alerts"), FromEnv: a.alerts.FromEnv,
 		On: channelNames[saved.Channel], To: goesTo(saved.Channel), Paused: saved.Paused,
-		Discord: row(alert.OnDiscord), Slack: row(alert.OnSlack), Telegram: row(alert.OnTelegram), Webhook: row(alert.OnWebhook),
+		Discord: row(alert.OnDiscord), Slack: row(alert.OnSlack), Telegram: row(alert.OnTelegram), Ntfy: row(alert.OnNtfy), Webhook: row(alert.OnWebhook),
 		Form: form, Standard: standardTexts, Suggestions: suggestedTexts,
 		InTexts: r.PostForm.Has("down"), answer: ans,
 	}
@@ -146,6 +147,13 @@ func typedAlerts(r *http.Request) func(*alert.Settings) {
 		case alert.OnTelegram:
 			s.Telegram.Token = cmp.Or(field("token"), s.Telegram.Token)
 			s.Telegram.Chat = field("chat")
+		case alert.OnNtfy:
+			// A new topic can be on another server, which mustn't get the
+			// saved token.
+			if topic := field("topic"); topic != "" {
+				s.Ntfy = alert.NtfySettings{Topic: topic, Token: field("ntfy-token")}
+			}
+			s.Ntfy.Token = cmp.Or(field("ntfy-token"), s.Ntfy.Token)
 		case alert.OnWebhook:
 			s.Webhook.Address = cmp.Or(field("address"), s.Webhook.Address)
 		}

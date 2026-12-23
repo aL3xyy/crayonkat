@@ -21,6 +21,7 @@ const (
 	OnSlack    = "slack"
 	OnTelegram = "telegram"
 	OnWebhook  = "webhook"
+	OnNtfy     = "ntfy"
 )
 
 // Settings say where alerts go and what they say. Details of a channel that
@@ -32,6 +33,7 @@ type Settings struct {
 	Slack    SlackSettings    `json:"slack,omitzero"`
 	Telegram TelegramSettings `json:"telegram,omitzero"`
 	Webhook  WebhookSettings  `json:"webhook,omitzero"`
+	Ntfy     NtfySettings     `json:"ntfy,omitzero"`
 	Messages Messages         `json:"messages,omitzero"`
 }
 
@@ -46,6 +48,8 @@ func (s Settings) Saved(channel string) bool {
 		return s.Telegram != TelegramSettings{}
 	case OnWebhook:
 		return s.Webhook != WebhookSettings{}
+	case OnNtfy:
+		return s.Ntfy != NtfySettings{}
 	}
 	return false
 }
@@ -63,6 +67,8 @@ func (s *Settings) Forget(channel string) {
 		s.Telegram = TelegramSettings{}
 	case OnWebhook:
 		s.Webhook = WebhookSettings{}
+	case OnNtfy:
+		s.Ntfy = NtfySettings{}
 	}
 	if s.Channel != "" && !s.Saved(s.Channel) {
 		s.Channel, s.Paused = "", false
@@ -88,6 +94,12 @@ type TelegramSettings struct {
 // WebhookSettings are what NewWebhook takes.
 type WebhookSettings struct {
 	Address string `json:"address"`
+}
+
+// NtfySettings are what NewNtfy takes.
+type NtfySettings struct {
+	Topic string `json:"topic"`
+	Token string `json:"token,omitzero"`
 }
 
 // Alert is one message. Most channels only send the text.
@@ -133,6 +145,12 @@ func (s Settings) channel() (Channel, error) {
 			return nil, err
 		}
 		return w, nil
+	case OnNtfy:
+		n, err := NewNtfy(s.Ntfy.Topic, s.Ntfy.Token)
+		if err != nil {
+			return nil, err
+		}
+		return n, nil
 	}
 	return nil, fmt.Errorf("unknown alert channel %q", s.Channel)
 }
@@ -141,11 +159,13 @@ func (s Settings) channel() (Channel, error) {
 // flags, because those are visible to everyone who can list the running
 // programs.
 const (
-	envToken   = "CRAYONKAT_TELEGRAM_TOKEN"
-	envChat    = "CRAYONKAT_TELEGRAM_CHAT_ID"
-	envWebhook = "CRAYONKAT_DISCORD_WEBHOOK"
-	envSlack   = "CRAYONKAT_SLACK_WEBHOOK"
-	envAddress = "CRAYONKAT_WEBHOOK_URL"
+	envToken     = "CRAYONKAT_TELEGRAM_TOKEN"
+	envChat      = "CRAYONKAT_TELEGRAM_CHAT_ID"
+	envWebhook   = "CRAYONKAT_DISCORD_WEBHOOK"
+	envSlack     = "CRAYONKAT_SLACK_WEBHOOK"
+	envAddress   = "CRAYONKAT_WEBHOOK_URL"
+	envTopic     = "CRAYONKAT_NTFY_TOPIC"
+	envNtfyToken = "CRAYONKAT_NTFY_TOKEN"
 )
 
 // fromEnv returns the settings from the environment. Channel is empty when
@@ -156,8 +176,9 @@ func fromEnv() (Settings, error) {
 		Slack:    SlackSettings{os.Getenv(envSlack)},
 		Telegram: TelegramSettings{os.Getenv(envToken), os.Getenv(envChat)},
 		Webhook:  WebhookSettings{os.Getenv(envAddress)},
+		Ntfy:     NtfySettings{os.Getenv(envTopic), os.Getenv(envNtfyToken)},
 	}
-	for _, ch := range []string{OnDiscord, OnSlack, OnTelegram, OnWebhook} {
+	for _, ch := range []string{OnDiscord, OnSlack, OnTelegram, OnWebhook, OnNtfy} {
 		if !s.Saved(ch) {
 			continue
 		}

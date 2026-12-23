@@ -80,7 +80,7 @@ It never touches your games: it only reads the names of running programs, and th
 
 Use your home line and your phone together, for everything on the PC. Downloads that open many connections, like Steam, game updates and browsers, get faster. A speed test shows before and after, and two cats become one while your connections join. It pauses by itself when a game it knows starts. Windows only, from v0.4.0 on ([how](docs/usage.md#net-fusion)). It's built on [net-merge](https://github.com/net-merge/net-merge) by Rohit Mahto.
 
-#### Alerts on Discord, Slack, Telegram or a webhook
+#### Alerts on Discord, Slack, Telegram, ntfy or a webhook
 
 A message when a site goes down, with the reason, and one when it's back. A single failed check doesn't wake you up, and many sites going down at once is one message. If your own internet drops, CrayonKat notices and doesn't blame the sites ([how](docs/usage.md#no-internet)). You set alerts up in the dashboard, pick the words yourself and send a test message before saving ([how](docs/usage.md#alerts)).
 

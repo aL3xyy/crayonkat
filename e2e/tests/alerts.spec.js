@@ -50,3 +50,22 @@ test('a webhook gets the test message as JSON, before it is saved', async ({ pag
     server.close();
   }
 });
+
+test('a made-up ntfy topic is random, and both secrets are gone after saving', async ({ page }) => {
+  await page.goto('/admin/alerts');
+  await page.getByRole('radio', { name: /ntfy/ }).check();
+  const topic = page.locator('#topic');
+  await page.getByRole('button', { name: 'Make one up' }).click();
+  const first = await topic.inputValue();
+  expect(first).toMatch(/^crayonkat-[a-z2-9]{12}$/);
+  await page.getByRole('button', { name: 'Make one up' }).click();
+  expect(await topic.inputValue()).not.toBe(first);
+  await page.locator('#ntfy-token').fill('tk_example');
+  await page.locator('#channel').getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('#state')).toHaveText('On, ntfy');
+  await expect(topic).toHaveValue('');
+  await expect(page.locator('#ntfy-token')).toHaveValue('');
+  await page.getByText('Remove ntfy').click();
+  await page.locator('#forget-ntfy').getByRole('button').click();
+  await expect(page.locator('#state')).toHaveText('Off');
+});

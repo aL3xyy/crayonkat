@@ -20,30 +20,37 @@ type Webhook struct{ address *url.URL }
 // Unlike with the other channels it can be any server, also one at home without
 // https.
 func NewWebhook(address string) (*Webhook, error) {
-	u, err := url.Parse(address)
-	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Hostname() == "" || !validPort(u.Port()) {
+	u, err := parseAddress(address)
+	if err != nil {
 		// Without the address: it can have a password or a key in it.
 		return nil, &InvalidError{"address", errors.New("the webhook address is missing or incomplete, it looks like https://example.com/hook")}
 	}
 	return &Webhook{u}, nil
 }
 
-func validPort(port string) bool {
-	if port == "" {
-		return true
+// parseAddress takes the address of any server. The error says nothing about
+// which part is wrong.
+func parseAddress(address string) (*url.URL, error) {
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Hostname() == "" {
+		return nil, errors.New("not an address")
 	}
-	n, err := strconv.Atoi(port)
-	return err == nil && n > 0 && n <= 65535
+	if port := u.Port(); port != "" {
+		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+			return nil, errors.New("not an address")
+		}
+	}
+	return u, nil
 }
 
 // Check has nothing to ask. Nobody knows what a request would set off there, so
 // a wrong address shows up with the first message.
 func (w *Webhook) Check(context.Context) error { return nil }
 
-// webhookError says in our own words why nothing was sent. Go's errors can have
+// ownWords says in our own words why nothing was sent. Go's errors can have
 // any part of the address in them, or what the server answered. Each part can
 // be the secret, so nothing of them is passed on.
-func webhookError(err error) error {
+func ownWords(server string, err error) error {
 	var timeout net.Error
 	var name *net.DNSError
 	var cert *tls.CertificateVerificationError
@@ -54,15 +61,15 @@ func webhookError(err error) error {
 	case errors.As(err, &timeout) && timeout.Timeout():
 		return errors.New("no answer in time, is the internet connection working?")
 	case errors.As(err, &name):
-		return errors.New("the host name of the webhook can't be found")
+		return fmt.Errorf("the host name of %s can't be found", server)
 	case errors.As(err, &cert):
-		return errors.New("the certificate of the webhook's server isn't valid")
+		return fmt.Errorf("the certificate of %s isn't valid", server)
 	case errors.Is(err, http.ErrSchemeMismatch):
-		return errors.New("the webhook's server doesn't speak https there, only http")
+		return fmt.Errorf("%s doesn't speak https there, only http", server)
 	case errors.As(err, &dial) && dial.Op == "dial":
-		return errors.New("can't connect to the webhook's server")
+		return fmt.Errorf("can't connect to %s", server)
 	}
-	return errors.New("the webhook's server gave no usable answer")
+	return fmt.Errorf("%s gave no usable answer", server)
 }
 
 // webhookEvent is one thing that happened. Other people's programs read it:
@@ -93,7 +100,7 @@ func (w *Webhook) Send(ctx context.Context, a Alert) error {
 		"text": a.Text, "test": a.Test, "events": events,
 	})
 	if err != nil {
-		return webhookError(err)
+		return ownWords("the webhook's server", err)
 	}
 	defer resp.Body.Close()
 	switch resp.StatusCode / 100 {

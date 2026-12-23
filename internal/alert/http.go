@@ -86,7 +86,7 @@ func waitFor(value string, now time.Time) time.Duration {
 
 // InvalidError says which setting is wrong, so the page can show it next to
 // that field. Field is "webhook" (Discord), "slack", "token",
-// "chat", "address", "down" or "up".
+// "chat", "address", "topic", "ntfy-token", "down" or "up".
 type InvalidError struct {
 	Field string
 	Err   error

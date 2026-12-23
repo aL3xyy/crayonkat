@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -36,6 +37,8 @@ func newTestControl(t *testing.T, webhook string) *alert.Control {
 	t.Setenv("CRAYONKAT_DISCORD_WEBHOOK", webhook)
 	t.Setenv("CRAYONKAT_SLACK_WEBHOOK", "")
 	t.Setenv("CRAYONKAT_WEBHOOK_URL", "")
+	t.Setenv("CRAYONKAT_NTFY_TOPIC", "")
+	t.Setenv("CRAYONKAT_NTFY_TOKEN", "")
 	a := alert.Start(t.Context(), func(history.OutageID, history.AlertKind) {}, func(history.CertEvent) {})
 	t.Cleanup(func() { a.Stop(t.Context()) })
 	c, err := alert.NewControl(a, filepath.Join(t.TempDir(), "alerts.json"))
@@ -127,6 +130,30 @@ func TestAlertsWebhook(t *testing.T) {
 	}
 }
 
+func TestAlertsNtfy(t *testing.T) {
+	h, c := alertServer(t, "")
+	for _, step := range []struct {
+		topic, token string
+		want         alert.NtfySettings
+	}{
+		{"https://ntfy.example/topic-secret", "tk_token-secret", alert.NtfySettings{Topic: "https://ntfy.example/topic-secret", Token: "tk_token-secret"}},
+		{"", "", alert.NtfySettings{Topic: "https://ntfy.example/topic-secret", Token: "tk_token-secret"}}, // Both kept.
+		{"", "tk_2-secret", alert.NtfySettings{Topic: "https://ntfy.example/topic-secret", Token: "tk_2-secret"}},
+		// The token must not go to another server.
+		{"other-secret", "", alert.NtfySettings{Topic: "other-secret"}},
+	} {
+		if rec := do(h, "POST", "/admin/alerts", url.Values{"channel": {"ntfy"}, "topic": {step.topic}, "ntfy-token": {step.token}}); rec.Code != http.StatusSeeOther {
+			t.Fatalf("save = %d\n%s", rec.Code, rec.Body)
+		}
+		if got := c.Settings().Ntfy; got != step.want {
+			t.Errorf("settings = %+v, want %+v", got, step.want)
+		}
+		if body := do(h, "GET", "/admin/alerts", nil).Body.String(); !strings.Contains(body, "</i>On, ntfy<") || regexp.MustCompile(`(topic|token|2|other)-secret`).MatchString(body) {
+			t.Error("the page should say ntfy, without the topic and the token")
+		}
+	}
+}
+
 func TestAlertsPauseAndRemove(t *testing.T) {
 	h, c := alertServer(t, "")
 	page := func() string { return do(h, "GET", "/admin/alerts", nil).Body.String() }
@@ -176,6 +203,8 @@ func TestAlertsRefused(t *testing.T) {
 		{"bad webhook", "/admin/alerts", url.Values{"channel": {"discord"}, "webhook": {"https://evil.example/x"}}, "webhook", "https://evil.example/x"},
 		{"bad slack link", "/admin/alerts", url.Values{"channel": {"slack"}, "slack": {testHook}}, "slack", testHook},
 		{"bad address", "/admin/alerts", url.Values{"channel": {"webhook"}, "address": {"ftp://example.com"}}, "address", "ftp://example.com"},
+		{"bad topic", "/admin/alerts", url.Values{"channel": {"ntfy"}, "topic": {"my shop"}}, "topic", "my shop"},
+		{"bad ntfy token", "/admin/alerts", url.Values{"channel": {"ntfy"}, "topic": {"shop"}, "ntfy-token": {"a b"}}, "ntfy-token", "a b"},
 		{"no token", "/admin/alerts/test", url.Values{"channel": {"telegram"}, "chat": {"42"}}, "token", "42"},
 		{"no chat", "/admin/alerts", url.Values{"channel": {"telegram"}, "token": {testToken}}, "chat", testToken},
 		{"unknown channel", "/admin/alerts", url.Values{"channel": {"pigeon"}}, "", "pigeon"},

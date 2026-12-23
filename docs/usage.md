@@ -128,11 +128,14 @@ Results are saved in `crayonkat.db`, next to the monitors file, or wherever `-db
 
 ## Alerts
 
-CrayonKat can send a message to Discord, Slack, Telegram or a webhook when a site goes down, when it's back, and before its certificate runs out. Open **Alerts** in the dashboard, pick one, and follow the steps there. **Send test message** tries it before you save. Nothing has to be restarted, and a site that's already down is reported right away.
+CrayonKat can send a message to Discord, Slack, Telegram, ntfy or a webhook when a site goes down, when it's back, and before its certificate runs out. Open **Alerts** in the dashboard, pick one, and follow the steps there. **Send test message** tries it before you save. Nothing has to be restarted, and a site that's already down is reported right away.
 
 - **Discord:** in the channel's settings, open Integrations → Webhooks → New Webhook, and copy its link.
 - **Slack:** make an app at [api.slack.com/apps](https://api.slack.com/apps) (Create New App), switch on Incoming Webhooks, click Add New Webhook to Workspace, pick a channel, and copy the Webhook URL. In some workspaces an admin has to allow it. Slack hasn't been tried with a real workspace yet, so please open an issue if something doesn't work.
 - **Telegram:** write `/newbot` to [@BotFather](https://t.me/BotFather) and paste the token it answers with. Then press Start in your new bot, and CrayonKat finds the chat on its own. For a group, add the bot to it and send a message starting with `/` there. Telegram hasn't been tried with a real bot yet, so please open an issue if something doesn't work.
+- **ntfy:** push messages on your phone, without an account. Install the [ntfy](https://ntfy.sh) app, click **Make one up** for a topic, and subscribe to the same one in the app. A site that's down comes with a higher priority than the rest, so it also pops up on the screen.
+  - **The topic is like a password.** On ntfy.sh everyone who knows it can read along and write to it. The messages go through that server, which keeps them for 12 hours by default, so phones that were off still get them.
+  - **Your own server** works with the whole address, like `https://ntfy.example.com/my-topic`, and an access token if it has a login. iPhones only get messages from it right away if it has [`upstream-base-url`](https://docs.ntfy.sh/config/) set.
 - **Webhook:** for every other program or service. Paste its address, and it gets each message as [JSON](#webhook).
 
 On the same page:
@@ -164,6 +167,13 @@ CRAYONKAT_WEBHOOK_URL=https://example.com/hook
 or
 
 ```
+CRAYONKAT_NTFY_TOPIC=my-secret-topic
+CRAYONKAT_NTFY_TOKEN=tk_…   # only for a server with a login
+```
+
+or
+
+```
 CRAYONKAT_TELEGRAM_TOKEN=123456:ABC-def
 CRAYONKAT_TELEGRAM_CHAT_ID=987654321
 ```
@@ -177,7 +187,7 @@ Put them in a file named `crayonkat.env` that only you can read (`chmod 600 cray
 - **systemd:** `EnvironmentFile=/path/to/crayonkat.env` in the service
 - **Docker:** `compose.yaml` reads it on its own, and `docker run` takes `--env-file crayonkat.env`. Leave out quotes around the values
 
-The log says `alerts on` when the channel answers. A webhook isn't asked first, so a wrong address only shows up with the first message. Settings that can't be right stop CrayonKat with an error.
+The log says `alerts on` when the channel answers. A webhook isn't asked first, and ntfy only if its server is there, so other mistakes show up with the first message. Settings that can't be right stop CrayonKat with an error.
 
 **What gets sent:**
 

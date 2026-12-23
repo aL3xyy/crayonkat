@@ -86,7 +86,7 @@ The handler only answers `GET /` exactly, so `/favicon.ico` and random paths get
 
 ## Alerts
 
-**Channel:** Discord, Slack, Telegram or a webhook, one at a time. The first three are free, arrive on a phone instantly, and need a single HTTP call. Discord (added 2026-12-19) only needs one link. One at a time, because "this alert was sent" is stored once per outage; two channels where only one works would need that per channel.
+**Channel:** Discord, Slack, Telegram, ntfy or a webhook, one at a time. The first four are free, arrive on a phone instantly, and need a single HTTP call. Discord (added 2026-12-19) only needs one link. One at a time, because "this alert was sent" is stored once per outage; two channels where only one works would need that per channel.
 
 **Configuration** is on the dashboard's Alerts page (added 2026-12-19; a file to edit was too hard to find). It's saved in `crayonkat-alerts.json`, readable only by its owner, not in `monitors.json`, which people share and paste.
 
@@ -103,6 +103,7 @@ Without the dashboard there are environment variables, which win over the file:
 - `CRAYONKAT_DISCORD_WEBHOOK`: the link, or
 - `CRAYONKAT_SLACK_WEBHOOK`: the link, or
 - `CRAYONKAT_WEBHOOK_URL`: the address, or
+- `CRAYONKAT_NTFY_TOPIC`: the topic or its address, and `CRAYONKAT_NTFY_TOKEN` for a server with a login, or
 - `CRAYONKAT_TELEGRAM_TOKEN`: the bot's token
 - `CRAYONKAT_TELEGRAM_CHAT_ID`: where messages go
 
@@ -118,6 +119,14 @@ Slack (added 2026-12-23) has no way to ask, so it gets an empty text, which neve
 - **The whole address is a secret,** also the host name. Some services put the key there.
 
 It gets the text and the events behind it, so a program doesn't have to read sentences. The names in the JSON can't change anymore, other people's programs depend on them. At startup it isn't checked: nobody knows what a request would set off, and a plain connection says little (behind a proxy it even fails when the messages work).
+
+**ntfy** (added 2026-12-23) is the only one made for push messages, and needs no account:
+
+- **The topic is the password** on ntfy.sh, so the page makes up a random one (60 bits) and never shows it again after saving.
+- **A new topic drops the saved token.** It can be on another server, and that one mustn't get it.
+- **"Down" has priority 4 of 5,** everything else 3. With 5 the phone vibrates much longer, too much for a site that's down for a minute at night.
+- **4,096 bytes** is the limit. The docs say that longer messages arrive as a file, but ntfy.sh refused one with 4,097 bytes (tried 2026-12-23), so it would never arrive. They're cut by bytes: 1,990 Chinese characters are almost 6,000 bytes.
+- **At startup** it asks `/v1/health` if the server is there. Asking about the topic or the token isn't possible without sending something.
 
 **Rules:**
 
