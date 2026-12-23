@@ -1,6 +1,6 @@
 <h1 align="center">CrayonKat</h1>
 
-<p align="center"><b>Uptime monitoring you can run anywhere.</b></p>
+<p align="center"><b>Uptime monitoring on your own PC.</b></p>
 
 <p align="center">
   <a href="https://github.com/aL3xyy/crayonkat/actions/workflows/ci.yml"><img src="https://github.com/aL3xyy/crayonkat/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -8,7 +8,7 @@
   <a href="https://github.com/aL3xyy/crayonkat/commits/main"><img src="https://img.shields.io/github/last-commit/aL3xyy/crayonkat" alt="Last commit"></a>
   <a href="https://github.com/aL3xyy/crayonkat/releases/latest"><img src="https://img.shields.io/github/v/release/aL3xyy/crayonkat?label=release" alt="Latest release"></a>
   <a href="https://github.com/aL3xyy/crayonkat/releases"><img src="https://img.shields.io/github/downloads/aL3xyy/crayonkat/total" alt="Downloads"></a>
-  <a href="#getting-started"><img src="https://img.shields.io/badge/runs%20on-Windows%20%7C%20macOS%20%7C%20Linux-blue" alt="Runs on Windows, macOS and Linux"></a>
+  <a href="#getting-started"><img src="https://img.shields.io/badge/runs%20on-Windows-blue" alt="Runs on Windows"></a>
   <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/aL3xyy/crayonkat" alt="Go version"></a>
 </p>
 
@@ -20,7 +20,7 @@
   <img src="docs/assets/demo.gif" width="900" alt="Opening a down site on the status page, zooming into what went wrong, then Show all details: uptime, charts and outages">
 </p>
 
-CrayonKat is an open-source, self-hosted uptime monitor. Run one program on a laptop, an old PC or a Raspberry Pi, add your sites from the browser, and get a status page that shows what's up, what's down and why. On Windows it's also an app for your own connection: it finds out why your internet is slow, encrypts your DNS and combines several internet connections.
+CrayonKat is an open-source, self-hosted uptime monitor. Run one program on your Windows PC, add your sites from the browser, and get a status page that shows what's up, what's down and why. It's also an app for your own connection: it finds out why your internet is slow, encrypts your DNS and combines several internet connections.
 
 <p align="center">
   <img src="docs/assets/screens/status.png" width="900" alt="The status page in light and dark: nine monitors, the headline says the shop is down, each row has a bar of its last 60 checks, uptime and response time">
@@ -126,11 +126,11 @@ Add, edit and remove sites from the browser. Changes apply right away, no restar
 
 ### Getting started
 
-Download the file for your system from the [newest release](https://github.com/aL3xyy/crayonkat/releases/latest): Windows, macOS or Linux, on x86-64 or ARM64.
+CrayonKat is made for Windows right now, the only system it's tested on. The [newest release](https://github.com/aL3xyy/crayonkat/releases/latest) also has files for macOS and Linux. They haven't been tested yet, so they may not work as expected.
 
 - **Windows:** [download CrayonKat](https://github.com/aL3xyy/crayonkat/releases/latest/download/CrayonKat-Setup.exe) and double-click it. It installs without admin rights and has an uninstall. Windows may warn that it doesn't know the program, because it isn't signed with a paid certificate. Click **More info**, then **Run anyway**. It opens in its own window. It keeps running next to the clock when you close that, so your sites are still checked. Right-click the cat there to quit, or turn this off in Settings. If you'd rather not install anything, [CrayonKat.exe](https://github.com/aL3xyy/crayonkat/releases/latest/download/CrayonKat.exe) is the same program without the setup.
-- **macOS:** in a terminal, `chmod +x crayonkat-darwin-arm64`, then `./crayonkat-darwin-arm64`. If macOS blocks it, allow it under **System Settings → Privacy & Security**. Use `darwin-amd64` on an Intel Mac.
-- **Linux:** `chmod +x crayonkat-linux-amd64`, then `./crayonkat-linux-amd64`. Use `linux-arm64` on a Raspberry Pi with a 64-bit system.
+- **macOS (not tested yet):** in a terminal, `chmod +x crayonkat-darwin-arm64`, then `./crayonkat-darwin-arm64`. If macOS blocks it, allow it under **System Settings → Privacy & Security**. Use `darwin-amd64` on an Intel Mac.
+- **Linux (not tested yet):** `chmod +x crayonkat-linux-amd64`, then `./crayonkat-linux-amd64`. Use `linux-arm64` on a Raspberry Pi with a 64-bit system.
 
 Open <http://127.0.0.1:8080/admin> and add your first site. The status page is at <http://127.0.0.1:8080>. When a newer version is out, the dashboard shows a popup. In the Windows app one click installs it, elsewhere it links to the download ([what that sends](docs/usage.md#updates)).
 
