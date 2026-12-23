@@ -336,7 +336,7 @@ main.wrap{padding-top:36px;padding-bottom:64px;container-type:inline-size}
 .more-link{display:block;padding:2px 0;border:0;background:none;color:var(--text-3);font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .more-link:hover{color:var(--text)}
 .popup-act{display:flex;justify-content:flex-end;gap:10px;margin-top:26px}
-.popup[open]{animation:popup-in calc(.35s*var(--t)) var(--ease)}
+dialog.card[open]{animation:popup-in calc(.35s*var(--t)) var(--ease)}
 @keyframes popup-in{from{opacity:0;transform:translateY(10px) scale(.97)}}
 
 /* theme switch: hidden without JavaScript, where it couldn't do anything */
@@ -800,10 +800,11 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 /* Opening a page: the parts rise one after the other, the numbers count up
    and the charts draw themselves. Only the first rows, the list can have
    thousands. The script marks blocks as "unseen" until they're scrolled into
-   view, so without it nothing stays hidden. */
-.enter main>*,.enter .row:nth-child(-n+14),.enter .drow:nth-child(-n+14){animation:rise calc(.5s*var(--t)) var(--ease) backwards}
-.enter main>:nth-child(2){animation-delay:calc(.05s*var(--t))}.enter main>:nth-child(3){animation-delay:calc(.1s*var(--t))}
-.enter main>:nth-child(4){animation-delay:calc(.15s*var(--t))}.enter main>:nth-child(n+5){animation-delay:calc(.2s*var(--t))}
+   view, so without it nothing stays hidden. Windows are left out: with the
+   delay of their place on the page they'd show, vanish and then fade in. */
+.enter main>:not(dialog),.enter .row:nth-child(-n+14),.enter .drow:nth-child(-n+14){animation:rise calc(.5s*var(--t)) var(--ease) backwards}
+.enter main>:nth-child(2):not(dialog){animation-delay:calc(.05s*var(--t))}.enter main>:nth-child(3):not(dialog){animation-delay:calc(.1s*var(--t))}
+.enter main>:nth-child(4):not(dialog){animation-delay:calc(.15s*var(--t))}.enter main>:nth-child(n+5):not(dialog){animation-delay:calc(.2s*var(--t))}
 .enter :is(.row,.drow):nth-child(3){animation-delay:calc(.05s*var(--t))}.enter :is(.row,.drow):nth-child(4){animation-delay:calc(.1s*var(--t))}
 .enter :is(.row,.drow):nth-child(5){animation-delay:calc(.15s*var(--t))}.enter :is(.row,.drow):nth-child(6){animation-delay:calc(.2s*var(--t))}
 .enter :is(.row,.drow):nth-child(7){animation-delay:calc(.25s*var(--t))}.enter :is(.row,.drow):nth-child(n+8){animation-delay:calc(.3s*var(--t))}
