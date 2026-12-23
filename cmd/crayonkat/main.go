@@ -377,7 +377,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 				// back to the old version puts the old number back too.
 				fixAppsEntry(version())
 			}
-			if err := openWindow(ctx, page, filepath.Join(filepath.Dir(file), "crayonkat-window"), ready, keep, stop); err != nil {
+			if err := openWindow(ctx, page, filepath.Join(filepath.Dir(file), "crayonkat-window"), ready, keep, stop, status.NewQuick(opts)); err != nil {
 				slog.Error("stopping, because there's no window", "err", err)
 				if ctx.Err() == nil {
 					showError(err)

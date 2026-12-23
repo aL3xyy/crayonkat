@@ -234,6 +234,9 @@ data-live element from a fresh page after a change. */}}
     });
   }
 
+  // Alerts were paused or turned on in the menu next to the clock.
+  document.addEventListener("ck-switched",function(e){e.preventDefault();refresh().catch(function(){location.reload();});});
+
   document.addEventListener("submit",function(e){
     var from=e.target,button=e.submitter;
     if(!from.closest(".alerts")||!button)return;

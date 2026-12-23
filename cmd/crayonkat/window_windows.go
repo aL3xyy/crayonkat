@@ -30,11 +30,12 @@ func hasWindow() bool {
 
 // openWindow shows the page in a window of its own and returns once that's
 // closed, or ctx ends. With keep on, only the icon next to the clock stays, and
-// a click there makes a new window or calls quit. The page is drawn by WebView2,
+// a click there makes a new window or calls quit. Its menu has the switches of
+// menu. The page is drawn by WebView2,
 // the part of Edge that comes with Windows 11 and most of Windows 10. data is
 // the folder where that keeps its cache and the page's settings. ready is called
 // once it's open.
-func openWindow(ctx context.Context, page, data string, ready func(), keep *background, quit func()) error {
+func openWindow(ctx context.Context, page, data string, ready func(), keep *background, quit func(), menu features) error {
 	// Windows sends the clicks to the thread that opened the window. It's never
 	// unlocked, so no other goroutine ends up there.
 	runtime.LockOSThread()
@@ -65,6 +66,7 @@ func openWindow(ctx context.Context, page, data string, ready func(), keep *back
 		return err
 	}
 	defer t.Close()
+	t.features = menu
 	last := page // Where the window was closed.
 	if err := showPage(ctx, t, data, &last, ready); err != nil {
 		return err
@@ -79,7 +81,7 @@ func openWindow(ctx context.Context, page, data string, ready func(), keep *back
 		if err := showPage(ctx, t, data, &last, func() {}); err != nil {
 			// It worked before, so CrayonKat goes on and the browser has to do.
 			slog.Error("open the window again, using the browser", "err", err)
-			if err := openBrowser(page); err != nil {
+			if err := openBrowser(t.startAt(page)); err != nil {
 				return err
 			}
 		}
@@ -145,8 +147,9 @@ func showPage(ctx context.Context, t *tray, data string, last *string, ready fun
 	}
 	// After the Binds. They run in this order in the page, and the script uses them.
 	w.Init(windowScript)
+	t.page.eval = w.Eval
 	t.started(func(away bool) { w.Eval(fmt.Sprintf("crayonkatAway(%t)", away)) })
-	w.Navigate(home)
+	w.Navigate(t.startAt(home))
 	ready()
 	// Destroy only sends a message to the window, so it works from here.
 	defer context.AfterFunc(ctx, w.Destroy)()
@@ -261,6 +264,15 @@ func processOf(hwnd uintptr) uint32 {
 func findTray() uintptr {
 	hwnd, _, _ := user32.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(trayClass))), 0)
 	return hwnd
+}
+
+// pageAt is another page on the same server.
+func pageAt(page, path string) string {
+	u, err := url.Parse(page)
+	if err != nil {
+		return page
+	}
+	return u.Scheme + "://" + u.Host + path
 }
 
 // sameSite says if two addresses are on the same server.

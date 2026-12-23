@@ -26,6 +26,7 @@ const (
 	msgSetting    = 0x8000 + 2 // Ours: the setting changed.
 	msgOpen       = 0x8000 + 3 // Ours: show the window. A second start sends it.
 	msgPlace      = 0x8000 + 4 // Ours: put the new window where the last one was.
+	msgNews       = 0x8000 + 5 // Ours: a click in the menu did something.
 )
 
 // What ShowWindow takes.
@@ -47,6 +48,10 @@ type tray struct {
 	keep *background
 	quit func() // Stops CrayonKat, like Ctrl+C.
 	show func(do uintptr, n notifyIcon) bool
+
+	features features  // What the menu can switch, or nil.
+	news     chan news // How that went, from other threads.
+	goTo     string    // The page the next window opens on, "" for the last one.
 
 	taskbarMade uint32 // Sent when the taskbar starts again or the display scaling changes.
 	icon        bool   // It's next to the clock.
@@ -97,7 +102,7 @@ func newTray(ctx context.Context, keep *background, quit func(), show func(uintp
 	if hwnd == 0 {
 		return nil, fmt.Errorf("make the tray icon's window: %w", err)
 	}
-	t := &tray{ctx: ctx, hwnd: hwnd, keep: keep, quit: quit, show: show}
+	t := &tray{ctx: ctx, hwnd: hwnd, keep: keep, quit: quit, show: show, news: make(chan news, 8)}
 	made, _, _ := user32.NewProc("RegisterWindowMessageW").Call(uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("TaskbarCreated"))))
 	t.taskbarMade = uint32(made)
 	theTray = t
@@ -133,6 +138,8 @@ func (t *tray) message(hwnd, msg, w, l uintptr) bool {
 		t.openPage()
 	case msgPlace:
 		t.putBack()
+	case msgNews:
+		t.hearNews()
 	case msgSetting, uintptr(t.taskbarMade):
 		if msg != msgSetting {
 			// After a restart of the taskbar the icon is gone, after a new
@@ -239,47 +246,6 @@ func (t *tray) matchSetting() {
 func (t *tray) sessionEnds() {
 	t.quit()
 	time.Sleep(4500 * time.Millisecond)
-}
-
-// menu is what a right-click on the icon opens.
-func (t *tray) menu() {
-	const (
-		text, grayLine                    = 0x0000, 0x0800 // MF_STRING, MF_SEPARATOR
-		rightAlign, bottomAlign           = 0x0008, 0x0020
-		returnChoice, rightButton         = 0x0100, 0x0002
-		open, quit                uintptr = 1, 2
-	)
-	menu, _, _ := user32.NewProc("CreatePopupMenu").Call()
-	if menu == 0 {
-		return
-	}
-	defer func() { _, _, _ = user32.NewProc("DestroyMenu").Call(menu) }()
-	add := func(flags, id uintptr, label string) {
-		_, _, _ = user32.NewProc("AppendMenuW").Call(menu, flags, id, uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(label))))
-	}
-	add(text, open, "Open CrayonKat")
-	add(grayLine, 0, "")
-	add(text, quit, "Quit")
-
-	var at struct{ x, y int32 }
-	_, _, _ = user32.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&at)))
-	// Without these two calls the menu stays open when people click elsewhere.
-	// Microsoft's page for TrackPopupMenu says to do it like this.
-	_, _, _ = user32.NewProc("SetForegroundWindow").Call(t.hwnd)
-	choice, _, _ := user32.NewProc("TrackPopupMenu").Call(menu, rightAlign|bottomAlign|returnChoice|rightButton,
-		uintptr(at.x), uintptr(at.y), 0, t.hwnd, 0)
-	_, _, _ = user32.NewProc("PostMessageW").Call(t.hwnd, 0, 0, 0)
-	switch choice {
-	case open:
-		t.openPage()
-	case quit:
-		// Saving the history can take some seconds. Gone at once feels right.
-		if t.page != nil {
-			_, _, _ = user32.NewProc("ShowWindow").Call(t.page.hwnd, showHide)
-		}
-		t.removeIcon()
-		t.quit()
-	}
 }
 
 // darkMenus makes the menus of this program dark, whatever Windows uses.
@@ -413,8 +379,9 @@ type pageWindow struct {
 	hwnd      uintptr
 	old       uintptr // What handles its messages. It still gets all of them.
 	away      func(bool)
-	ready     bool // WebView2 has started.
-	closing   bool // Closed before that.
+	eval      func(js string) // Runs a script in the page. Nil until WebView2 has started.
+	ready     bool            // WebView2 has started.
+	closing   bool            // Closed before that.
 	minimized bool
 }
 

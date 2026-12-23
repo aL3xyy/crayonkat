@@ -82,6 +82,7 @@ The monitors, the history, the alert settings and the pictures are all in one fo
 From v0.2.0 on, CrayonKat has its own window on Windows. Up to v0.1.2 it opens in the browser, next to a window with the log.
 
 - **Closing it keeps CrayonKat running.** Its icon stays next to the clock, maybe behind the small arrow there. Click it to open the window again, on the page where you closed it. Right-click it and choose **Quit** to stop everything.
+- **Switches at the icon:** the right-click menu also changes the protection and the DNS server, and turns Net Fusion, connection monitoring and alerts on or off. It follows the same rules as the pages. A small message tells you how a change of the protection, the DNS or Net Fusion went. An entry with "…" opens the page where you set it up first.
 - **To stop it with the X instead,** turn off **Keep running when closed** in the settings, under General. Then nothing is checked and no alert is sent until you open it again.
 - **Opening it a second time** brings the window that's already there to the front.
 - **Links to other sites** open in your browser.

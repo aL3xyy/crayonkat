@@ -5,6 +5,8 @@ package main
 import (
 	"context"
 	"errors"
+
+	"github.com/aL3xyy/crayonkat/internal/status"
 )
 
 // The window is only for Windows. Elsewhere CrayonKat is started from a
@@ -14,7 +16,7 @@ func startedHow() start { return start{terminal: true, leaveTerminal: func() {}}
 
 func hasWindow() bool { return false }
 
-func openWindow(context.Context, string, string, func(), *background, func()) error {
+func openWindow(context.Context, string, string, func(), *background, func(), *status.Quick) error {
 	return errors.New("the window only works on Windows")
 }
 

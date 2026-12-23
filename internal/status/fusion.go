@@ -189,14 +189,19 @@ func (a *admin) fusionLive(w http.ResponseWriter, _ *http.Request) {
 	_ = json.NewEncoder(w).Encode(a.fusionView(time.Now()))
 }
 
+// errTunnelFirst is for Net Fusion while all traffic goes through Cloudflare.
+var errTunnelFirst = errors.New("on the DNS page, set Protection to Off first. Net Fusion can't run at the same time")
+
 // switchFusion and testFusion answer with the words of a refusal, for the page.
 func (a *admin) switchFusion(w http.ResponseWriter, r *http.Request) {
-	on := r.PostFormValue("on") == "1"
+	a.fusionDid(w, r, a.setFusion(r.PostFormValue("on") == "1"))
+}
+
+func (a *admin) setFusion(on bool) error {
 	if on && a.tunnelOn() {
-		http.Error(w, "On the DNS page, set Protection to Off first. Net Fusion can't run at the same time.", http.StatusConflict)
-		return
+		return errTunnelFirst
 	}
-	a.fusionDid(w, r, a.fusion.SetOn(on))
+	return a.fusion.SetOn(on)
 }
 
 func (a *admin) testFusion(w http.ResponseWriter, r *http.Request) {
@@ -208,7 +213,7 @@ func (a *admin) fusionDid(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case err == nil:
 		http.Redirect(w, r, "/admin/fusion", http.StatusSeeOther)
-	case errors.As(err, &playing), errors.Is(err, fusion.ErrVPN), errors.Is(err, fusion.ErrOneLink), errors.Is(err, fusion.ErrBusy), errors.Is(err, fusion.ErrTestBreak):
+	case errors.As(err, &playing), errors.Is(err, fusion.ErrVPN), errors.Is(err, fusion.ErrOneLink), errors.Is(err, fusion.ErrBusy), errors.Is(err, fusion.ErrTestBreak), errors.Is(err, errTunnelFirst):
 		http.Error(w, fusionSays(err), http.StatusConflict)
 	default:
 		slog.Error("Net Fusion", "err", err)

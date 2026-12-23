@@ -232,12 +232,15 @@ func (a *admin) pickDNS(w http.ResponseWriter, r *http.Request) {
 		a.pickMode(w, mode, r.PostFormValue("accept") == "1")
 		return
 	}
+	a.showDNS(w, a.setDNS(r.PostFormValue("pick")))
+}
+
+func (a *admin) setDNS(id string) error {
 	if a.tunnelOn() {
-		a.showDNS(w, dns.ErrTunnel)
-		return
+		return dns.ErrTunnel
 	}
 	a.forgetTunnel()
-	a.showDNS(w, a.dns.Pick(r.PostFormValue("pick")))
+	return a.dns.Pick(id)
 }
 
 // forgetTunnel takes the tunnel's last error off the page.
@@ -248,26 +251,31 @@ func (a *admin) forgetTunnel() {
 }
 
 func (a *admin) pickMode(w http.ResponseWriter, mode string, accept bool) {
+	err := a.setMode(mode, accept)
+	if errors.Is(err, tunnel.ErrTerms) {
+		v := a.dnsNow(nil)
+		v.Ask = mode
+		w.Header().Set("Cache-Control", "no-store")
+		render(w, "dns-part", v, http.StatusOK)
+		return
+	}
+	a.showDNS(w, err)
+}
+
+// setMode is for the modes of the DNS and of the tunnel. accept is a yes to
+// Cloudflare's terms.
+func (a *admin) setMode(mode string, accept bool) error {
 	m := tunnel.Mode(mode)
 	switch _, ok := tunnelModes[m]; {
 	case ok && a.tunnel != nil:
 		a.dns.Forget() // What went wrong there is old now.
-		err := a.tunnel.SetMode(m, accept)
-		if errors.Is(err, tunnel.ErrTerms) {
-			v := a.dnsNow(nil)
-			v.Ask = mode
-			w.Header().Set("Cache-Control", "no-store")
-			render(w, "dns-part", v, http.StatusOK)
-			return
-		}
-		a.showDNS(w, err)
+		return a.tunnel.SetMode(m, accept)
 	case a.tunnel != nil && a.tunnel.Status().State != tunnel.Off:
 		a.tunnel.Stop(func() error { return a.dns.SetMode(dns.Mode(mode)) })
-		a.showDNS(w, nil)
-	default:
-		a.forgetTunnel()
-		a.showDNS(w, a.dns.SetMode(dns.Mode(mode)))
+		return nil
 	}
+	a.forgetTunnel()
+	return a.dns.SetMode(dns.Mode(mode))
 }
 
 func (a *admin) compareDNS(w http.ResponseWriter, r *http.Request) {
