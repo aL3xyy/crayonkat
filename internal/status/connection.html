@@ -319,8 +319,9 @@ asks for "connection-live" every second and copies what changed. */}}
 .part{grid-column:auto/span var(--s);order:var(--n);position:relative;z-index:0;min-width:0;container-type:inline-size} /* Its grip stays inside it, so the chart's open list covers the grips of the cards below. */
 /* A card is as tall as what's in it, and starts right below the ones above it.
    Rows can't do that: the taller card of two would leave a hole under the other.
-   So the script puts all of them in one row and says how far down each starts. */
-.packed>.part.part{grid-area:1/var(--c)/auto/span var(--w);margin-top:var(--y)}
+   So the script puts all of them in one cell and says how wide each is, on which
+   side it is and how far down it starts. */
+.packed>.part.part{grid-area:1/1/auto/-1;width:var(--pw);justify-self:var(--pj);margin-top:var(--y)}
 .ruler{position:absolute;inset:0 0 auto}
 .part[data-part=chart]{z-index:1} /* Its open list reaches over the next card. */
 /* A card with nothing to show leaves its place to the one next to it. */
@@ -344,6 +345,20 @@ asks for "connection-live" every second and copies what changed. */}}
 .part-h:hover{border-color:var(--edge);color:var(--text)}
 .part-h svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
 .part-h:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+/* The handle on the side of a card changes its width. It fills the gap between two cards. */
+.part-w{position:absolute;inset:0 -16px 0 auto;z-index:5;display:none;place-items:center;width:16px;cursor:ew-resize;touch-action:none}
+.part[data-edge=left]>.part-w{inset:0 auto 0 -16px}
+.part[data-edge=page]>.part-w{inset:0 0 0 auto} /* Outside it would make the page wider. */
+.part-w::before{content:"";width:5px;height:min(48px,60%);border-radius:var(--r-pill);background:var(--edge);opacity:0;transition:opacity calc(.15s*var(--t)),background calc(.15s*var(--t)),height calc(.2s*var(--t)) var(--ease)}
+.part:hover>.part-w::before,.part-w:focus-visible::before,.pulled>.part-w::before{opacity:1}
+@media (hover:none){.part-w::before{opacity:1}}
+.part-w:is(:hover,:focus-visible)::before,.pulled>.part-w::before{height:min(72px,80%);background:var(--calm)}
+.part-w:focus-visible{outline:none}
+.columns>.part>.part-w{display:grid}
+.pulling{user-select:none;cursor:ew-resize}
+.pulling .part>.part-h+*{pointer-events:none}
+.pulled{z-index:3}
+.pulled>.part-h+*{outline:2px solid var(--calm);outline-offset:-1px;border-radius:var(--r-card)}
 .dragging{user-select:none;cursor:grabbing}
 .dragging .part>.part-h+*{pointer-events:none} /* No hover effects under the card that's carried. */
 .cards .lift{z-index:3}
@@ -507,7 +522,7 @@ asks for "connection-live" every second and copies what changed. */}}
     <div class="riot-n"><div><b>{{.Title}}</b>{{with .Text}}<p>{{.}}</p>{{end}}</div><span class="st st-{{.State}}"><i></i>{{.Word}}</span><span class="dim">{{with .Since}}Since {{.}} · {{end}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Region}} on Riot's status page</a></span></div>{{end}}
   </section>{{end}}</div>
   <div class="cards" id="cards"><i class="slot" id="slot" hidden></i><i class="ruler" id="ruler"></i>{{range .Cards}}
-  <div class="part" data-part="{{.ID}}" data-mate="{{.Standard.Mate}}" data-wmate="{{.Wide.Mate}}" style="--n:{{.Standard.N}};--s:{{.Standard.Span}};--wn:{{.Wide.N}};--ws:{{.Wide.Span}}" data-size="{{.Size}}">
+  <div class="part" data-part="{{.ID}}" data-mate="{{.Standard.Mate}}" data-wmate="{{.Wide.Mate}}" style="--n:{{.Standard.N}};--s:{{.Standard.Span}};--wn:{{.Wide.N}};--ws:{{.Wide.Span}}">
   <button type="button" class="part-h js-only" aria-label="Move {{.Name}}" title="Drag to move {{.Name}}. The arrow keys work too."><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6h.01M8 6h.01M12 6h.01M4 10h.01M8 10h.01M12 10h.01"/></svg></button>
   {{- if eq .ID "path"}}{{template "connection-path" $}}
   {{- else if eq .ID "chart"}}{{template "connection-chart" $}}
@@ -516,6 +531,7 @@ asks for "connection-live" every second and copies what changed. */}}
   {{- else if eq .ID "best"}}<section class="card best js-only" id="best" aria-label="Best time to play"></section>
   {{- else if eq .ID "played"}}{{template "connection-played" $}}
   {{- else if eq .ID "outages"}}{{template "connection-outages" $}}{{end}}
+  <div class="part-w js-only" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of {{.Name}}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" title="Drag to change the width of {{.Name}}. The arrow keys work too."></div>
 </div>{{end}}
   </div>
 {{end}}{{end}}
@@ -1138,7 +1154,9 @@ asks for "connection-live" every second and copies what changed. */}}
   // that's taken out while it's held.
   var cards=document.getElementById("cards");
   if(cards)(function(){
-    var reset=document.getElementById("lay-reset"),slot=document.getElementById("slot"),parts=Array.from(cards.querySelectorAll(".part")),drag=null,roll=0,saving=Promise.resolve();
+    var reset=document.getElementById("lay-reset"),slot=document.getElementById("slot"),parts=Array.from(cards.querySelectorAll(".part")),drag=null,pull=null,roll=0,saving=Promise.resolve();
+    // No card gets narrower than this. Everything in them still fits then.
+    var LEAST=340;
     // Standard and Wide have their own rows. The ones on the screen are in rows,
     // saved and usual, the others wait in sides.
     var sides={standard:side({{.Layout.Standard}},{{.Layout.UsualStandard}}),wide:side({{.Layout.Wide}},{{.Layout.UsualWide}})},on,rows,saved,usual;
@@ -1147,78 +1165,127 @@ asks for "connection-live" every second and copies what changed. */}}
     function turn(to){
       if(on)sides[on]={rows:rows,saved:saved,usual:usual};
       on=to;rows=sides[on].rows;saved=sides[on].saved;usual=sides[on].usual;
-      place(on,rows);settle();
+      pack();settle();
     }
-    function read(s){return s.split("|").map(function(r){return r.split(",")})}
-    function join(r){return r.map(function(x){return x.join(",")}).join("|")}
+    // A row has one or two cards. split is how much of it the first of two
+    // gets, in percent. A card is spare if it only has the whole row because
+    // nobody is next to it. layout.go reads and writes the same.
+    function row(has,spare){return{has:has,split:50,spare:!!spare}}
+    function read(s){
+      return s.split("|").map(function(r){
+        var has=r.split(","),first=has[0].split(":");
+        has[0]=first[0];
+        var made=row(has,has.length===1&&first[1]);
+        if(has.length===2&&first[1])made.split=+first[1];
+        return made;
+      });
+    }
+    function join(list){
+      return list.map(function(r){
+        var split=Math.round(r.split*10)/10;
+        return r.has[0]+(r.has.length===2?(split===50?"":":"+split)+","+r.has[1]:r.spare?":50":"");
+      }).join("|");
+    }
+    function copy(list){return list.map(function(r){return{has:r.has.slice(),split:r.split,spare:r.spare}})}
+    function names(list){return [].concat.apply([],list.map(function(r){return r.has}))}
     function part(name){return parts.find(function(p){return p.dataset.part===name})}
     function shown(name){return part(name).offsetParent!==null} // A card with nothing to show is hidden.
+    function seen(r){return r.has.filter(shown)}
     function wide(){return cards.offsetWidth>640} // Like the rule for small windows above.
-    function rowOf(list,name){return list.findIndex(function(r){return r.indexOf(name)>=0})}
-    function without(name){return rows.map(function(r){return r.filter(function(x){return x!==name})}).filter(function(r){return r.length})}
+    function gap(){return parseFloat(getComputedStyle(cards).columnGap)}
+    function least(){return Math.min(LEAST,(cards.offsetWidth-gap())/2)}
+    function rowOf(list,name){return list.findIndex(function(r){return r.has.indexOf(name)>=0})}
+    // The rows without a card. The one that was next to it is spare now.
+    function without(list,name){
+      return copy(list).map(function(r){
+        if(r.has.indexOf(name)<0)return r;
+        return row(r.has.filter(function(n){return n!==name}),true);
+      }).filter(function(r){return r.has.length});
+    }
+    // Two spare cards below each other share a row, so none is left as a long strip.
+    function tidy(list){
+      for(var i=1;i<list.length;i++)if(list[i-1].spare&&list[i].spare)list.splice(i-1,2,row(list[i-1].has.concat(list[i].has)));
+      return level(list);
+    }
+    // Pairs right below each other have the same split, like level in layout.go.
+    // Without that, the shorter of two cards would leave a hole under it.
+    function level(list){
+      for(var i=0;i<list.length;i++){
+        var end=i,split=50;
+        for(;list[end]&&list[end].has.length===2;end++)if(split===50)split=list[end].split;
+        for(;i<end;i++)list[i].split=split;
+      }
+      return list;
+    }
+    // A hidden card doesn't hold the place next to row k's other one. It gets a
+    // row of its own right after.
+    function free(list,k){
+      var r=list[k],there=seen(r);
+      if(r.has.length===2&&there.length===1)list.splice(k,1,row(there,true),row(r.has.filter(function(n){return n!==there[0]}),true));
+      return there.length===1;
+    }
     // The row before or after row i that has a card on the screen.
-    function near(i,step){for(i+=step;rows[i];i+=step)if(rows[i].some(shown))return rows[i]}
-    // Whether the k-th row of next has one card on the screen, so another can
-    // go next to it. A hidden card there doesn't hold the place: it gets a row
-    // of its own right after.
-    function alone(next,k){
-      var r=next[k],gone=r.filter(function(n){return !shown(n)});
-      if(r.length-gone.length!==1)return false;
-      if(gone.length){next[k]=r.filter(shown);next.splice(k+1,0,gone)}
-      return true;
-    }
-    function slide(el,x,y){if(x||y)move(el,{translate:[x+"px "+y+"px","0 0"]},280)}
-    function place(where,list){
-      var at=0,w=where==="wide";
-      list.forEach(function(r){
-        var all=r.reduce(function(sum,n){return sum+ +part(n).dataset.size},0);
-        r.forEach(function(n,i){
-          var p=part(n);
-          p.style.setProperty(w?"--wn":"--n",at++);p.style.setProperty(w?"--ws":"--s",w&&r.length===2?3:6*p.dataset.size/all);p.dataset[w?"wmate":"mate"]=r.length===2?r[1-i]:"";
-        });
-      });
-      if(where===on)pack();
-    }
-    // Puts every card right below the ones above it that it shares a column with.
+    function near(i,step){for(i+=step;rows[i];i+=step)if(rows[i].has.some(shown))return rows[i]}
+    // Puts every card right below the ones above it: over the whole width, or in
+    // one of two columns.
     function pack(){
-      var list=[],pair=false,gap=parseFloat(getComputedStyle(cards).columnGap);
+      var list=[],pair=false,share=.5,space=gap(),room=cards.offsetWidth-space,up=wide(),min=least()/room,ends=[0,0];
+      function size(a){
+        var share=a.right?1-a.share:a.share;
+        a.el.style.setProperty("--pw",a.half?"calc((100% - "+space+"px)*"+share+")":"100%");
+        a.el.style.setProperty("--pj",a.half&&a.right?"end":"start");
+        a.el.span=a.half?share*room:room+space; // Where it ends up. It may still be gliding there.
+        a.el.loose=a.loose;
+        a.el.dataset.edge=a.half?a.right?"left":"right":"page";
+        var bar=a.el.querySelector(".part-w"),now=Math.round(a.half?share*100:100);
+        bar.setAttribute("aria-valuenow",now);bar.setAttribute("aria-valuetext",now+"% of the row");
+      }
+      function lay(a){
+        var top=a.half?ends[+a.right]:Math.max(ends[0],ends[1]),end=top+a.height+space;
+        if(a.half)ends[+a.right]=end;else ends=[end,end];
+        a.el.style.setProperty("--y",top+"px");
+      }
       rows.forEach(function(r){
-        var seen=r.filter(shown),at=1;
-        if(!seen.length)return;
-        // The one next to it is hidden. In Wide it stays in a column if the
-        // cards above are in two, or it would leave a hole under the shorter one.
-        var loose=on==="wide"&&pair&&r.length===2&&seen.length===1;
-        seen.forEach(function(n){
-          var p=part(n),w=!wide()||seen.length===1&&!loose?6:+p.style.getPropertyValue(on==="wide"?"--ws":"--s");
-          p.style.setProperty("--w",w);p.style.setProperty("--c",wide()?at:1); // Both, or it isn't as wide yet as it will be.
-          list.push({el:p,at:wide()?at:1,w:w,loose:loose});
-          at+=w;
-        });
-        pair=loose||seen.length===2;
+        var there=seen(r);
+        if(!there.length)return;
+        // The one next to it is hidden. It stays in a column if the cards above
+        // are in two, or it would leave a hole under the shorter one. With columns
+        // of different widths it keeps its side, or it would change its width too.
+        var loose=up&&pair&&r.has.length===2&&there.length===1;
+        // Columns go on past a row that's hidden, so their split does too.
+        if(!pair)share=Math.min(Math.max(r.split/100,min),1-min);
+        there.forEach(function(n,i){list.push({el:part(n),half:up&&(there.length===2||loose),right:loose?r.has[1]===n:i===1,share:share,loose:loose})});
+        pair=loose||there.length===2;
       });
-      cards.classList.add("packed");
-      // How far down the cards so far reach in these columns.
-      var ends=[0,0,0,0,0,0];
-      function end(at,w){return Math.max.apply(null,ends.slice(at-1,at-1+w))}
-      list.forEach(function(a){a.height=a.el.offsetHeight}); // All at once: the widths are set, and the rest changes no height.
+      cards.classList.add("packed");cards.classList.toggle("columns",up);
+      list.forEach(function(a){if(!a.loose)size(a)});
+      list.forEach(function(a){if(!a.loose)a.height=a.el.offsetHeight}); // All at once: the widths are set, and the rest changes no height.
       list.forEach(function(a){
-        if(a.loose)a.at=end(4,3)<end(1,3)?4:1;
-        var top=end(a.at,a.w);
-        ends.fill(top+a.height+gap,a.at-1,a.at-1+a.w);
-        a.el.style.setProperty("--c",a.at);a.el.style.setProperty("--y",top+"px");
+        if(a.loose){if(a.share===.5&&!(pull&&pull.el===a.el))a.right=ends[1]<ends[0];
+          size(a);a.height=a.el.offsetHeight}
+        lay(a);
       });
     }
-    // Everything slides from where it was, also if it was still on its way.
+    var glide={easing:"cubic-bezier(.2,.8,.2,1)"};
+    function slide(el,from){if(ckMotion.on())el.animate([Object.assign({offset:0},from)],Object.assign({duration:ckMotion.ms(280)},glide))}
+    // Every card glides from where it was to its new place and width, also if it
+    // was still on its way. The one in the hand follows the pointer instead.
     function arrange(next){
-      var others=parts.filter(function(p){return !drag||p!==drag.el}),was=others.map(function(p){return p.getBoundingClientRect()});
-      rows=next;place(on,rows);
-      others.forEach(function(p){p.getAnimations().forEach(function(a){a.cancel()})});
-      others.forEach(function(p,i){var now=p.getBoundingClientRect();slide(p,was[i].left-now.left,was[i].top-now.top)});
+      var was=parts.map(function(p){return p.getBoundingClientRect()});
+      parts.forEach(function(p){p.getAnimations().forEach(function(a){a.cancel()})});
+      rows=next;pack();
+      parts.forEach(function(p,i){if(was[i].width&&!(pull&&p===pull.el)&&Math.abs(was[i].width-p.offsetWidth)>1)slide(p,{width:was[i].width+"px"})});
+      if(ckMotion.on())pack(); // The heights at the widths they start from.
+      var now=parts.map(function(p){return p.getBoundingClientRect()});
+      parts.forEach(function(p,i){
+        var x=was[i].left-now[i].left,y=was[i].top-now[i].top;
+        if(was[i].width&&(x||y)&&!(drag&&p===drag.el)&&!(pull&&p===pull.el))slide(p,{translate:x+"px "+y+"px"});
+      });
     }
     // The tab key follows what's on the screen. Saved one after the other, or
     // an older layout could arrive last.
     function settle(){
-      var list=[].concat.apply([],rows),now=join(rows);
+      var list=names(rows),now=join(rows);
       if(list.some(function(n,i){return cards.querySelectorAll(".part")[i]!==part(n)})){
         list.forEach(function(n){cards.append(part(n))});
         inStep();
@@ -1238,34 +1305,101 @@ asks for "connection-live" every second and copies what changed. */}}
     // of the server is the rows it then has.
     function follow(now){
       if(on!=="wide"){
-        if(join(sides.wide.rows)===sides.wide.usual){sides.wide=side(now,now);place("wide",sides.wide.rows)}
+        if(join(sides.wide.rows)===sides.wide.usual){sides.wide=side(now,now)}
         else sides.wide.usual=now;
         return;
       }
       // Wide is on the screen already: the answer took longer than the switch.
       if(now===usual)return;
-      if(drag)drop(true);
+      quit();
       var own=join(rows)!==usual;
       usual=now;
       if(!own){saved=now;arrange(read(now))}
       settle();
     }
-    // In a small window every card has its own row on the screen, so a new
-    // place there takes the pair at that place apart.
-    function insert(next,name,near,after){
-      var i=rowOf(next,near);
-      if(!wide()&&next[i].length===2){next.splice(i,1,[next[i][0]],[next[i][1]]);i=rowOf(next,near)}
-      next.splice(after?i+1:i,0,[name]);
+    // Puts a card above or below another one. In a small window every card has
+    // its own row on the screen, so that takes a pair at that place apart.
+    function insert(next,made,by,after){
+      var i=rowOf(next,by),r=next[i];
+      if(!wide()&&r.has.length===2){next.splice(i,1,row([r.has[0]],true),row([r.has[1]],true));i=rowOf(next,by)}
+      next.splice(after?i+1:i,0,made);
       return next;
     }
-    // The sides of a card mean next to it, the rest means above or below.
+    // The rows with the carried card at the pointer. They're always made from the
+    // ones before the drag, so cards it only passed go back to their places.
     function target(x,y){
       var over=parts.find(function(p){return p!==drag.el&&x>=p.offsetLeft&&x<=p.offsetLeft+p.offsetWidth&&y>=p.offsetTop&&y<=p.offsetTop+p.offsetHeight});
       if(!over)return null;
-      var fx=(x-over.offsetLeft)/over.offsetWidth,fy=(y-over.offsetTop)/over.offsetHeight,name=over.dataset.part,next=without(drag.name),k=rowOf(next,name);
-      if(wide()&&(fx<.3||fx>.7)&&alone(next,k)){next[k].splice(fx<.5?0:1,0,drag.name);return next}
-      return insert(next,drag.name,name,fy>=.5);
+      var name=over.dataset.part;
+      if(name===drag.swap){drag.swap="";return drag.before} // That one stands where the card came from.
+      var fx=(x-over.offsetLeft)/over.offsetWidth,dy=y-over.offsetTop,rim=Math.min(60,over.offsetHeight/5),after=dy>=over.offsetHeight/2;
+      var old=drag.before[rowOf(drag.before,drag.name)],made=row([drag.name],old.has.length===2||old.spare),next=without(drag.before,drag.name),k=rowOf(next,name);
+      drag.swap="";
+      if(wide()&&seen(next[k]).length===2){
+        if(dy<rim||dy>over.offsetHeight-rim)return tidy(insert(next,made,name,after));
+        drag.swap=name;
+        return swap(drag.before,drag.name,name);
+      }
+      if(wide()&&(fx<.3||fx>.7)&&free(next,k)){next[k]=row(fx<.5?[drag.name,name]:[name,drag.name]);return tidy(next)}
+      return tidy(insert(next,made,name,after));
     }
+    function swap(list,a,b){
+      list=copy(list);
+      list.forEach(function(r){r.has=r.has.map(function(n){return n===a?b:n===b?a:n})});
+      return list;
+    }
+    // The rows with a card that is about w wide. from says where it was: with
+    // its handle on the left, or loose in a column next to a hidden card.
+    function grip(el){return{left:el.dataset.edge==="left",loose:el.loose}}
+    function stretch(list,name,w,from){
+      list=copy(list);
+      var k=rowOf(list,name),room=cards.offsetWidth-gap(),min=least(),there=seen(list[k]),i;
+      if(w>room-min/2){ // No room for another one: it gets the whole row.
+        if(there.length===2){
+          i=list[k].has.indexOf(name);
+          list.splice(k,1,row([list[k].has[i]]),row([list[k].has[1-i]],true));
+        }else if(free(list,k))list[k].spare=false;
+        return tidy(list);
+      }
+      if(there.length===1&&!from.loose){
+        // It makes room, so the nearest card comes next to it. One that has a
+        // row for itself if there is one, and the route only if nobody else can.
+        free(list,k);
+        var mates=[1,-1].map(function(step){
+          for(i=k+step;list[i];i+=step)if(seen(list[i]).length)return{has:seen(list[i]),step:step};
+        }).filter(Boolean).map(function(m){return{name:m.has[m.step>0?0:m.has.length-1],alone:m.has.length===1}});
+        mates.sort(function(a,b){return (a.name==="path")-(b.name==="path")||b.alone-a.alone});
+        if(!mates.length)return list;
+        list=without(list,mates[0].name);k=rowOf(list,name);
+        list[k]=row(from.left?[mates[0].name,name]:[name,mates[0].name]);
+        list=tidy(list);k=rowOf(list,name);
+      }
+      var share=Math.min(Math.max(w,min),room-min)/room*100;
+      if(Math.abs(share-50)/100*room<10)share=50; // The middle is easy to hit.
+      // A loose card is in the shorter column so far. Here it gets that side for good.
+      if(from.loose&&(list[k].has[1]===name)!==from.left)list[k].has.reverse();
+      if(list[k].has[1]===name)share=100-share;
+      share=Math.round(share*10)/10;
+      // All pairs of these two columns, also past a row that's hidden.
+      function column(r){return r&&(r.has.length===2||!seen(r).length)}
+      for(i=k;column(list[i]);i--)list[i].split=share;
+      for(i=k+1;column(list[i]);i++)list[i].split=share;
+      return list;
+    }
+    // Only the split changed: the cards follow the pointer. Anything else glides.
+    function resize(next){
+      var same=next.length===rows.length&&next.every(function(r,i){return r.has.join()===rows[i].has.join()});
+      if(same){rows=next;pack()}else arrange(next);
+    }
+    function release(back){
+      if(!pull)return;
+      var p=pull;
+      if(back)arrange(p.before);
+      pull=null;if(p.el.loose)arrange(rows); // The other column may be the shorter one now.
+      cards.classList.remove("pulling");p.el.classList.remove("pulled");
+      settle();p.handle.focus({preventScroll:true});
+    }
+    function quit(){drop(true);release(true)}
     function carry(){
       var box=cards.getBoundingClientRect(),x=drag.cx-box.left,y=drag.cy-box.top,el=drag.el;
       // Cards slide under a resting pointer. It has to really move first, or
@@ -1300,7 +1434,7 @@ asks for "connection-live" every second and copies what changed. */}}
       d.el.style.translate="";d.el.classList.remove("lift");slot.hidden=true;
       settle();
       var now=d.el.getBoundingClientRect();
-      slide(d.el,was.left-now.left,was.top-now.top);
+      if(was.left!==now.left||was.top!==now.top)slide(d.el,{translate:was.left-now.left+"px "+(was.top-now.top)+"px"});
       d.handle.focus({preventScroll:true});
     }
     turn(shape());
@@ -1308,7 +1442,7 @@ asks for "connection-live" every second and copies what changed. */}}
     // browser draws, so nothing overlaps. The ruler is as wide as the cards and
     // has no height: watching the cards themselves would set this off again.
     var sizes=new ResizeObserver(function(){
-      if(shape()!==on){if(drag)drop(true);turn(shape())}
+      if(shape()!==on){quit();turn(shape())}
       else{pack();if(drag)carry()}
     });
     sizes.observe(document.getElementById("ruler"));
@@ -1322,57 +1456,81 @@ asks for "connection-live" every second and copies what changed. */}}
     }).observe(cards,{childList:true,subtree:true});
     cards.addEventListener("pointerdown",function(e){
       var h=e.target.closest(".part-h");
-      if(!h||drag||e.button)return;
+      if(drag||pull||e.button)return;
+      var bar=e.target.closest(".part-w");
+      if(bar)e.preventDefault();
+      if(bar){
+        var card=bar.parentNode;
+        pull={name:card.dataset.part,el:card,handle:bar,id:e.pointerId,before:rows,x:e.clientX,w:card.span,from:grip(card),left:card.dataset.edge==="left"};
+        bar.setPointerCapture(e.pointerId);cards.classList.add("pulling");card.classList.add("pulled");
+        return;
+      }
+      if(!h)return;
       e.preventDefault(); // No text gets selected.
       var el=h.parentNode,r=el.getBoundingClientRect(),box=cards.getBoundingClientRect();
-      drag={name:el.dataset.part,el:el,handle:h,id:e.pointerId,before:rows,cx:e.clientX,cy:e.clientY,fx:(e.clientX-r.left)/r.width,dy:e.clientY-r.top,sx:e.clientX,sy:e.clientY,armed:false,x:e.clientX-box.left,y:e.clientY-box.top};
+      drag={name:el.dataset.part,el:el,handle:h,id:e.pointerId,before:rows,swap:"",cx:e.clientX,cy:e.clientY,fx:(e.clientX-r.left)/r.width,dy:e.clientY-r.top,sx:e.clientX,sy:e.clientY,armed:false,x:e.clientX-box.left,y:e.clientY-box.top};
       el.getAnimations().forEach(function(a){a.cancel()});
       h.setPointerCapture(e.pointerId);cards.classList.add("dragging");el.classList.add("lift");slot.hidden=false;carry();
       roll=requestAnimationFrame(scroll);
     });
     cards.addEventListener("pointermove",function(e){
+      if(pull&&e.pointerId===pull.id&&e.clientX!==pull.x){resize(stretch(pull.before,pull.name,pull.w+(pull.left?pull.x-e.clientX:e.clientX-pull.x),pull.from));return}
       if(!drag||e.pointerId!==drag.id)return;
       drag.cx=e.clientX;drag.cy=e.clientY;
       if(Math.hypot(drag.cx-drag.sx,drag.cy-drag.sy)>24)drag.armed=true;
       carry();
     });
     window.addEventListener("scroll",function(){if(drag)carry()},{passive:true});
-    cards.addEventListener("pointerup",function(e){if(drag&&e.pointerId===drag.id)drop()});
-    cards.addEventListener("lostpointercapture",function(e){if(drag&&e.pointerId===drag.id)drop(true)});
+    cards.addEventListener("pointerup",function(e){if(drag&&e.pointerId===drag.id)drop();if(pull&&e.pointerId===pull.id)release()});
+    cards.addEventListener("lostpointercapture",function(e){if(drag&&e.pointerId===drag.id)drop(true);if(pull&&e.pointerId===pull.id)release(true)});
     cards.addEventListener("keydown",function(e){
       var h=e.target.closest(".part-h"),down=e.key==="ArrowDown",right=e.key==="ArrowRight";
-      if(!h||drag||!(down||right||e.key==="ArrowUp"||e.key==="ArrowLeft"))return;
+      if(drag||pull||!(down||right||e.key==="ArrowUp"||e.key==="ArrowLeft"))return;
+      var bar=e.target.closest(".part-w");
+      if(bar&&!down&&e.key!=="ArrowUp"){
+        e.preventDefault();
+        // One step is 5% of the row. From the narrowest or widest it jumps to
+        // the whole row and back.
+        var card=bar.parentNode,room=cards.offsetWidth-gap(),w=card.span,grow=right===(card.dataset.edge!=="left"),max=room-least();
+        if(grow)w=w>max-1?cards.offsetWidth:Math.min(w+room*.05,max);
+        else w=w>max+1?max:Math.max(w-room*.05,least());
+        arrange(stretch(rows,card.dataset.part,w,grip(card)));settle();bar.focus({preventScroll:true});
+        toast(bar.getAttribute("aria-label").replace(/^Width of /,"")+": "+bar.getAttribute("aria-valuetext"));
+        return;
+      }
+      if(!h)return;
       e.preventDefault();
-      var name=h.parentNode.dataset.part,i=rowOf(rows,name),pair=rows[i].filter(shown).length===2,next=without(name),to;
+      var name=h.parentNode.dataset.part,i=rowOf(rows,name),pair=seen(rows[i]).length===2,next=without(rows,name),to;
       if(down||e.key==="ArrowUp"){
         if(!wide()){
-          var list=[].concat.apply([],rows).filter(function(n){return n===name||shown(n)}),by=list[list.indexOf(name)+(down?1:-1)];
+          var list=names(rows).filter(function(n){return n===name||shown(n)}),by=list[list.indexOf(name)+(down?1:-1)];
           if(!by)return;
-          insert(next,name,by,down);
-        }else if(pair)next.splice(down?i+1:i,0,[name]);
-        else if((to=near(i,down?1:-1))){var k=rowOf(next,to[0]);next.splice(down?k+1:k,0,[name])}
+          insert(next,row([name],true),by,down);
+        }else if(pair)next.splice(down?i+1:i,0,row([name]));
+        else if((to=near(i,down?1:-1))){var k=rowOf(next,to.has[0]);next.splice(down?k+1:k,0,row([name]))}
         else return;
       }else{
         if(!wide())return;
         // Next to the card above it, or below if there's no room.
-        if(pair)to=rowOf(next,rows[i].find(function(n){return n!==name}));
-        else to=[near(i,-1),near(i,1)].map(function(r){return r&&rowOf(next,r[0])}).find(function(k){return k>=0&&alone(next,k)});
+        if(pair)to=rowOf(next,rows[i].has.find(function(n){return n!==name}));
+        else to=[near(i,-1),near(i,1)].map(function(r){return r&&rowOf(next,r.has[0])}).find(function(k){return k>=0&&free(next,k)});
         if(to===undefined)return;
-        next[to].splice(right?1:0,0,name);
+        next[to]=row(right?[next[to].has[0],name]:[name,next[to].has[0]]);
+        if(pair)next[to].split=rows[i].split;
       }
-      arrange(next);settle();h.focus({preventScroll:true});h.scrollIntoView({block:"nearest"});
+      arrange(tidy(next));settle();h.focus({preventScroll:true});h.scrollIntoView({block:"nearest"});
       // Hidden cards aren't on the screen, so they don't count. In a small
       // window every card has a row of its own.
-      var seen=rows.map(function(r){return r.filter(shown)}).filter(function(r){return r.length});
-      if(!wide())seen=[].concat.apply([],seen).map(function(n){return [n]});
-      toast(h.getAttribute("aria-label").replace(/^Move /,"")+": row "+(rowOf(seen,name)+1)+" of "+seen.length);
+      var all=rows.map(seen).filter(function(r){return r.length});
+      if(!wide())all=[].concat.apply([],all).map(function(n){return [n]});
+      toast(h.getAttribute("aria-label").replace(/^Move /,"")+": row "+(all.findIndex(function(r){return r.indexOf(name)>=0})+1)+" of "+all.length);
     });
     reset.addEventListener("click",function(){
       arrange(read(usual));settle();toast("Layout reset");
-      part(rows[0][0]).querySelector(".part-h").focus({preventScroll:true}); // The button can't keep it, it's off now.
+      part(rows[0].has[0]).querySelector(".part-h").focus({preventScroll:true}); // The button can't keep it, it's off now.
     });
     document.addEventListener("keydown",function(e){
-      if(e.key==="Escape"&&drag&&!document.querySelector("dialog[open],:popover-open"))drop(true); // Those close first.
+      if(e.key==="Escape"&&(drag||pull)&&!document.querySelector("dialog[open],:popover-open"))quit(); // Those close first.
     });
   })();
   inStep();pace();

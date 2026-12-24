@@ -389,6 +389,11 @@ People drag a card by the grip on its top edge, right on the page, above, below 
 - **Saved by CrayonKat, next to the menu pins.** The app window and a browser show the same, and the page arrives in the right order instead of jumping there.
 - **A list that's read gets cleaned.** Unknown cards go, doubles go, missing ones come last. A file from another version can't hide a card.
 - **Reset saves nothing** instead of the usual order. If that changes in a later version, people who never moved a card get the new one.
+- **The width is a share of the row, the limit is in pixels.** "chart:62.5,best" gives the chart 62.5%, so a layout fits every window. No card gets under 340 pixels, because the text needs the same room everywhere. The browser tests check every card at that width.
+- **Pairs below each other share their split.** They stand in two columns then, and each card starts right under the one above it. With a split for every row, the shorter card of two would leave a hole.
+- **"chart:50" without a second card** has the whole row only because nobody is next to it. The next card like that joins it, so taking a pair apart doesn't leave two long strips.
+- **A preview always starts from the layout before the drag.** If each one built on the last, every card that was passed would end up somewhere else.
+- **The height isn't changed.** It's always what's in the card. More would be empty, less would cut something off.
 - **Dragging only changes order and width.** The elements stay where they are in the document until the card is dropped, because the browser lets go of an element that's taken out while it's held.
 - **The arrow keys do the same,** for people who can't or don't want to drag.
 - **The headline and a message from Riot stay on top.** They're what someone opens the page for.

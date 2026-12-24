@@ -22,6 +22,10 @@ func TestLayoutIsCleaned(t *testing.T) {
 		{"twice", "chart,chart|path,chart|servers|way|best|played|outages", "chart|path|servers|way|best|played|outages"},
 		{"three in a row", "way,best,outages|path|chart|servers|played", "way,best|outages|path|chart|servers|played"},
 		{"rubbish", "|,,|<b>", usualLayout},
+		{"own widths", "chart:62.5,best|path|servers:50|way|played|outages", "chart:62.5,best|path|servers:50|way|played|outages"},
+		{"an even split needs no number", "chart:50,best|path|servers|way|played|outages", "chart,best|path|servers|way|played|outages"},
+		{"widths that make no sense", "chart:5,best:70|path:x|servers:NaN|way:|played:30|outages", "chart,best|path|servers|way|played:50|outages"},
+		{"pairs below each other share their split", "chart,best|servers:60,way|path|played:30,outages", "chart:60,best|servers:60,way|path|played:30,outages"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -96,11 +100,14 @@ func TestLayoutOnThePage(t *testing.T) {
 	if got := order(); got != "best chart outages path servers way played" {
 		t.Errorf("after a change: %s", got)
 	}
-	// A narrow card next to a wide one gets a third of the row, and half of it in
-	// Wide. Not data-by:
+	// Two cards share a row half and half until someone changes it. Not data-by:
 	// the tabs of the best time card use that, and look for it above them too.
-	if body := do(h, "GET", "/admin/connection", nil).Body.String(); !strings.Contains(body, `data-part="best" data-mate="chart" data-wmate="chart" style="--n:0;--s:2;--wn:0;--ws:3"`) || !strings.Contains(body, `data-part="chart" data-mate="best" data-wmate="best" style="--n:1;--s:4;--wn:1;--ws:3"`) {
+	if body := do(h, "GET", "/admin/connection", nil).Body.String(); !strings.Contains(body, `data-part="best" data-mate="chart" data-wmate="chart" style="--n:0;--s:3;--wn:0;--ws:3"`) || !strings.Contains(body, `data-part="chart" data-mate="best" data-wmate="best" style="--n:1;--s:3;--wn:1;--ws:3"`) {
 		t.Error("the widths are wrong")
+	}
+	do(h, "POST", "/admin/connection/layout", url.Values{"rows": {"best:33,chart|outages|path|servers|way|played"}})
+	if body := do(h, "GET", "/admin/connection", nil).Body.String(); !strings.Contains(body, `--n:0;--s:2;--wn:0;--ws:2"`) || !strings.Contains(body, `--n:1;--s:4;--wn:1;--ws:4"`) {
+		t.Error("the widths of the player aren't on the page")
 	}
 	do(h, "POST", "/admin/connection/layout", url.Values{"rows": {""}})
 	if got := order(); got != "path chart servers way best played outages" {
@@ -153,6 +160,7 @@ func TestWideRows(t *testing.T) {
 		{"usual", usualLayout, "path|chart,servers|way,best|played,outages"},
 		{"own pairs stay", "chart|way,best|path|servers|outages,played", "chart|way,best|path|servers|outages,played"},
 		{"only neighbours pair up", "servers|path|chart|outages|played|way|best", "servers|path|chart,outages|played,way|best"},
+		{"widths go along", "path|chart:60,servers|way|best|played:50|outages", "path|chart:60,servers|way:60,best|played:60,outages"},
 		{"the route in a pair stays there", "path,outages|chart|servers|way|best|played", "path,outages|chart,servers|way,best|played"},
 	}
 	for _, tt := range tests {

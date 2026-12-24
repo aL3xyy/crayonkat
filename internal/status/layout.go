@@ -3,26 +3,27 @@ package status
 import (
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 )
 
 // card is one part of the Connection page that can be moved.
 type card struct {
 	ID, Name string
-	Size     int // How much of a row it wants next to another card.
 }
 
 // cards are all of them, in the usual order, each in a row of its own.
 var cards = []card{
-	{"path", "Route", 2},
-	{"chart", "Ping chart", 2},
-	{"servers", "Game servers", 2},
-	{"way", "Detour check", 1},
-	{"best", "Best time to play", 1},
-	{"played", "Games you played", 2},
-	{"outages", "Internet outages", 1},
+	{"path", "Route"},
+	{"chart", "Ping chart"},
+	{"servers", "Game servers"},
+	{"way", "Detour check"},
+	{"best", "Best time to play"},
+	{"played", "Games you played"},
+	{"outages", "Internet outages"},
 }
 
 // placedCard is a card and its places on the page. The browser knows if the
@@ -46,30 +47,85 @@ func findCard(id string) (card, bool) {
 	return cards[i], true
 }
 
+// A card in a row can have a width behind its name. "chart:62.5,best" gives the
+// chart 62.5% of the row and the other one the rest. "chart:50" without a
+// second card means it only has the whole row because nobody is next to it, so
+// the next card without a neighbour may join it.
+const (
+	evenSplit            = 50
+	leastSplit, topSplit = 10, 90 // The page stops earlier, at 340 pixels, on any screen up to 3400.
+)
+
+func splitCard(s string) (id string, split float64) {
+	id, after, ok := strings.Cut(s, ":")
+	split, err := strconv.ParseFloat(after, 64)
+	if !ok || err != nil || !(split >= leastSplit && split <= topSplit) { // NaN is neither.
+		return id, 0
+	}
+	return id, split
+}
+
+func withSplit(s string, split float64) string {
+	id, _ := splitCard(s)
+	if split == evenSplit {
+		return id
+	}
+	return id + ":" + strconv.FormatFloat(split, 'f', -1, 64)
+}
+
 // cleanLayout makes rows of one or two cards from whatever was saved. Every
 // card is in the result once, so a file from another version can't hide one.
 func cleanLayout(saved [][]string) [][]string {
 	var rows [][]string
 	seen := map[string]bool{}
+	add := func(row []string) {
+		if id, split := splitCard(row[0]); len(row) == 1 && split > 0 {
+			row[0] = id + ":50"
+		}
+		rows = append(rows, row)
+	}
 	for _, r := range saved {
 		var row []string
-		for _, id := range r {
+		for _, s := range r {
+			id, split := splitCard(s)
 			if _, ok := findCard(id); !ok || seen[id] {
 				continue
 			}
 			seen[id] = true
 			if len(row) == 2 {
-				rows, row = append(rows, row), nil
+				add(row)
+				row = nil
+			}
+			if len(row) == 0 && split > 0 {
+				id = s
 			}
 			row = append(row, id)
 		}
 		if len(row) > 0 {
-			rows = append(rows, row)
+			add(row)
 		}
 	}
 	for _, c := range cards {
 		if !seen[c.ID] {
 			rows = append(rows, []string{c.ID})
+		}
+	}
+	return level(rows)
+}
+
+// level gives pairs right below each other the same split. They stand in two
+// columns then, and a card can start right below the one above it. The first
+// split that isn't even counts.
+func level(rows [][]string) [][]string {
+	for i := 0; i < len(rows); i++ {
+		end, split := i, float64(evenSplit)
+		for ; end < len(rows) && len(rows[end]) == 2; end++ {
+			if _, own := splitCard(rows[end][0]); own > 0 && split == evenSplit {
+				split = own
+			}
+		}
+		for ; i < end; i++ {
+			rows[i][0] = withSplit(rows[i][0], split)
 		}
 	}
 	return rows
@@ -82,19 +138,21 @@ func widen(rows [][]string) [][]string {
 	var wide [][]string
 	free := false // The last row has room for one more.
 	for _, r := range rows {
-		single := len(r) == 1 && r[0] != "path"
+		id, _ := splitCard(r[0])
+		single := len(r) == 1 && id != "path"
 		if single && free {
-			wide[len(wide)-1] = append(wide[len(wide)-1], r[0])
+			first, _ := splitCard(wide[len(wide)-1][0])
+			wide[len(wide)-1] = []string{first, id}
 			free = false
 			continue
 		}
 		wide = append(wide, slices.Clone(r))
 		free = single
 	}
-	return wide
+	return level(wide)
 }
 
-// A layout travels as "path|chart,best": rows with | in between, and the
+// A layout travels as "path|chart:60,best": rows with | in between, and the
 // cards in them with a comma.
 func splitLayout(s string) [][]string {
 	var rows [][]string
@@ -116,13 +174,6 @@ func joinLayout(rows [][]string) string {
 func placeCards(standard, wide [][]string) []placedCard {
 	var placed []placedCard
 	inWide := places(wide)
-	for i := range inWide {
-		// Always half and half. The cards of Wide stand in two columns, and one
-		// that gets taller only moves the ones below it in its own.
-		if inWide[i].Mate != "" {
-			inWide[i].Span = 3
-		}
-	}
 	for i, p := range places(standard) {
 		c, _ := findCard(p.id)
 		at := slices.IndexFunc(inWide, func(w cardPlace) bool { return w.id == p.id })
@@ -140,19 +191,17 @@ type cardPlace struct {
 func places(rows [][]string) []cardPlace {
 	var list []cardPlace
 	for _, r := range rows {
-		all := 0
-		for _, id := range r {
-			c, _ := findCard(id)
-			all += c.Size
+		id, split := splitCard(r[0])
+		if len(r) == 1 {
+			list = append(list, cardPlace{id, place{Span: 6}})
+			continue
 		}
-		for i, id := range r {
-			c, _ := findCard(id)
-			p := place{N: len(list), Span: 6 * c.Size / all}
-			if len(r) == 2 {
-				p.Mate = r[1-i]
-			}
-			list = append(list, cardPlace{id, p})
+		if split == 0 {
+			split = evenSplit
 		}
+		// Only until the script of the page sets the exact widths.
+		span := min(max(int(math.Round(split*6/100)), 2), 4)
+		list = append(list, cardPlace{id, place{Span: span, Mate: r[1]}}, cardPlace{r[1], place{Span: 6 - span, Mate: id}})
 	}
 	return list
 }

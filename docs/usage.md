@@ -255,7 +255,8 @@ The **Connection** page in the dashboard shows if a lag is your WiFi, your provi
 - **VPN and DNS:** the Internet box says if your traffic goes through a VPN, like Cloudflare WARP, and which DNS you use, like Cloudflare or Google. It only reads your Windows settings. With more than one DNS server it names them all. It can't see a DNS that's set in your router or your browser.
 - **Riot's messages:** with a Valorant server in the list, CrayonKat reads Riot's status page every 5 minutes while the Connection page is open.
 - **What's kept:** single pings for 7 days, sums for each minute for 90 days, games and outages for a year. All of it stays on your computer.
-- **Moving cards:** drag a card by the grip on its top edge, which shows when the pointer is on the card. The arrow keys move it too, once the grip has focus. **Reset layout** brings back the usual order.
+- **Moving cards:** drag a card by the grip on its top edge, which shows when the pointer is on the card. The arrow keys move it too, once the grip has focus. Dropped in the middle of a card that shares a row, it swaps places with it. At the top or bottom edge it gets a row of its own.
+- **Changing the width:** drag the side edge of a card. The one next to it makes room, down to a width where everything in it still fits. Further than that, the card takes the whole row. A card with a whole row makes room for the nearest one when you pull it in. The left and right arrow keys work too, once the edge has focus. Pairs directly below each other keep the same split, so there are no gaps. **Reset layout** brings back the usual order and widths.
 
 ## Net Fusion
 
