@@ -250,17 +250,20 @@ second, and how much light there is comes from the real speed. */}}
     });
     pen.globalAlpha=1;
   }
-  var last=performance.now();
+  var last=performance.now(),drawn=null;
   setInterval(function(){
     var now=performance.now(),dt=Math.min(now-last,250)/1000;last=now;
     if(document.hidden)return;
-    var sum=data.links.reduce(function(a,l){return{d:a.d+l.down,u:a.u+l.up}},{d:0,u:0}),moves=ckMotion.on(),ease=moves?1-Math.exp(-dt*4):1;
+    // Behind another program, like a game, one picture for each answer is enough.
+    if(!ckInFront()&&drawn===data)return;
+    drawn=data;
+    var sum=data.links.reduce(function(a,l){return{d:a.d+l.down,u:a.u+l.up}},{d:0,u:0}),moves=ckMotion.on(),ease=moves&&ckInFront()?1-Math.exp(-dt*4):1;
     down+=(sum.d-down)*ease;up+=(sum.u-up)*ease;
     byId("nf-down").textContent=speed(down);byId("nf-up").textContent=speed(up);
     var want=data.state==="on"?1:data.state==="starting"?.45:0;
     lines.forEach(function(l){l.flow+=(Math.log2(1+(l.link.works?l.link.down+l.link.up:0))-l.flow)*ease});
     if(!moves){lines.forEach(function(l){l.lights=[]});mix=want;draw();return}
-    mix=Math.abs(want-mix)<.002?want:mix+(want-mix)*(1-Math.exp(-dt*3.5));
+    mix=!ckInFront()||Math.abs(want-mix)<.002?want:mix+(want-mix)*(1-Math.exp(-dt*3.5));
     lines.forEach(function(l){
       l.lights=l.lights.filter(function(t){t.at+=dt*t.fast;return t.at<1});
       if(l.flow<.1)return;

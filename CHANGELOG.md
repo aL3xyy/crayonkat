@@ -11,6 +11,7 @@ The points of a version show up in the update popup, so keep them short, in plai
 - Added resizable cards on the Connection page: drag the side edge of a card to change its width, and the others make room
 - Improved moving cards: a card dropped on one that shares a row now swaps places with it
 - Improved the detour check on the Connection page, which now compares both pings side by side, explains the result and shows the full route in a clear table
+- Reduced the processor usage of the open window while another program is in front, by pausing the animations
 - Fixed the Wide layout, where a card could stretch when the one next to it got taller
 
 ## v0.7.0

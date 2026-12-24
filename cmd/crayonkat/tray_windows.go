@@ -17,6 +17,7 @@ var shell32 = windows.NewLazySystemDLL("shell32.dll")
 const (
 	msgDestroy    = 0x0002
 	msgSize       = 0x0005
+	msgActivate   = 0x0006
 	msgClose      = 0x0010
 	msgEndSession = 0x0016
 	msgLeftUp     = 0x0202
@@ -379,6 +380,7 @@ type pageWindow struct {
 	hwnd      uintptr
 	old       uintptr // What handles its messages. It still gets all of them.
 	away      func(bool)
+	front     func(bool)      // Says if it's the window in front. Nil until WebView2 has started.
 	eval      func(js string) // Runs a script in the page. Nil until WebView2 has started.
 	ready     bool            // WebView2 has started.
 	closing   bool            // Closed before that.
@@ -411,6 +413,9 @@ var pageProc = windows.NewCallback(func(hwnd, msg, w, l uintptr) uintptr {
 		t.page = nil
 	}
 	r, _, _ := user32.NewProc("CallWindowProcW").Call(p.old, hwnd, msg, w, l)
+	if msg == msgActivate && p.front != nil {
+		p.front(w&0xffff != 0) // 0 is WA_INACTIVE.
+	}
 	const minimized = 1 // SIZE_MINIMIZED
 	if now := w == minimized; msg == msgSize && now != p.minimized {
 		p.minimized = now

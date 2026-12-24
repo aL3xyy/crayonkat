@@ -73,3 +73,66 @@ for (const width of [1400, 700, 380]) {
     expect(wide).toEqual([]);
   });
 }
+
+test('behind another program nothing moves, also a loop that starts there', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/admin');
+  const seen = await page.evaluate(async () => {
+    document.hasFocus = () => false;
+    const e = document.createElement('div');
+    document.body.append(e);
+    const loop = e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 2000, iterations: Infinity });
+    const wait = () => new Promise((r) => setTimeout(r, 500));
+    const times = [];
+    await wait(); times.push(loop.currentTime); await wait(); times.push(loop.currentTime);
+    loop.startTime = 0; // Like the lines on Connection, which are kept in step.
+    await wait(); times.push(loop.currentTime); await wait(); times.push(loop.currentTime);
+    document.hasFocus = () => true;
+    await wait(); times.push(loop.currentTime);
+    return times;
+  });
+  expect(seen[1]).toBe(seen[0]);
+  expect(seen[3]).toBe(seen[2]);
+  expect(seen[4]).toBeGreaterThan(seen[3]);
+});
+
+test('the app window says itself if it is in front, and an outage always pulses', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/admin');
+  const moved = await page.evaluate(async () => {
+    const e = document.createElement('div');
+    e.innerHTML = '<span class="st st-down">Down</span>';
+    document.body.append(e);
+    const loop = e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 2000, iterations: Infinity });
+    const pulse = e.firstChild.getAnimations()[0];
+    const wait = () => new Promise((r) => setTimeout(r, 400));
+    const move = async () => { await wait(); const a = [loop.currentTime, pulse.currentTime]; await wait(); return [loop.currentTime !== a[0], pulse.currentTime !== a[1]]; };
+    // After a click on the title bar the page has no focus, but it's in front.
+    document.hasFocus = () => false;
+    window.crayonkatInFront = () => true;
+    const front = await move();
+    window.crayonkatInFront = () => false;
+    return { front, behind: await move() };
+  });
+  expect(moved).toEqual({ front: [true, true], behind: [false, true] });
+});
+
+test('the picture on Net Fusion is not drawn behind another program', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => {
+    window.drawn = 0;
+    const clear = CanvasRenderingContext2D.prototype.clearRect;
+    CanvasRenderingContext2D.prototype.clearRect = function (...a) { window.drawn++; return clear.apply(this, a); };
+  });
+  await page.goto('/admin/fusion');
+  test.skip(!(await page.locator('canvas').count()), 'Net Fusion needs Windows');
+  const count = (front) => page.evaluate(async (front) => {
+    document.hasFocus = () => front;
+    await new Promise((r) => setTimeout(r, 200));
+    const from = window.drawn;
+    await new Promise((r) => setTimeout(r, 1500));
+    return window.drawn - from;
+  }, front);
+  expect(await count(true)).toBeGreaterThan(20);
+  expect(await count(false)).toBeLessThanOrEqual(3);
+});

@@ -137,6 +137,9 @@ func showPage(ctx context.Context, t *tray, data string, last *string, ready fun
 	if err := w.Bind("crayonkatMinimized", func() bool { return isMinimized(hwnd) || !isVisible(hwnd) }); err != nil {
 		return fmt.Errorf("window: %w", err)
 	}
+	if err := w.Bind("crayonkatActive", func() bool { return isActive(hwnd) }); err != nil {
+		return fmt.Errorf("window: %w", err)
+	}
 	home := *last
 	if err := w.Bind("crayonkatAt", func(url string) {
 		if sameSite(url, home) {
@@ -149,6 +152,7 @@ func showPage(ctx context.Context, t *tray, data string, last *string, ready fun
 	w.Init(windowScript)
 	t.page.eval = w.Eval
 	t.started(func(away bool) { w.Eval(fmt.Sprintf("crayonkatAway(%t)", away)) })
+	t.page.front = func(now bool) { w.Eval(fmt.Sprintf("crayonkatFront(%t)", now)) }
 	w.Navigate(t.startAt(home))
 	ready()
 	// Destroy only sends a message to the window, so it works from here.
@@ -176,6 +180,12 @@ const windowScript = `
   var away=false;
   Object.defineProperty(document,"hidden",{get:function(){return away}});
   window.crayonkatAway=function(now){away=now;document.dispatchEvent(new Event("visibilitychange"))};
+  // In front or behind another window, for the loops in base.html. The focus
+  // doesn't say it: a click on the title bar takes that away from the page.
+  var front=true;
+  window.crayonkatFront=function(now){front=now};
+  window.crayonkatInFront=function(){return front};
+  crayonkatActive().then(crayonkatFront);
   // It can already be minimized when a page opens.
   crayonkatAt(location.href);
   crayonkatMinimized().then(function(now){if(now)crayonkatAway(now)});
@@ -195,6 +205,11 @@ const windowScript = `
 func isVisible(hwnd uintptr) bool {
 	yes, _, _ := user32.NewProc("IsWindowVisible").Call(hwnd)
 	return yes != 0
+}
+
+func isActive(hwnd uintptr) bool {
+	front, _, _ := user32.NewProc("GetForegroundWindow").Call()
+	return front == hwnd
 }
 
 func isMinimized(hwnd uintptr) bool {

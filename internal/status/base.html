@@ -35,17 +35,22 @@ window.ckMotion=(function(){
 // Loops, like the cats, would be drawn as often as the screen can: at 200 Hz
 // that took a third of a CPU core. So the browser's own clock is stopped for
 // them, and they're moved on from here, 30 times a second. Not at all while
-// nobody sees the page. An element with a "pace" has its loops go that much
-// faster.
+// nobody sees the page. While another program is in front, like a game, only the
+// pulse of something that's down goes on. An element with a "pace" has its loops
+// go that much faster.
+// The app's window says itself if it's in front: after a click on its title bar
+// the page has no focus, but people still look at it.
+window.ckInFront=function(){return window.crayonkatInFront?crayonkatInFront():document.hasFocus()};
 if(document.getAnimations){
   var before=performance.now();
   setInterval(function(){
     var now=performance.now(),step=Math.min(now-before,250);before=now;
     if(document.hidden)return;
+    var front=ckInFront();
     document.getAnimations().forEach(function(a){
       if(!a.effect||a.effect.getTiming().iterations!==Infinity)return;
-      if(a.playState==="running")a.pause();
-      if(a.currentTime!==null)a.currentTime+=step*(a.effect.target.pace||1);
+      if(a.playState==="running")a.pause(); // Also behind another program, or a new one would run at full speed there.
+      if((front||a.animationName==="alert")&&a.currentTime!==null)a.currentTime+=step*(a.effect.target.pace||1);
     });
   },33);
 }
