@@ -233,10 +233,21 @@ asks for "connection-live" every second and copies what changed. */}}
 .way{padding:20px}
 .way p{margin:0}
 .way .dim{font-size:13.5px}
-.way .block-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 18px;margin:0 0 14px}
-.way-b{display:flex;flex-wrap:wrap;gap:8px}
-.way .way-l{margin-bottom:8px;font:300 24px/1.1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:-.05em}
-.way summary{display:flex;align-items:center;gap:6px;width:max-content;margin-top:14px;font-size:14.5px;cursor:pointer;list-style:none}
+.way .block-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px 18px;margin:0 0 18px}
+.way .block-h p{max-width:62ch;margin-top:4px;text-wrap:pretty}
+.way .block-h form{flex:none}
+.way-r{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px 36px;align-items:start}
+.way-r>div:first-child{display:grid;gap:12px;justify-items:start;max-width:62ch;font-size:14.5px;line-height:1.5;text-wrap:pretty}
+.way .way-l{font:300 24px/1.15 "JetBrains Mono",ui-monospace,monospace;letter-spacing:-.05em}
+.way-h b{display:block;font-weight:500}
+.way-c ul{display:grid;gap:14px;margin:0 0 12px;padding:0;list-style:none}
+.way-c li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:0 16px;font-size:14.5px}
+.way-c li b{display:block;font-weight:500}
+.way-c .num{font-size:20px}
+.way-c .meter{grid-column:1/-1;height:8px;margin:8px 0 0}
+.way-c .meter i{background:var(--calm)}
+.way:has(.kw-degraded) .way-c li:first-child .meter i{background:var(--slow-b)}
+.way summary{display:flex;align-items:center;gap:6px;width:max-content;margin-top:16px;font-size:14.5px;cursor:pointer;list-style:none}
 .way summary::-webkit-details-marker{display:none}
 .way summary svg{width:16px;height:16px;fill:none;stroke:var(--text-3);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform calc(.25s*var(--t)) var(--ease)}
 .way [open] summary svg{transform:rotate(180deg)}
@@ -244,8 +255,19 @@ asks for "connection-live" every second and copies what changed. */}}
 .way details::details-content{height:0;overflow:clip;transition:height calc(.32s*var(--t)) var(--ease),content-visibility calc(.32s*var(--t)) allow-discrete}
 .way details[open]::details-content{height:auto}
 .still .way details::details-content{transition:none}
-.way ol{margin:10px 0;padding:0;list-style:none}
-.way li{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;min-height:34px;border-top:1px solid var(--line);font-size:14.5px}
+.way details>p{margin-top:10px}
+.way table{width:100%;margin:12px 0;border-collapse:collapse;font-size:14.5px}
+.way :is(th,td){height:36px;padding:4px 16px 4px 0;border-bottom:1px solid var(--line);text-align:left}
+.way th{height:28px;color:var(--text-3);font-size:13px;font-weight:400}
+.way :is(th,td):first-child{width:72px;color:var(--text-3);white-space:nowrap}
+.way :is(th,td):last-child{padding-right:0}
+.way :is(th,td):nth-child(4){text-align:right;white-space:nowrap}
+.way .none td{color:var(--text-3)}
+.way .way-e{font-weight:500}
+.way .way-e .logo{display:inline-block;width:20px;height:20px;margin-right:8px;vertical-align:-4px}
+.way-ip{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.way details ul{display:grid;gap:6px;max-width:80ch;margin:0 0 14px;padding:0;list-style:none;line-height:1.5}
+.way details ul b{color:var(--text-2);font-weight:500}
 /* the games: like the outages, with numbers in columns */
 .pl .block-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 18px}
 .pl .block-h>div{flex:1 1 300px}
@@ -379,6 +401,9 @@ asks for "connection-live" every second and copies what changed. */}}
   .srv-p{grid-column:1/-1;justify-self:stretch;display:flex;justify-content:space-between;align-items:center}
   .srv-p::before{content:"On the Status page";color:var(--text-3);font-size:13.5px}
   .srv-x{position:absolute;right:8px;top:18px;margin:0}
+  .way .block-h{flex-wrap:wrap}
+  .way :is(th,td){padding-right:10px}
+  .way :is(th,td):first-child{width:52px}
   .best{grid-template-columns:minmax(0,1fr)}
   .best>.seg{place-self:start}
   .bt-s{order:0}
@@ -543,11 +568,18 @@ asks for "connection-live" every second and copies what changed. */}}
     </div>{{else}}<p class="none">No servers yet. Add the server you play on to see your ping.</p>{{end}}</div>
   </section>{{end}}
 
-{{define "connection-way"}}<div id="way" data-set="{{with .Way}}{{.Set}}{{end}}">{{with .Way}}<section class="card way" aria-labelledby="way-t">
-    <div class="block-h"><div><h2 id="way-t">Route to {{.Name}}</h2><span class="dim">{{with .Checked}}Checked {{.}}{{else}}Checks if your traffic takes a detour{{end}}</span></div>
-      <div class="way-b">{{with .Copy}}<button type="button" class="btn btn-sm btn-ghost js-only" data-copy="{{.}}">Copy for your provider</button>{{end}}<form method="post" action="/admin/connection/way"><button class="btn btn-sm btn-ghost" id="way-go" name="id" value="{{.ID}}">{{if .Checked}}Check again{{else}}Check{{end}}</button></form></div></div>
-    <p class="way-l{{with .State}} kw-{{.}}{{end}}">{{.Lead}}</p><p class="dim">{{colored .Note}}</p>{{with .Rows}}
-    <details><summary>Show the route<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary><ol>{{range .}}<li><span class="dim">{{.Number}}</span>{{if .What}}<span>{{.What}}</span><span class="num {{pingColor .Ping}}">{{units .Ping}}</span>{{else}}<span class="dim">No answer</span>{{end}}</li>{{end}}</ol><p class="dim">Many routers don't answer. That's normal and doesn't mean something is wrong.</p></details>{{end}}
+{{define "connection-way"}}<div id="way" data-set="{{with .Way}}{{.Set}}{{end}}">{{with $w := .Way}}<section class="card way" aria-labelledby="way-t">
+    <div class="block-h"><div><h2 id="way-t">Detour check</h2><p class="dim">Checks whether your traffic takes a longer path to {{.Name}} than necessary. A longer path means a higher ping.</p></div>
+      <form method="post" action="/admin/connection/way"><button class="btn btn-sm btn-ghost" id="way-go" name="id" value="{{.ID}}">{{if .Checked}}Check again{{else}}Check route{{end}}</button></form></div>
+    <div class="way-r"><div><p class="way-l{{with .State}} kw-{{.}}{{end}}">{{.Lead}}</p><p>{{.Note}}</p>{{with .Help}}<p class="way-h"><b>What you can do</b>{{.}}</p>{{end}}
+      {{if .Send}}<button type="button" class="btn btn-sm btn-ghost js-only" data-copy="{{.Copy}}">Copy results for your provider</button>{{end}}{{with .Checked}}<p class="dim">Checked {{.}}</p>{{end}}</div>{{with .Bars}}
+      <div class="way-c"><ul>{{range .}}<li><span><b>{{.Name}}</b><span class="dim">{{.About}}</span></span><span class="num {{pingColor .Ping}}">{{units .Ping}}</span><span class="meter" aria-hidden="true"><i style="width:{{.Share}}%"></i></span></li>{{end}}</ul>
+        <p class="dim">Servers in the same city usually have a similar ping.</p></div>{{end}}</div>{{with .Rows}}
+    <details><summary>Show the full route<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary>
+      <p class="dim">Your traffic passes through several routers on its way to the game server. Each step below is one of them.</p>
+      <table><thead><tr><th scope="col">Step</th><th scope="col">Location</th><th scope="col">IP address</th><th scope="col">Ping</th></tr></thead><tbody>{{range .}}<tr{{if not .Where}} class="none"{{end}}><td>{{.Step}}</td>{{if .Where}}<td{{if eq .Where $w.Name}} class="way-e">{{logo $w.Game}}{{else}}>{{end}}{{.Where}}</td><td class="way-ip">{{.Address}}</td><td class="num {{pingColor .Ping}}">{{units .Ping}}</td>{{else}}<td colspan="3">No response</td>{{end}}</tr>{{end}}</tbody></table>
+      <ul class="dim"><li><b>No response</b> is normal. Many routers ignore these requests but still pass your traffic on.</li><li><b>A high ping in the middle</b> is normal too, because routers answer such requests only when they have time. What counts is the ping to the game server.</li><li><b>The location</b> is based on the type of address. "Internet" can be your provider or another network.</li></ul>
+      {{if not $w.Send}}<button type="button" class="btn btn-sm btn-ghost js-only" data-copy="{{$w.Copy}}">Copy results</button>{{end}}</details>{{end}}
   </section>{{end}}</div>{{end}}
 
 {{define "connection-best"}}<div><h2>Best time to play</h2><span class="dim">{{.Name}}, last 30 days</span></div>

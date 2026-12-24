@@ -64,7 +64,7 @@ func (n *near) heard(second int64, r ping.Reply, err error) {
 			if n.lost++; n.lost >= nearLost {
 				*n = near{}
 			}
-		case inside(r.From) != n.private || r.From == internetHosts[0]:
+		case Inside(r.From) != n.private || r.From == internetHosts[0]:
 			*n = near{} // The way is another one now.
 		default:
 			n.lost = 0
@@ -82,7 +82,7 @@ func (n *near) heard(second int64, r ping.Reply, err error) {
 	switch {
 	case answered && r.From == internetHosts[0]:
 		n.found(second, n.inside)
-	case answered && inside(r.From):
+	case answered && Inside(r.From):
 		if here > nearFirst { // The first one could be a second router at home.
 			n.inside = here
 		}
@@ -113,9 +113,9 @@ func (n *near) found(second int64, at uint8) {
 // shared are the addresses that only providers use, for homes that share one.
 var shared = netip.MustParsePrefix("100.64.0.0/10")
 
-// inside says if addr only exists inside a network. On the internet nobody can
+// Inside says if addr only exists inside a network. On the internet nobody can
 // use one, so the last on the way still belongs to the provider.
-func inside(addr netip.Addr) bool { return addr.IsPrivate() || shared.Contains(addr) }
+func Inside(addr netip.Addr) bool { return addr.IsPrivate() || shared.Contains(addr) }
 
 // Ping is the usual time to the provider, 0 if it isn't known.
 func (n *near) Ping() time.Duration {

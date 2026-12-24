@@ -232,7 +232,8 @@ Sometimes a provider sends the traffic to a near city the long way around. The w
 
 - **A detour is 25 ms and 20% slower,** both. One of the two alone would also flag the second row.
 - **Not by comparing routers.** Providers spread the traffic over several routers side by side, so the addresses change all the time on the same way.
-- **It doesn't name the cities on the way.** Most routers inside a provider have no name and a private address. The page shows the addresses and pings, and a button copies them as a text for the provider. The address of the router at home isn't in it.
+- **It doesn't name the cities on the way.** Most routers inside a provider have no name and a private address. The page shows the addresses and pings, and a button copies them as a text for the provider. The addresses at home aren't in it.
+- **Whose router it is, is a guess from the address.** 192.168 right after the first router is mostly a second router at home, any other private one is mostly the provider's (some use 192.168 too), and a public one can be anybody's, so it only says "Internet". With a VPN, the first ones are the VPN's. Then the page doesn't suggest to write to the provider, who can't change that route.
 - **"Can't tell" is an answer.** Many cities only have one server in the list.
 - **The trace must not disturb the normal pings.** Packets that get to the server while a normal ping is on its way took away 10 to 12 of 60 answers in a test. So the distance is found first, with one packet at a time, in the longest gap between the normal pings, halving the range each time. A lost answer would make it too far, so one router less is tried at the end. Then only the routers before the server are asked, 10 at a time. After that, 0 of 43 were lost.
 - **It costs** about 70 small packets in about 10 seconds. If a test is running or the list changes in the middle, it's tried again.
