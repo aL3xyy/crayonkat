@@ -39,13 +39,14 @@ type connectionPage struct {
 	Servers          []serverRow
 	Games            []gameServers // To add one from.
 	Way              *wayCard      // To the picked server, nil if there's none.
+	Map              *mapCard      // Like Way.
 	Outages          []outageMonth // Newest first.
 	Riot             []riotNotice
-	Played           []playedMonth // Newest first.
-	Playing          string        // The game that runs now.
-	Follow           bool          // It notices games by itself.
-	Vacant           bool          // There's no game server after the internet.
-	Cards            []placedCard  // Where the parts of the page are.
+	Played           []playedRow  // Newest first.
+	Playing          string       // The game that runs now.
+	Follow           bool         // It notices games by itself.
+	Vacant           bool         // There's no game server after the internet.
+	Cards            []placedCard // Where the parts of the page are.
 	Layout           connectionLayout
 }
 
@@ -116,8 +117,15 @@ func (a *admin) connectionView(ctx context.Context) connectionPage {
 	measuring := s.On && s.Err == nil
 	if measuring {
 		p.Way = toWayCard(s, time.Now())
+		if p.Way != nil {
+			a.lookUpRouters(s.Way, false)
+			here, city, looking := a.whereIsHome(s)
+			p.Map = toMapCard(s, p.Way, here, a.routers)
+			p.Map.Data.Guess, p.Map.Data.Looking = city, looking
+			p.Map.Past = a.pastDetours(ctx, here, city)
+		}
 	}
-	p.Outages, p.Played = a.outageMonths(ctx, measuring), a.playedMonths(ctx, measuring)
+	p.Outages, p.Played = a.outageMonths(ctx, measuring), a.playedGames(ctx, measuring)
 	if !s.On || p.Fail {
 		p.Cat = a.menu.cat(resting)
 		return p

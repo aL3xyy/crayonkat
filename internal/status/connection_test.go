@@ -66,8 +66,8 @@ func (f *fakeConnection) SetGoogle(on bool) error {
 	return f.err
 }
 
-func (f *fakeConnection) CheckWay(_ context.Context, id string) error {
-	f.done = append(f.done, "way "+id)
+func (f *fakeConnection) CheckWay(_ context.Context, id string, full bool) error {
+	f.done = append(f.done, fmt.Sprint("way ", id, " ", full))
 	return f.err
 }
 
@@ -133,7 +133,7 @@ func TestConnectionPage(t *testing.T) {
 		want   []string
 		not    []string
 	}{
-		{"off", connection.Status{}, []string{"What Start does", `name="on" value="1"`}, []string{`id="live"`, "Your router"}},
+		{"off", connection.Status{}, []string{"What Start does", "RIPE NCC", "Globalping", "Team Cymru", `name="on" value="1"`}, []string{`id="live"`, "Your router"}},
 		{"can't ping", connection.Status{On: true, Err: errors.ErrUnsupported}, []string{"t be measured here", `value="0"`}, []string{"unsupported operation"}},
 		{"good", connection.Status{On: true, Link: ping.WiFi, Verdict: verdict(connection.Fine, good), Router: box(good, 1.13, 0), Internet: box(good, 24.4, 1), Game: box(good, 44, 0)},
 			[]string{`<span class="kw-up">good</span>`, "Router, internet and CS2 &lt;Mumbai&gt; are responding normally", `1.1<span class="unit"> ms`, `24<span class="unit"> ms`, `3<span class="unit">%`, "WiFi</span>"},

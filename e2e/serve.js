@@ -7,9 +7,9 @@
 const { execFileSync, spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { addr } = require('./app.js');
+const { addr, folder } = require('./app.js');
 
-const run = path.join(__dirname, '.run');
+const run = path.join(__dirname, folder);
 fs.rmSync(run, { recursive: true, force: true });
 fs.mkdirSync(run);
 fs.writeFileSync(path.join(run, 'monitors.json'), '[]\n');

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/aL3xyy/crayonkat/internal/files"
+	"github.com/aL3xyy/crayonkat/internal/places"
 )
 
 // pages is everything in the sidebar, in the usual order. Pinned ones are also
@@ -56,6 +58,8 @@ type menuFile struct {
 	Wide [][]string `json:"layout_wide,omitempty"`
 	// NoCat hides the cat on every page.
 	NoCat bool `json:"no_cat,omitempty"`
+	// Place is where the player is on the map, nothing if they didn't say.
+	Place *places.Spot `json:"place,omitempty"`
 }
 
 // NewMenu reads the pins saved at path. An empty path keeps them in memory
@@ -178,6 +182,29 @@ func (m *Menu) save(next menuFile) error {
 	}
 	m.saved = next
 	return nil
+}
+
+// Place is where the player is, nil if they didn't say.
+func (m *Menu) Place() *places.Spot {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.saved.Place == nil || !m.saved.Place.Valid() { // Someone changed the file.
+		return nil
+	}
+	at := *m.saved.Place
+	return &at
+}
+
+// SetPlace saves it, to about a kilometer. Nil removes it.
+func (m *Menu) SetPlace(at *places.Spot) error {
+	if at != nil {
+		at = &places.Spot{Lat: math.Round(at.Lat*100) / 100, Lon: math.Round(at.Lon*100) / 100}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	next := m.saved
+	next.Place = at
+	return m.save(next)
 }
 
 // orderPages saves the order of the sidebar.

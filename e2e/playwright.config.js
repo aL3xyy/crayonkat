@@ -6,6 +6,7 @@ const { addr } = require('./app.js');
 
 module.exports = defineConfig({
   testDir: 'tests',
+  globalSetup: './setup.js',
   // One app with one data folder for all the tests, so they take turns.
   workers: 1,
   fullyParallel: false,

@@ -17,12 +17,8 @@ import (
 // This file is the log of games on the Connection page. It says "session" and
 // not "match": nobody can see from outside when a match starts.
 
-type playedMonth struct {
-	Name string
-	Sum  string // "3 sessions, 5 h 12 min"
-	Rows []playedRow
-	More int // Left out of Rows.
-}
+// playedFirst is how many show right away. The rest comes after a click.
+const playedFirst = 5
 
 type playedRow struct {
 	ID, Game string
@@ -35,40 +31,27 @@ type playedRow struct {
 	Detour                    string // Empty if there was none.
 }
 
-func (a *admin) playedMonths(ctx context.Context, measuring bool) []playedMonth {
+func (a *admin) playedGames(ctx context.Context, measuring bool) []playedRow {
 	if a.history == nil {
 		return nil
 	}
 	now := time.Now()
-	return playedByMonth(a.played.get(ctx, now, a.history.NetGames), now, measuring)
+	return playedRows(a.played.get(ctx, now, a.history.NetGames), now, measuring)
 }
 
-// playedByMonth sorts sessions, newest first, into months of now's time zone.
-func playedByMonth(list []connection.Session, now time.Time, measuring bool) []playedMonth {
-	var months []playedMonth
-	var count int
-	var total time.Duration
+// playedRows are for sessions, newest first, in now's time zone.
+func playedRows(list []connection.Session, now time.Time, measuring bool) []playedRow {
+	var rows []playedRow
 	for _, s := range list {
-		start := s.Start.In(now.Location())
-		if name := start.Format("January 2006"); len(months) == 0 || months[len(months)-1].Name != name {
-			months = append(months, playedMonth{Name: name})
-			count, total = 0, 0
-		}
-		m := &months[len(months)-1]
-		took := s.End.Sub(s.Start)
-		count, total = count+1, total+took
-		m.Sum = "1 session, " + minutes(total)
-		if count > 1 {
-			m.Sum = fmt.Sprintf("%d sessions, %s", count, minutes(total))
-		}
-		if len(m.Rows) == logRows {
-			m.More++
-			continue
-		}
-		m.Rows = append(m.Rows, toPlayedRow(s, start, now, measuring))
+		rows = append(rows, toPlayedRow(s, s.Start.In(now.Location()), now, measuring))
 	}
-	return months
+	return rows
 }
+
+// PlayedFirst are the ones that show right away, and PlayedMore the rest.
+func (p connectionPage) PlayedFirst() []playedRow { return p.Played[:min(len(p.Played), playedFirst)] }
+
+func (p connectionPage) PlayedMore() []playedRow { return p.Played[min(len(p.Played), playedFirst):] }
 
 func toPlayedRow(s connection.Session, start, now time.Time, measuring bool) playedRow {
 	row := playedRow{ID: fmt.Sprint("play-", s.Start.Unix()), Game: s.Game, Name: s.Game, Going: s.State == connection.Going && measuring,
@@ -155,11 +138,8 @@ func minutes(d time.Duration) string { return length(max(d.Round(time.Minute), t
 // PlayedSet is like OutageSet, for the games.
 func (p connectionPage) PlayedSet() string {
 	var b strings.Builder
-	for _, m := range p.Played {
-		fmt.Fprint(&b, m.Name, m.More)
-		for _, r := range m.Rows {
-			fmt.Fprint(&b, " ", r.ID, r.Name, r.Going) // The server can come later.
-		}
+	for _, r := range p.Played {
+		fmt.Fprint(&b, " ", r.ID, r.Name, r.Going) // The server can come later.
 	}
 	return b.String()
 }

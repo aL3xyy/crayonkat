@@ -143,7 +143,7 @@ test('Connection pairs its cards up, and a card moved in Wide stays where it was
   await expect(reset).toBeDisabled();
 
   const saved = page.waitForResponse((r) => r.url().endsWith('/admin/connection/layout'));
-  await page.getByRole('button', { name: 'Move Route' }).focus();
+  await page.getByRole('button', { name: 'Move Route', exact: true }).focus();
   await page.keyboard.press('ArrowDown');
   await saved;
   await expect(page.locator('#say')).toContainText('Route: row 2');
@@ -160,7 +160,7 @@ test('Connection pairs its cards up, and a card moved in Wide stays where it was
 test('a new order in Standard shows in Wide too, right away', async ({ page }) => {
   await page.goto('/admin/connection');
   const saved = page.waitForResponse((r) => r.url().endsWith('/admin/connection/layout'));
-  await page.getByRole('button', { name: 'Move Route' }).focus();
+  await page.getByRole('button', { name: 'Move Route', exact: true }).focus();
   await page.keyboard.press('ArrowDown');
   await (await saved).finished();
   await button(page).click();
@@ -242,7 +242,7 @@ test('Wide follows a new order in Standard, also if the app answers after the sw
   const wait = new Promise((r) => { answer = r; });
   await page.goto('/admin/connection');
   await page.route('**/admin/connection/layout', async (route) => { await wait; await route.continue(); });
-  await page.getByRole('button', { name: 'Move Route' }).focus();
+  await page.getByRole('button', { name: 'Move Route', exact: true }).focus();
   await page.keyboard.press('ArrowDown');
   await button(page).click();
   expect((await box(page, '[data-part=path]')).y).toBeLessThan((await box(page, '[data-part=chart]')).y);
@@ -253,11 +253,11 @@ test('Wide follows a new order in Standard, also if the app answers after the sw
 
 test('a card that is empty in Standard does not stretch its neighbour in Wide', async ({ page }) => {
   // Without a picked server there's no route to check, so that card is empty.
-  await post(page, '/admin/connection/layout', { rows: 'path|chart,way|servers|best|played|outages' });
-  await post(page, '/admin/connection/layout', { rows: 'path|chart,servers|way,best|played,outages', wide: '1' });
+  await post(page, '/admin/connection/layout', { rows: 'path|chart,map|servers|best|played|outages' });
+  await post(page, '/admin/connection/layout', { rows: 'path|chart,servers|map,best|played,outages', wide: '1' });
   await wide(page);
   await page.goto('/admin/connection');
-  await expect(page.locator('#way')).toBeEmpty();
+  await expect(page.locator('#map')).toBeEmpty();
   expect((await box(page, '[data-part=servers]')).y).toBe((await box(page, '[data-part=chart]')).y);
 });
 
@@ -328,7 +328,7 @@ const grow = (page, css, px) => page.locator(css).evaluate((el, h) => {
 
 test('a card that grows in Wide moves only what is below it', async ({ page }) => {
   await post(page, '/admin/connection/servers', { do: 'add', id: 'cs2-bom2' });
-  await post(page, '/admin/connection/layout', { rows: 'path|chart,servers|way,best|played,outages', wide: '1' });
+  await post(page, '/admin/connection/layout', { rows: 'path|chart,servers|map,best|played,outages', wide: '1' });
   await wide(page);
   await page.goto('/admin/connection');
   const at = async (name) => {
@@ -342,10 +342,10 @@ test('a card that grows in Wide moves only what is below it', async ({ page }) =
   // Each card starts right below the one above it, so there are no holes.
   await expect.poll(async () => (await at('best')).top - (await at('servers')).bottom).toBe(16);
   expect(await at('chart')).toEqual(chart);
-  expect((await at('way')).top).toBe(chart.bottom + 16);
-  expect((await at('way')).x).toBe(chart.x);
-  await grow(page, '#way>.card', 900);
-  await expect.poll(async () => (await at('played')).top - (await at('way')).bottom).toBe(16);
+  expect((await at('map')).top).toBe(chart.bottom + 16);
+  expect((await at('map')).x).toBe(chart.x);
+  await grow(page, '#map>.card', 900);
+  await expect.poll(async () => (await at('played')).top - (await at('map')).bottom).toBe(16);
   expect((await at('outages')).top).toBe((await at('best')).bottom + 16);
   // Two clean columns: every pair is split in the middle.
   expect([(await at('played')).x, (await at('outages')).x]).toEqual([chart.x, (await at('servers')).x]);
@@ -357,9 +357,10 @@ test('a card that grows in Wide moves only what is below it', async ({ page }) =
 });
 
 test('without a server the cards in Wide leave no hole', async ({ page }) => {
+  await post(page, '/admin/connection/layout', { rows: 'path|chart,servers|map,best|played,outages', wide: '1' });
   await wide(page);
   await page.goto('/admin/connection');
-  await expect(page.locator('#way')).toBeEmpty(); // Its card is hidden, so the one next to it is alone.
+  await expect(page.locator('#map')).toBeEmpty(); // Its card is hidden, so the one next to it is alone.
   await expect(page.locator('#best')).not.toBeEmpty();
   const at = async (name) => {
     const b = await box(page, `[data-part=${name}]`);
@@ -374,7 +375,7 @@ test('without a server the cards in Wide leave no hole', async ({ page }) => {
   await under('played', 'chart');
   await under('outages', 'best');
   // Between cards that have a row of their own it takes the whole row.
-  await post(page, '/admin/connection/layout', { rows: 'path|chart|way,best|servers|played,outages', wide: '1' });
+  await post(page, '/admin/connection/layout', { rows: 'path|chart|map,best|servers|played,outages', wide: '1' });
   await page.reload();
   await under('best', 'chart');
 });
@@ -382,7 +383,7 @@ test('without a server the cards in Wide leave no hole', async ({ page }) => {
 test('a card that gets another width is measured with that one', async ({ page }) => {
   await post(page, '/admin/connection/servers', { do: 'add', id: 'cs2-bom2' });
   await post(page, '/admin/connection/servers', { do: 'add', id: 'cs2-sgp' });
-  await post(page, '/admin/connection/layout', { rows: 'path|chart,servers|way|best|played|outages' });
+  await post(page, '/admin/connection/layout', { rows: 'path|chart,servers|best|played|outages' });
   await page.goto('/admin/connection');
   await expect(page.locator('#best')).not.toBeEmpty();
   const [now, drawn] = await page.evaluate(async () => {

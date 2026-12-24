@@ -18,9 +18,9 @@ type card struct {
 // cards are all of them, in the usual order, each in a row of its own.
 var cards = []card{
 	{"path", "Route"},
+	{"map", "Route map"},
 	{"chart", "Ping chart"},
 	{"servers", "Game servers"},
-	{"way", "Detour check"},
 	{"best", "Best time to play"},
 	{"played", "Games you played"},
 	{"outages", "Internet outages"},
@@ -133,13 +133,13 @@ func level(rows [][]string) [][]string {
 
 // widen makes the rows of the wide layout from the standard ones: two cards
 // next to each other that have a row of their own get one together. The route
-// keeps its row, because it needs the room for its three boxes.
+// and the map keep theirs, because they need the room.
 func widen(rows [][]string) [][]string {
 	var wide [][]string
 	free := false // The last row has room for one more.
 	for _, r := range rows {
 		id, _ := splitCard(r[0])
-		single := len(r) == 1 && id != "path"
+		single := len(r) == 1 && id != "path" && id != "map"
 		if single && free {
 			first, _ := splitCard(wide[len(wide)-1][0])
 			wide[len(wide)-1] = []string{first, id}
@@ -173,8 +173,8 @@ func joinLayout(rows [][]string) string {
 // placeCards puts the cards in the order of the standard layout.
 func placeCards(standard, wide [][]string) []placedCard {
 	var placed []placedCard
-	inWide := places(wide)
-	for i, p := range places(standard) {
+	inWide := cardPlaces(wide)
+	for i, p := range cardPlaces(standard) {
 		c, _ := findCard(p.id)
 		at := slices.IndexFunc(inWide, func(w cardPlace) bool { return w.id == p.id })
 		p.N, inWide[at].N = i, at
@@ -188,7 +188,7 @@ type cardPlace struct {
 	place
 }
 
-func places(rows [][]string) []cardPlace {
+func cardPlaces(rows [][]string) []cardPlace {
 	var list []cardPlace
 	for _, r := range rows {
 		id, split := splitCard(r[0])

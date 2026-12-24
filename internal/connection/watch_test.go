@@ -106,6 +106,10 @@ type fakeNet struct {
 	games     []string
 	way       []netip.Addr // The routers before every server. One that isn't valid stays silent.
 	loseTrace int          // The server's answer to a trace that gets lost, 1 is the first.
+	// routerTook is how long the answers of fifthRouter take on the way to
+	// Mumbai, again and again. 1 ms if it's empty.
+	routerTook []time.Duration
+	routerSaid int // How many answers that were.
 }
 
 func (n *fakeNet) set(change func()) {
@@ -181,8 +185,15 @@ func (h *fakeHandle) PingRouter(addr netip.Addr, ttl uint8, timeout time.Duratio
 		return r, err
 	}
 	if from := way[ttl-1]; from.IsValid() {
-		time.Sleep(time.Millisecond)
-		return ping.Reply{From: from, RTT: time.Millisecond}, nil
+		took := time.Millisecond
+		h.set(func() {
+			if from == fifthRouter && addr == mumbai && len(h.routerTook) > 0 {
+				took = h.routerTook[h.routerSaid%len(h.routerTook)]
+				h.routerSaid++
+			}
+		})
+		time.Sleep(took)
+		return ping.Reply{From: from, RTT: took}, nil
 	}
 	time.Sleep(timeout)
 	return ping.Reply{}, ping.ErrNoAnswer

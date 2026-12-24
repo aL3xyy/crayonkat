@@ -32,6 +32,7 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/provider"
 	"github.com/aL3xyy/crayonkat/internal/riot"
+	"github.com/aL3xyy/crayonkat/internal/routers"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
 	"github.com/aL3xyy/crayonkat/internal/servers"
 	"github.com/aL3xyy/crayonkat/internal/status"
@@ -313,6 +314,8 @@ func run(how start, updated update.Started) (next func() error, err error) {
 		opts.Connection, opts.Servers, opts.Riot = watch, known, riot.New(ctx)
 		opts.Provider = provider.New(ctx, filepath.Join(filepath.Dir(file), "crayonkat-provider.json"))
 		opts.Near, opts.Router = provider.NewNear(ctx), provider.NewRouter(ctx)
+		opts.Home = provider.NewHome(ctx)
+		opts.Routers = routers.New(ctx, filepath.Join(filepath.Dir(file), "crayonkat-routers.json"))
 		opts.Monitors = status.NewMonitors(file, monitors, func(list []scheduler.Monitor, renamed scheduler.Rename) error {
 			// The history first, so it knows a new monitor before its first
 			// result. It takes a rename even while stopping, because the

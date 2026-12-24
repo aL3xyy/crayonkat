@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -61,6 +63,35 @@ func TestLookUp(t *testing.T) {
 		if got, err := lookUp(t.Context(), s.URL); err == nil {
 			t.Errorf("address %q: %q", bad, got)
 		}
+	}
+}
+
+func TestOwners(t *testing.T) {
+	var asked atomic.Int32
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		switch name := r.FormValue("name"); name {
+		case "0.113.0.203.origin.asn.cymru.com", "0.100.51.198.origin.asn.cymru.com":
+			fmt.Fprint(w, `{"Answer":[{"type":16,"data":"\"64500 | 203.0.113.0/24 | XX | none | 2010-10-27\""}]}`)
+		case "AS64500.asn.cymru.com":
+			fmt.Fprint(w, `{"Answer":[{"type":16,"data":"\"64500 | XX | none | 2010-10-27 | EXAMPLE - Example Net Pte Ltd, XX\""}]}`)
+		default: // An exchange, its addresses belong to no network.
+			fmt.Fprint(w, `{"Status":3}`)
+		}
+	}))
+	defer s.Close()
+	at := netip.MustParseAddr
+	got, err := owners(t.Context(), s.URL, []netip.Addr{at("203.0.113.1"), at("203.0.113.2"), at("198.51.100.1"), at("192.0.2.1"), at("2001:db8::1")})
+	want := Owner{Name: "Example Net", ASN: "64500", Prefix: "203.0.113.0/24"}
+	if err != nil || len(got) != 3 || got[at("203.0.113.1")] != want || got[at("203.0.113.2")] != want || got[at("198.51.100.1")].Name != "Example Net" {
+		t.Errorf("%+v, %v", got, err)
+	}
+	if asked.Load() != 4 { // Three networks and one name.
+		t.Errorf("%d questions", asked.Load())
+	}
+	s.Close()
+	if _, err := owners(t.Context(), s.URL, []netip.Addr{at("203.0.113.1")}); err == nil {
+		t.Error("nobody answered, and no error")
 	}
 }
 

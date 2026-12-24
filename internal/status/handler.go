@@ -16,7 +16,9 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/dns"
 	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/online"
+	"github.com/aL3xyy/crayonkat/internal/places"
 	"github.com/aL3xyy/crayonkat/internal/riot"
+	"github.com/aL3xyy/crayonkat/internal/routers"
 	"github.com/aL3xyy/crayonkat/internal/servers"
 	"github.com/aL3xyy/crayonkat/internal/tunnel"
 	"github.com/aL3xyy/crayonkat/internal/update"
@@ -37,7 +39,7 @@ var fontFiles embed.FS
 // "logo" is the one of a game. "pingColor", "jitterColor" and "colored" are
 // for times on the Connection page.
 var templates = template.Must(template.New("").
-	Funcs(template.FuncMap{"path": url.PathEscape, "units": units, "initial": initial, "logo": logo,
+	Funcs(template.FuncMap{"path": url.PathEscape, "units": units, "initial": initial, "logo": logo, "flag": flag,
 		"pingColor": pingColor, "jitterColor": jitterColor, "colored": colored, "label": update.Label, "brand": colorBrands, "mbit": mbitText,
 		"half":  func(n int) int { return (n + 1) / 2 }, // How many of n rows go in the first of two columns.
 		"looks": func() []look { return looks }, "colors": func() []swatch { return colors }}).
@@ -92,6 +94,10 @@ type Options struct {
 	Provider Provider
 	// Near knows which of Cloudflare's cities answers the pings. Nil means nobody asks.
 	Near Near
+	// Home knows about where this connection is. Nil means nobody asks.
+	Home Home
+	// Routers knows the routers on the way to a game server. Nil means nobody asks.
+	Routers Routers
 	// Router knows what the router calls itself. Nil means nobody asks.
 	Router Router
 	// Net Fusion uses several connections at once. Nil means there's no such page.
@@ -123,7 +129,7 @@ type Connection interface {
 	SetFollow(on bool) error
 	SetGoogle(on bool) error
 	SetOnRoute(on bool) error
-	CheckWay(ctx context.Context, id string) error
+	CheckWay(ctx context.Context, id string, full bool) error
 	Recent(id string) (pings []connection.Ping, last int64)
 	CanPing() bool
 	Once(ctx context.Context, list []servers.Server) (map[string]time.Duration, error)
@@ -139,6 +145,17 @@ type Provider interface {
 
 // Near is what the dashboard needs from provider.Near.
 type Near interface{ City(network string) string }
+
+// Home is what the dashboard needs from provider.Home.
+type Home interface {
+	Where(network string) (at *places.Spot, city string, looking bool)
+}
+
+// Routers is what the dashboard needs from routers.Book.
+type Routers interface {
+	Look(addrs, way []netip.Addr, goal string)
+	Get(addr netip.Addr) (facts routers.Facts, asked bool)
+}
 
 // Router is what the dashboard needs from provider.Router.
 type Router interface {

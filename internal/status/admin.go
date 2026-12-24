@@ -46,12 +46,15 @@ type admin struct {
 	riot       Riot
 	provider   Provider
 	near       Near
+	home       Home
+	routers    Routers
 	router     Router
 	fusion     Fusion
 	// history is nil without a database.
 	history *history.DB
 	outages lastRead[connection.Outage]
 	played  lastRead[connection.Session]
+	detours lastRead[connection.Session]
 
 	lastCheckup lastCheckup
 
@@ -60,7 +63,7 @@ type admin struct {
 }
 
 func newAdmin(store *Store, opts Options) *admin {
-	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, background: opts.Background, dns: opts.DNS, tunnel: opts.Tunnel, connection: opts.Connection, servers: opts.Servers, menu: opts.Menu, history: opts.History, riot: opts.Riot, provider: opts.Provider, near: opts.Near, router: opts.Router, fusion: opts.Fusion, version: opts.Version, folder: opts.Folder, releases: notesFor(opts.Changelog, opts.Version)}
+	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, background: opts.Background, dns: opts.DNS, tunnel: opts.Tunnel, connection: opts.Connection, servers: opts.Servers, menu: opts.Menu, history: opts.History, riot: opts.Riot, provider: opts.Provider, near: opts.Near, home: opts.Home, routers: opts.Routers, router: opts.Router, fusion: opts.Fusion, version: opts.Version, folder: opts.Folder, releases: notesFor(opts.Changelog, opts.Version)}
 }
 
 func (a *admin) handler() http.Handler {
@@ -87,6 +90,7 @@ func (a *admin) handler() http.Handler {
 	mux.HandleFunc("POST /admin/menu", a.pinPage)
 	mux.HandleFunc("POST /admin/menu/order", a.orderPages)
 	mux.HandleFunc("POST /admin/mascot", a.switchCat)
+	mux.HandleFunc("GET /admin/flags/{file}", serveFlag)
 	mux.HandleFunc("GET /admin/dns", a.dnsPage)
 	if a.dns != nil {
 		mux.HandleFunc("GET /admin/dns/part", a.dnsPart)
@@ -114,6 +118,8 @@ func (a *admin) handler() http.Handler {
 		mux.HandleFunc("POST /admin/connection/route", a.changeRoute)
 		mux.HandleFunc("POST /admin/connection/way", a.checkWay)
 		mux.HandleFunc("POST /admin/connection/layout", a.arrange)
+		mux.HandleFunc("POST /admin/connection/place", a.setPlace)
+		mux.HandleFunc("GET /admin/connection/land", serveLand)
 	}
 	if a.fusion != nil {
 		mux.HandleFunc("GET /admin/fusion", a.fusionPage)

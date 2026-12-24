@@ -13,7 +13,7 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/ping"
 )
 
-func TestPlayedByMonth(t *testing.T) {
+func TestPlayedRows(t *testing.T) {
 	now := time.Date(2026, 12, 22, 20, 0, 0, 0, time.FixedZone("IST", 5*3600+1800))
 	ms := time.Millisecond
 	list := []connection.Session{
@@ -23,22 +23,22 @@ func TestPlayedByMonth(t *testing.T) {
 		{Start: now.Add(-24 * 30 * time.Hour), End: now.Add(-24*30*time.Hour + 90*time.Second), State: connection.Over, Game: "CS2", Server: "gone",
 			Numbers: connection.Numbers{Measured: 90, Lost: 90}},
 	}
-	got := playedByMonth(list, now, true)
-	if len(got) != 2 || got[0].Name != "December 2026" || got[0].Sum != "2 sessions, 2 h" || got[1].Sum != "1 session, 2 min" {
-		t.Fatalf("months = %+v", got)
+	got := playedRows(list, now, true)
+	if len(got) != 3 {
+		t.Fatalf("got %+v", got)
 	}
 	want := []playedRow{
-		{ID: got[0].Rows[0].ID, Game: "CS2", Name: "CS2 Mumbai", When: "Today, 7:00 PM · 1 h · WiFi", Going: true,
+		{ID: got[0].ID, Game: "CS2", Name: "CS2 Mumbai", When: "Today, 7:00 PM · 1 h · WiFi", Going: true,
 			Ping: "31 ms", Worst: "180 ms", Loss: "0.3%", Spikes: "4", Causes: "3 were probably caused by your WiFi. 1 was probably caused by your provider.", Detour: "Your ping was 138 ms. Another server in the same city had 64 ms."},
-		{ID: got[0].Rows[1].ID, Game: "Valorant", Name: "Valorant", When: "Yesterday, 7:00 PM · 1 h", Ping: "–", Worst: "–", Loss: "–", Spikes: "–"},
+		{ID: got[1].ID, Game: "Valorant", Name: "Valorant", When: "Yesterday, 7:00 PM · 1 h", Ping: "–", Worst: "–", Loss: "–", Spikes: "–"},
 	}
-	if !slices.Equal(got[0].Rows, want) {
-		t.Errorf("got  %+v\nwant %+v", got[0].Rows, want)
+	if !slices.Equal(got[:2], want) {
+		t.Errorf("got  %+v\nwant %+v", got[:2], want)
 	}
-	if r := got[1].Rows[0]; r.Name != "CS2" || r.Loss != "100%" || r.Ping != "–" {
+	if r := got[2]; r.Name != "CS2" || r.Loss != "100%" || r.Ping != "–" {
 		t.Errorf("nothing came back: %+v", r)
 	}
-	if playedByMonth(list, now, false)[0].Rows[0].Going {
+	if playedRows(list, now, false)[0].Going {
 		t.Error("still going after Stop")
 	}
 }
@@ -89,7 +89,7 @@ func TestGamesOnPage(t *testing.T) {
 	c := &fakeConnection{status: connection.Status{On: true, Follow: true, Playing: "Deadlock"}}
 	h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Connection: c, Servers: &fakeServers{}, History: db})
 	body := do(h, "GET", "/admin/connection/live", nil).Body.String()
-	for _, want := range []string{"You're playing Deadlock", "1 session, 1 h", "CS2 Mumbai", `aria-checked="true" name="on" value="0"`} {
+	for _, want := range []string{"You're playing Deadlock", " · 1 h", "CS2 Mumbai", `aria-checked="true" name="on" value="0"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %q on the page", want)
 		}
@@ -103,10 +103,44 @@ func TestGamesOnPage(t *testing.T) {
 		t.Errorf("asked for %v", c.done)
 	}
 	c.status = connection.Status{}
-	if body := do(h, "GET", "/admin/connection", nil).Body.String(); !strings.Contains(body, "1 session, 1 h") {
+	if body := do(h, "GET", "/admin/connection", nil).Body.String(); !strings.Contains(body, "CS2 Mumbai") {
 		t.Error("gone after Stop")
 	}
-	if body := do(h, "GET", "/", nil).Body.String(); strings.Contains(body, "1 session") {
+	if body := do(h, "GET", "/", nil).Body.String(); strings.Contains(body, "CS2 Mumbai") {
 		t.Error("the public page shows it")
+	}
+}
+
+// Five show right away and the rest after a click.
+func TestPlayedShowsMore(t *testing.T) {
+	for _, tc := range []struct {
+		games, first int
+		more         string
+	}{{3, 3, ""}, {5, 5, ""}, {6, 5, "Show 1 more"}, {10, 5, "Show 5 more"}} {
+		db, err := history.Open(t.Context(), filepath.Join(t.TempDir(), "history.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, err := db.StartWriter(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range tc.games {
+			start := time.Now().Add(-time.Duration(i+1) * time.Hour)
+			w.NetGame(connection.Session{Start: start, End: start.Add(time.Minute), State: connection.Over, Game: "CS2"})
+		}
+		if err := w.Stop(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		m, _, _ := newTestMonitors(t)
+		h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Connection: &fakeConnection{status: connection.Status{On: true}}, Servers: &fakeServers{}, History: db})
+		_, body, _ := strings.Cut(do(h, "GET", "/admin/connection/live", nil).Body.String(), `id="played"`)
+		body, _, _ = strings.Cut(body, "</section>")
+		first, rest, more := strings.Cut(body, "<details")
+		const row = `<li class="pl-r">`
+		if strings.Count(first, row) != tc.first || strings.Count(body, row) != tc.games || more != (tc.more != "") || !strings.Contains(rest, tc.more) {
+			t.Errorf("%d games: %d at first, %d in all, more: %v", tc.games, strings.Count(first, row), strings.Count(body, row), more)
+		}
+		db.Close()
 	}
 }

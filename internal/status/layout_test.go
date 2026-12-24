@@ -11,21 +11,22 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/connection"
 )
 
-const usualLayout = "path|chart|servers|way|best|played|outages"
+const usualLayout = "path|map|chart|servers|best|played|outages"
 
 func TestLayoutIsCleaned(t *testing.T) {
 	tests := []struct{ name, saved, want string }{
 		{"nothing saved", "", usualLayout},
-		{"own order", "chart|way,best|path|servers|outages,played", "chart|way,best|path|servers|outages,played"},
-		{"a card this version doesn't have", "chart,future|path|servers|way|best|played|outages", "chart|path|servers|way|best|played|outages"},
-		{"a card the file doesn't know", "chart,best|path", "chart,best|path|servers|way|played|outages"},
-		{"twice", "chart,chart|path,chart|servers|way|best|played|outages", "chart|path|servers|way|best|played|outages"},
-		{"three in a row", "way,best,outages|path|chart|servers|played", "way,best|outages|path|chart|servers|played"},
+		{"own order", "chart|best|path|map|servers|outages,played", "chart|best|path|map|servers|outages,played"},
+		{"a card this version doesn't have", "chart,future|path|map|servers|best|played|outages", "chart|path|map|servers|best|played|outages"},
+		{"a card the file doesn't know", "chart,best|path", "chart,best|path|map|servers|played|outages"},
+		{"twice", "chart,chart|path,chart|map|servers|best|played|outages", "chart|path|map|servers|best|played|outages"},
+		{"three in a row", "best,played,outages|path|map|chart|servers", "best,played|outages|path|map|chart|servers"},
 		{"rubbish", "|,,|<b>", usualLayout},
-		{"own widths", "chart:62.5,best|path|servers:50|way|played|outages", "chart:62.5,best|path|servers:50|way|played|outages"},
-		{"an even split needs no number", "chart:50,best|path|servers|way|played|outages", "chart,best|path|servers|way|played|outages"},
-		{"widths that make no sense", "chart:5,best:70|path:x|servers:NaN|way:|played:30|outages", "chart,best|path|servers|way|played:50|outages"},
-		{"pairs below each other share their split", "chart,best|servers:60,way|path|played:30,outages", "chart:60,best|servers:60,way|path|played:30,outages"},
+		{"own widths", "chart:62.5,best|path|map|servers:50|played|outages", "chart:62.5,best|path|map|servers:50|played|outages"},
+		{"an even split needs no number", "chart:50,best|path|map|servers|played|outages", "chart,best|path|map|servers|played|outages"},
+		{"widths that make no sense", "chart:5,best:70|path:x|map|servers:NaN|played:30|outages", "chart,best|path|map|servers|played:50|outages"},
+		{"pairs below each other share their split", "chart,best|servers:60,played|path|map|outages", "chart:60,best|servers:60,played|path|map|outages"},
+		{"saved with the detour check, which is part of the map now", "path|map|chart,servers|way:60,best|played|way|outages", "path|map|chart,servers|best|played|outages"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -40,7 +41,7 @@ func TestLayoutIsCleaned(t *testing.T) {
 func TestLayoutIsSaved(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "menu.json")
 	m := NewMenu(path)
-	const own = "way,best|chart|path|servers|played|outages"
+	const own = "best,chart|path|map|servers|played|outages"
 	if err := m.Arrange(splitLayout(own)); err != nil {
 		t.Fatal(err)
 	}
@@ -91,13 +92,13 @@ func TestLayoutOnThePage(t *testing.T) {
 		}
 		return strings.Join(ids, " ")
 	}
-	if got := order(); got != "path chart servers way best played outages" {
+	if got := order(); got != "path map chart servers best played outages" {
 		t.Errorf("at first: %s", got)
 	}
-	if rec := do(h, "POST", "/admin/connection/layout", url.Values{"rows": {"best,chart|outages|path|servers|way|played"}}); rec.Code != http.StatusOK || rec.Body.String() != "best,chart|outages|path|servers,way|played" {
+	if rec := do(h, "POST", "/admin/connection/layout", url.Values{"rows": {"best,chart|outages|path|map|servers|played"}}); rec.Code != http.StatusOK || rec.Body.String() != "best,chart|outages|path|map|servers,played" {
 		t.Fatalf("save = %d, the wide rows are %q", rec.Code, rec.Body)
 	}
-	if got := order(); got != "best chart outages path servers way played" {
+	if got := order(); got != "best chart outages path map servers played" {
 		t.Errorf("after a change: %s", got)
 	}
 	// Two cards share a row half and half until someone changes it. Not data-by:
@@ -105,12 +106,12 @@ func TestLayoutOnThePage(t *testing.T) {
 	if body := do(h, "GET", "/admin/connection", nil).Body.String(); !strings.Contains(body, `data-part="best" data-mate="chart" data-wmate="chart" style="--n:0;--s:3;--wn:0;--ws:3"`) || !strings.Contains(body, `data-part="chart" data-mate="best" data-wmate="best" style="--n:1;--s:3;--wn:1;--ws:3"`) {
 		t.Error("the widths are wrong")
 	}
-	do(h, "POST", "/admin/connection/layout", url.Values{"rows": {"best:33,chart|outages|path|servers|way|played"}})
+	do(h, "POST", "/admin/connection/layout", url.Values{"rows": {"best:33,chart|outages|path|map|servers|played"}})
 	if body := do(h, "GET", "/admin/connection", nil).Body.String(); !strings.Contains(body, `--n:0;--s:2;--wn:0;--ws:2"`) || !strings.Contains(body, `--n:1;--s:4;--wn:1;--ws:4"`) {
 		t.Error("the widths of the player aren't on the page")
 	}
 	do(h, "POST", "/admin/connection/layout", url.Values{"rows": {""}})
-	if got := order(); got != "path chart servers way best played outages" {
+	if got := order(); got != "path map chart servers best played outages" {
 		t.Errorf("after a reset: %s", got)
 	}
 }
@@ -147,7 +148,7 @@ func TestLayoutIsMovedOnThePage(t *testing.T) {
 	if !strings.Contains(reset(body), "disabled") {
 		t.Error("Reset layout works with the usual layout")
 	}
-	do(h, "POST", "/admin/connection/layout", url.Values{"rows": {"chart|path|servers|way|best|played|outages"}})
+	do(h, "POST", "/admin/connection/layout", url.Values{"rows": {"chart|path|map|servers|best|played|outages"}})
 	if strings.Contains(reset(page()), "disabled") {
 		t.Error("Reset layout doesn't work after a card moved")
 	}
@@ -157,11 +158,11 @@ func TestLayoutIsMovedOnThePage(t *testing.T) {
 // was one. The route has three boxes and keeps its row.
 func TestWideRows(t *testing.T) {
 	tests := []struct{ name, rows, want string }{
-		{"usual", usualLayout, "path|chart,servers|way,best|played,outages"},
-		{"own pairs stay", "chart|way,best|path|servers|outages,played", "chart|way,best|path|servers|outages,played"},
-		{"only neighbours pair up", "servers|path|chart|outages|played|way|best", "servers|path|chart,outages|played,way|best"},
-		{"widths go along", "path|chart:60,servers|way|best|played:50|outages", "path|chart:60,servers|way:60,best|played:60,outages"},
-		{"the route in a pair stays there", "path,outages|chart|servers|way|best|played", "path,outages|chart,servers|way,best|played"},
+		{"usual", usualLayout, "path|map|chart,servers|best,played|outages"},
+		{"own pairs stay", "chart,best|path|map|servers|outages,played", "chart,best|path|map|servers|outages,played"},
+		{"only neighbours pair up", "servers|path|map|chart|outages|played|best", "servers|path|map|chart,outages|played,best"},
+		{"widths go along", "path|map|chart:60,servers|best|played:50|outages", "path|map|chart:60,servers|best:60,played|outages"},
+		{"the route in a pair stays there", "path,outages|chart|servers|best|played", "path,outages|chart,servers|best,played"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -176,7 +177,7 @@ func TestWideRows(t *testing.T) {
 func TestWideHasItsOwnLayout(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "menu.json")
 	m := NewMenu(path)
-	const own = "chart,servers|path|way,best|played,outages"
+	const own = "chart,servers|path|map|best,played|outages"
 	if err := m.ArrangeWide(splitLayout(own)); err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +185,7 @@ func TestWideHasItsOwnLayout(t *testing.T) {
 	if std, wide := joinLayout(m.layout()), joinLayout(m.wideLayout()); std != usualLayout || wide != own {
 		t.Errorf("after a change in Wide: %s and %s", std, wide)
 	}
-	const std = "outages|path|chart|servers|way|best|played"
+	const std = "outages|path|map|chart|servers|best|played"
 	if err := m.Arrange(splitLayout(std)); err != nil {
 		t.Fatal(err)
 	}
@@ -194,19 +195,19 @@ func TestWideHasItsOwnLayout(t *testing.T) {
 	if err := m.ArrangeWide(nil); err != nil { // Reset.
 		t.Fatal(err)
 	}
-	if got := joinLayout(m.wideLayout()); got != "outages|path|chart,servers|way,best|played" {
+	if got := joinLayout(m.wideLayout()); got != "outages|path|map|chart,servers|best,played" {
 		t.Errorf("after a reset Wide doesn't follow Standard: %s", got)
 	}
 	// Standard gets the order Wide already has: from here on Wide follows again.
 	if err := m.ArrangeWide(splitLayout(own)); err != nil {
 		t.Fatal(err)
 	}
-	for _, rows := range []string{"chart|servers|path|way|best|played|outages", "outages|chart|servers|path|way|best|played"} {
+	for _, rows := range []string{"chart|servers|path|map|best|played|outages", "outages|chart|servers|path|map|best|played"} {
 		if err := m.Arrange(splitLayout(rows)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := joinLayout(m.wideLayout()); got != "outages,chart|servers|path|way,best|played" {
+	if got := joinLayout(m.wideLayout()); got != "outages,chart|servers|path|map|best,played" {
 		t.Errorf("Wide is stuck at an old layout: %s", got)
 	}
 	// The rows Wide would have anyway aren't saved, so it goes on following.

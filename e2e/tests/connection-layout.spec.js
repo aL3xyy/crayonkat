@@ -2,7 +2,7 @@
 // end: what counts is what the app saved, not only what the page shows.
 const { test, expect } = require('@playwright/test');
 
-const usual = ['path', 'chart', 'servers', 'way', 'best', 'played', 'outages'];
+const usual = ['path', 'map', 'chart', 'servers', 'best', 'played', 'outages'];
 
 // The cards in the order the page has them in the document.
 async function order(page) {
@@ -22,12 +22,12 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('the arrow keys move a card, and it stays there after a reload', async ({ page }) => {
-  await page.getByRole('button', { name: 'Move Route' }).focus();
+  await page.getByRole('button', { name: 'Move Route', exact: true }).focus();
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('#say')).toContainText('Route: row 2');
 
   await page.reload();
-  expect(await order(page)).toEqual(['chart', 'path', 'servers', 'way', 'best', 'played', 'outages']);
+  expect(await order(page)).toEqual(['map', 'chart', 'path', 'servers', 'best', 'played', 'outages']);
 });
 
 test('a card dragged by its grip above the first one stays first after a reload', async ({ page }) => {
@@ -52,7 +52,7 @@ test('Reset layout brings the usual layout back, also after a reload', async ({ 
 
   // First a saved layout that isn't the usual one. Without that, the last
   // reload would pass even if nothing got saved at all.
-  await page.getByRole('button', { name: 'Move Route' }).focus();
+  await page.getByRole('button', { name: 'Move Route', exact: true }).focus();
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('#say')).toContainText('Route: row 2');
   await expect(reset).toBeEnabled(); // The page's script turns it on right away...
@@ -92,7 +92,7 @@ async function pullTo(page, name, x, hold) {
 const saved = (page) => page.waitForResponse((r) => r.url().endsWith('/admin/connection/layout'));
 
 test('the edge between two cards moves both, with a limit, and stays after a reload', async ({ page }) => {
-  await arranged(page, 'path|chart,servers|played,outages|way|best');
+  await arranged(page, 'path|chart,servers|played,outages|best');
   const cards = await page.locator('#cards').boundingBox();
   const save = saved(page);
   await pullTo(page, 'chart', cards.x + cards.width * 0.6);
@@ -118,7 +118,7 @@ test('the edge between two cards moves both, with a limit, and stays after a rel
 });
 
 test('a card pulled over the whole row sends the other one below, and makes room again', async ({ page }) => {
-  await arranged(page, 'path|chart,servers|played|outages|way|best');
+  await arranged(page, 'path|chart,servers|played|outages|best');
   const cards = await page.locator('#cards').boundingBox();
   await pullTo(page, 'chart', cards.x + cards.width - 20, true);
   expect((await box(page, 'chart')).width).toBe(Math.round(cards.width));
@@ -134,7 +134,7 @@ test('a card pulled over the whole row sends the other one below, and makes room
 });
 
 test('a card dropped on one of a pair swaps places with it, and nothing gets longer', async ({ page }) => {
-  await arranged(page, 'path|chart,servers|played,outages|way|best');
+  await arranged(page, 'path|chart,servers|played,outages|best');
   const was = { chart: await box(page, 'chart'), outages: await box(page, 'outages'), servers: await box(page, 'servers') };
   const grip = await part(page, 'chart').locator('.part-h').boundingBox();
   const save = saved(page);
@@ -147,12 +147,12 @@ test('a card dropped on one of a pair swaps places with it, and nothing gets lon
   await page.mouse.up();
   await (await save).finished();
   await page.reload();
-  expect(await order(page)).toEqual(['path', 'outages', 'servers', 'played', 'chart', 'way', 'best']);
+  expect(await order(page)).toEqual(['path', 'outages', 'servers', 'played', 'chart', 'best', 'map']);
   for (const name of ['chart', 'outages', 'servers', 'played']) expect((await box(page, name)).width, name).toBe(was.chart.width);
 });
 
 test('the arrow keys change the width too', async ({ page }) => {
-  await arranged(page, 'path|chart,servers|played|outages|way|best');
+  await arranged(page, 'path|chart,servers|played|outages|best');
   const handle = page.getByRole('separator', { name: 'Width of Ping chart' });
   await handle.focus();
   await page.keyboard.press('ArrowRight');
@@ -168,9 +168,9 @@ test('the arrow keys change the width too', async ({ page }) => {
 test('everything in a card fits at its narrowest', async ({ page }) => {
   for (const id of ['cs2-bom2', 'cs2-sgp']) await page.request.post('/admin/connection/servers', { form: { do: 'add', id }, maxRedirects: 0 });
   await page.request.post('/admin/connection/servers', { form: { do: 'pick', id: 'cs2-bom2' }, maxRedirects: 0 });
-  for (const rows of ['chart:20,servers|way:20,best|played:20,path|outages', 'servers:20,chart|best:20,way|path:20,played|outages', 'outages:20,path|chart|servers|way|best|played']) {
+  for (const rows of ['chart:20,servers|map:20,best|played:20,path|outages', 'servers:20,chart|best:20,map|path:20,played|outages', 'outages:20,path|chart|servers|best|played']) {
     await arranged(page, rows);
-    await expect(part(page, 'way')).toBeVisible();
+    await expect(part(page, 'map')).toBeVisible();
     const bad = await page.evaluate(async () => {
       for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
       const out = [];
@@ -178,7 +178,7 @@ test('everything in a card fits at its narrowest', async ({ page }) => {
         const c = p.getBoundingClientRect();
         for (const el of p.querySelectorAll('*')) {
           const r = el.getBoundingClientRect();
-          if (!r.width || !r.height || el.closest('svg,canvas,.part-h,.part-w,[popover],[aria-hidden=true]')) continue;
+          if (!r.width || !r.height || el.closest('svg,canvas,.part-h,.part-w,.rmap-m,.rmap-s,[popover],[aria-hidden=true]')) continue;
           if (r.right > c.right + 1 || r.left < c.left - 1) out.push(`${p.dataset.part}: ${el.tagName}.${el.className} sticks out`);
         }
       }
@@ -197,20 +197,20 @@ const overlaps = (page) => page.evaluate(() => {
 });
 
 test('a hidden card between two pairs does not let them overlap', async ({ page }) => {
-  await arranged(page, 'path|chart,servers|way|played,outages|best');
-  await expect(part(page, 'way')).toBeHidden();
+  await arranged(page, 'path|chart,servers|map|played,outages|best');
+  await expect(part(page, 'map')).toBeHidden();
   const cards = await page.locator('#cards').boundingBox();
   await pullTo(page, 'chart', cards.x + cards.width * 0.65);
   expect((await box(page, 'played')).width).toBe((await box(page, 'chart')).width);
   expect(await overlaps(page)).toEqual([]);
   // Also if both splits were saved that way before.
-  await arranged(page, 'path|chart:65,servers|way|played,outages|best');
+  await arranged(page, 'path|chart:65,servers|map|played,outages|best');
   expect(await overlaps(page)).toEqual([]);
 });
 
 test('a card whose neighbour is hidden changes its width and pulls no other card in', async ({ page }) => {
-  await arranged(page, 'path|chart,servers|way,best|played,outages');
-  await expect(part(page, 'way')).toBeHidden();
+  await arranged(page, 'path|chart,servers|map,best|played,outages');
+  await expect(part(page, 'map')).toBeHidden();
   await expect(page.locator('#best')).not.toBeEmpty();
   const before = await order(page), best = await box(page, 'best'), handle = part(page, 'best').locator('.part-w');
   const grow = (await part(page, 'best').getAttribute('data-edge')) === 'right' ? 'ArrowRight' : 'ArrowLeft';
@@ -223,7 +223,7 @@ test('a card whose neighbour is hidden changes its width and pulls no other card
 
 test('the narrowest width stays after a reload on a large screen too', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('ck-layout', 'wide'));
-  await page.request.post('/admin/connection/layout', { form: { rows: 'path|chart,servers|played,outages|way|best', wide: '1' }, maxRedirects: 0 });
+  await page.request.post('/admin/connection/layout', { form: { rows: 'path|chart,servers|played,outages|best', wide: '1' }, maxRedirects: 0 });
   await page.setViewportSize({ width: 2560, height: 1400 });
   await page.reload();
   const cards = await page.locator('#cards').boundingBox();
@@ -237,7 +237,7 @@ test('the narrowest width stays after a reload on a large screen too', async ({ 
 });
 
 test('fast arrow presses count in full, also during the animation', async ({ page }) => {
-  await arranged(page, 'path|chart,servers|played|outages|way|best');
+  await arranged(page, 'path|chart,servers|played|outages|best');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const handle = page.getByRole('separator', { name: 'Width of Ping chart' });
   await handle.focus();
@@ -248,7 +248,7 @@ test('fast arrow presses count in full, also during the animation', async ({ pag
 });
 
 test('a card next to a hidden one stays on its side when it gets narrower', async ({ page }) => {
-  await arranged(page, 'path|chart,servers|way,best|played,outages');
+  await arranged(page, 'path|chart,servers|map,best|played,outages');
   // The list gets so long when it's narrow that its column is the taller one.
   await page.addStyleTag({ content: '[data-part=chart]>.card{min-height:600px}@container (max-width:480px){[data-part=servers]>.card{min-height:800px}}' });
   await expect(page.locator('#best')).not.toBeEmpty();

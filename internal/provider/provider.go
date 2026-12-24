@@ -156,15 +156,33 @@ func lookUp(ctx context.Context, source string) (string, error) {
 	if !addr.Is4() {
 		return "", errors.New("no IPv4 address in the answer")
 	}
-	ip := addr.As4()
-	owner, err := txt(ctx, source, fmt.Sprintf("0.%d.%d.%d.origin.asn.cymru.com", ip[2], ip[1], ip[0]))
+	number, _, err := origin(ctx, source, addr)
 	if err != nil {
 		return "", err
 	}
-	number, _, _ := strings.Cut(owner, " ") // A few networks have two.
-	if number == "" || strings.Trim(number, "0123456789") != "" {
-		return "", errors.New("odd answer about the network")
+	return nameOf(ctx, source, number)
+}
+
+// origin is the number of the network an address belongs to, and its part of it.
+func origin(ctx context.Context, source string, addr netip.Addr) (number, prefix string, err error) {
+	ip := addr.As4()
+	owner, err := txt(ctx, source, fmt.Sprintf("0.%d.%d.%d.origin.asn.cymru.com", ip[2], ip[1], ip[0]))
+	if err != nil {
+		return "", "", err
 	}
+	number, _, _ = strings.Cut(owner, " ") // A few networks have two.
+	if number == "" || strings.Trim(number, "0123456789") != "" {
+		return "", "", errors.New("odd answer about the network")
+	}
+	if parts := strings.Split(owner, "|"); len(parts) > 1 {
+		if p, err := netip.ParsePrefix(strings.TrimSpace(parts[1])); err == nil {
+			prefix = p.String()
+		}
+	}
+	return number, prefix, nil
+}
+
+func nameOf(ctx context.Context, source, number string) (string, error) {
 	if name := known[number]; name != "" {
 		return name, nil
 	}
@@ -174,18 +192,18 @@ func lookUp(ctx context.Context, source string) (string, error) {
 	}
 	name := clean(about)
 	if name == "" {
-		return "", errors.New("the network has no name")
+		return "", errNothing
 	}
 	return name, nil
 }
 
 // known are providers whose registered name nobody uses.
 var known = map[string]string{
-	"55836": "Jio", "24560": "Airtel", "45609": "Airtel", "9829": "BSNL", "24309": "ACT Fibernet", "17488": "Hathway",
+	"55836": "Jio", "64049": "Jio", "24560": "Airtel", "45609": "Airtel", "9829": "BSNL", "24309": "ACT Fibernet", "17488": "Hathway",
 }
 
 // companyWords end the part of a name that people know.
-var companyWords = []string{"limited", "ltd", "pvt", "private", "llc", "inc", "ag", "gmbh", "sas", "plc", "corp", "corporation", "bv", "as"}
+var companyWords = []string{"limited", "ltd", "pvt", "private", "pte", "llc", "fz-llc", "inc", "ag", "gmbh", "sas", "plc", "corp", "corporation", "bv", "as"}
 
 // clean turns "7922 | US | arin | 1997-02-14 | COMCAST-7922 - Comcast Cable
 // Communications, LLC, US" into "Comcast Cable Communications".
@@ -211,6 +229,8 @@ func clean(about string) string {
 	return name
 }
 
+var errNothing = errors.New("nothing known about this network")
+
 // txt looks up a TXT record over HTTPS.
 func txt(ctx context.Context, source, name string) (string, error) {
 	data, err := get(ctx, http.DefaultClient, source+"/dns-query?type=TXT&name="+url.QueryEscape(name))
@@ -231,7 +251,7 @@ func txt(ctx context.Context, source, name string) (string, error) {
 			return strings.Trim(a.Data, `"`), nil
 		}
 	}
-	return "", errors.New("nothing known about this network")
+	return "", errNothing
 }
 
 func get(ctx context.Context, client *http.Client, address string) ([]byte, error) {

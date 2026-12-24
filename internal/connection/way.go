@@ -36,6 +36,9 @@ const (
 	atATime   = 10
 	wayRounds = 2
 	wayFor    = 25 * time.Second
+	// moreProbes is how often a router that answered is asked again, only with
+	// the button. It answers when it has time, so the fastest one counts.
+	moreProbes = 2
 	// wayAgain is how many seconds pass until a spike has the way checked again.
 	wayAgain = 600
 )
@@ -59,8 +62,8 @@ type Way struct {
 
 // Router is one on the way. Without an answer it's empty, many never do.
 type Router struct {
-	Address netip.Addr
-	Ping    time.Duration
+	Address netip.Addr    `json:"address,omitzero"`
+	Ping    time.Duration `json:"ping,omitzero"`
 }
 
 // Detour says if there's a much shorter way to the same city.
@@ -69,19 +72,29 @@ func (w Way) Detour() bool {
 	return w.Ping > 0 && w.NearPing > 0 && extra >= detourBy && float64(extra) >= detourShare*float64(w.NearPing)
 }
 
-// Detour is what a session remembers about one.
+// Detour is what a session remembers about one. Up to version 0.8 that was
+// only the two pings. It has the routers and not their cities: those are looked
+// up when someone opens the page.
 type Detour struct {
-	Ping     time.Duration `json:"ping,omitzero"`
+	Ping     time.Duration `json:"ping,omitzero"`      // 0 if there was none.
 	NearPing time.Duration `json:"near_ping,omitzero"` // What another server in the same city had.
+
+	At          time.Time  `json:"at,omitzero"`
+	Address     netip.Addr `json:"address,omitzero"`
+	NearAddress netip.Addr `json:"near_address,omitzero"`
+	Routers     []Router   `json:"routers,omitempty"`
+	Arrived     bool       `json:"arrived,omitzero"`
+	Tunnel      bool       `json:"tunnel,omitzero"` // It was the route of a VPN.
 }
 
 // ErrNotWatched means the server isn't in the list anymore.
 var ErrNotWatched = errors.New("this server isn't being measured")
 
 // CheckWay looks for a detour to a server in the list and remembers the
-// result. It takes about 10 seconds, and up to 25 if little
-// answers.
-func (w *Watch) CheckWay(ctx context.Context, id string) error {
+// result. It takes about 10 seconds, and up to 25 if little answers. Only a
+// full one sends more than it needs for a detour: the others start by
+// themselves, maybe while someone plays.
+func (w *Watch) CheckWay(ctx context.Context, id string, full bool) error {
 	select {
 	case w.trying <- struct{}{}: // The checkup fills the line, that would look like a detour.
 		defer func() { <-w.trying }()
@@ -114,6 +127,11 @@ func (w *Watch) CheckWay(ctx context.Context, id string) error {
 	if err := cmp.Or(err, ctx.Err()); err != nil {
 		return err
 	}
+	if full {
+		if err := w.probeAgain(ctx, way.Address, way.Routers); err != nil {
+			return err
+		}
+	}
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -123,7 +141,8 @@ func (w *Watch) CheckWay(ctx context.Context, id string) error {
 	way.Checked = w.now()
 	w.ways[id] = way
 	if way.Detour() && w.playing.server == id {
-		w.playing.detour = Detour{way.Ping, way.NearPing}
+		w.playing.detour = Detour{Ping: way.Ping, NearPing: way.NearPing, At: way.Checked, Address: way.Address, NearAddress: way.NearAddress,
+			Routers: way.Routers, Arrived: way.Arrived, Tunnel: w.tunnel}
 	}
 	return nil
 }
@@ -272,7 +291,7 @@ func (w *Watch) trace(ctx context.Context, addr netip.Addr, quiet time.Duration,
 					r, err := pingers[i].PingRouter(addr, uint8(n+1), answerWithin)
 					switch {
 					case err == nil:
-						found[n] = Router{r.From, r.RTT}
+						found[n] = Router{Address: r.From, Ping: r.RTT}
 					case err != nil && !errors.Is(err, ping.ErrNoAnswer) && !errors.Is(err, ping.ErrNoNetwork):
 						errs[i] = err
 					}
@@ -296,6 +315,46 @@ func (w *Watch) trace(ctx context.Context, addr netip.Addr, quiet time.Duration,
 	return found[:end], arrived, nil
 }
 
+// probeAgain asks the routers that answered a few more times and keeps the
+// fastest ping of each. If time runs out, the ones it has are good enough.
+func (w *Watch) probeAgain(ctx context.Context, addr netip.Addr, routers []Router) error {
+	for range moreProbes {
+		for first := 0; first < len(routers); first += atATime {
+			list := routers[first:min(first+atATime, len(routers))]
+			errs := make([]error, len(list))
+			var wg sync.WaitGroup
+			for i := range list {
+				if r := &list[i]; r.Address.IsValid() {
+					wg.Go(func() { errs[i] = w.probeOnce(addr, first+i, time.Duration(i)*10*time.Millisecond, r) })
+				}
+			}
+			wg.Wait()
+			if err := errors.Join(errs...); err != nil || ctx.Err() != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (w *Watch) probeOnce(addr netip.Addr, n int, after time.Duration, router *Router) error {
+	p, err := w.open()
+	if err != nil {
+		return err
+	}
+	defer p.Close()
+	time.Sleep(after) // Not as a burst.
+	r, err := p.PingRouter(addr, uint8(n+1), answerWithin)
+	if err != nil && !errors.Is(err, ping.ErrNoAnswer) && !errors.Is(err, ping.ErrNoNetwork) {
+		return err
+	}
+	// Providers spread the traffic, so this time it can be the one next to it.
+	if err == nil && r.From == router.Address {
+		router.Ping = min(router.Ping, r.RTT)
+	}
+	return nil
+}
+
 // wayDue returns the server of the game that runs now if it's time to check
 // the way to it: once per session, and again after new spikes.
 func (w *Watch) wayDue() string {
@@ -309,9 +368,9 @@ func (w *Watch) wayDue() string {
 	return p.server
 }
 
-// checkWayOf is CheckWay for the game that runs.
+// checkWayOf checks the way to the server of the game that runs.
 func (w *Watch) checkWayOf(ctx context.Context, id string) {
-	err := w.CheckWay(ctx, id)
+	err := w.CheckWay(ctx, id, false)
 	switch {
 	case err == nil:
 	case ctx.Err() != nil, errors.Is(err, ErrBusy), errors.Is(err, ErrNotWatched):

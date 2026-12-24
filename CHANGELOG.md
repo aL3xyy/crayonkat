@@ -2,6 +2,20 @@
 
 The points of a version show up in the update popup, so keep them short, in plain words and without formatting.
 
+## v0.9.0
+
+- Added a route map to the Connection page: it shows the path to your game server on a world map, with the cities your traffic goes through and the live ping
+- Added how sure each location on the route map is, and the evidence for it when you select it
+- Added a check that pings the routers on your way from other cities to verify where they are
+- Added a second line on the map for the faster server when your traffic takes a detour
+- Added the packet loss to your game server over the last 10 minutes
+- Added automatic route checks: when a game starts, after new spikes in your ping, and when you select a server for the first time
+- Added a list of your last 5 games with a detour, with the full route of each one, which you can show on the map again
+- Added the flag of each country and colors for the confidence to the route
+- Added arrows to reach all of your game servers above the map in a narrow window
+- Improved the list of games you played, which now shows the last 5 and up to 10 with Show more. Older games are deleted
+- Improved the detour check, which is now part of the route map instead of a card of its own
+
 ## v0.8.0
 
 - Added servers for ten more games: Apex Legends, ARC Raiders, Battlefield 6, Delta Force, Dota 2, EA FC, Escape from Tarkov, League of Legends, Overwatch and Rocket League

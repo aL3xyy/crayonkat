@@ -50,6 +50,6 @@ Thumbs.db
 
 # Browser tests: packages, the test app's data folder, and results
 /e2e/node_modules/
-/e2e/.run/
+/e2e/.run*/
 /e2e/test-results/
 /e2e/playwright-report/

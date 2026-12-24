@@ -56,7 +56,7 @@ func TestCheckWay(t *testing.T) {
 		})
 		time.Sleep(20 * time.Second)
 		start := time.Now()
-		if err := w.CheckWay(t.Context(), "cs2-mumbai"); err != nil {
+		if err := w.CheckWay(t.Context(), "cs2-mumbai", true); err != nil {
 			t.Fatal(err)
 		}
 		if took := time.Since(start); took > 14*time.Second {
@@ -78,7 +78,7 @@ func TestCheckWay(t *testing.T) {
 		if lost := w.Status().Game.Numbers.Lost; lost != 0 {
 			t.Errorf("%d normal pings got lost", lost)
 		}
-		if err := w.CheckWay(t.Context(), "cs2-singapore"); !errors.Is(err, ErrNotWatched) {
+		if err := w.CheckWay(t.Context(), "cs2-singapore", true); !errors.Is(err, ErrNotWatched) {
 			t.Errorf("one that isn't in the list: %v", err)
 		}
 		// Another network has other ways.
@@ -101,7 +101,7 @@ func TestCheckWayBackAgain(t *testing.T) {
 				time.Sleep(after)
 				n.set(func() { clear(n.dead) })
 			}()
-			if err := w.CheckWay(t.Context(), "cs2-mumbai"); err != nil {
+			if err := w.CheckWay(t.Context(), "cs2-mumbai", true); err != nil {
 				t.Fatal(err)
 			}
 			got := w.Status().Way
@@ -122,7 +122,7 @@ func TestCheckWaySlowest(t *testing.T) {
 		n.set(func() { n.way, n.dead[mumbai2] = make([]netip.Addr, maxRouters-1), true })
 		time.Sleep(2 * time.Second)
 		start := time.Now()
-		if err := w.CheckWay(t.Context(), "cs2-mumbai"); err != nil {
+		if err := w.CheckWay(t.Context(), "cs2-mumbai", true); err != nil {
 			t.Errorf("after %v: %v", time.Since(start), err)
 		}
 	})
@@ -132,7 +132,7 @@ func TestCheckWaySilent(t *testing.T) {
 	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
 		n.set(func() { n.way, n.dead[mumbai] = []netip.Addr{homeRouter, {}, fifthRouter, {}}, true })
 		time.Sleep(2 * time.Second)
-		if err := w.CheckWay(t.Context(), "cs2-mumbai"); err != nil {
+		if err := w.CheckWay(t.Context(), "cs2-mumbai", true); err != nil {
 			t.Fatal(err)
 		}
 		got := w.Status().Way
@@ -171,8 +171,13 @@ func TestWayWhilePlaying(t *testing.T) {
 		n.play()
 		time.Sleep(20 * time.Second)
 		got := h.ended()
-		if want := (Detour{100 * time.Millisecond, 20 * time.Millisecond}); len(got) != 1 || got[0].Detour != want || got[0].Lost != 0 {
-			t.Errorf("sessions = %+v", got)
+		if len(got) != 1 || got[0].Lost != 0 {
+			t.Fatalf("sessions = %+v", got)
+		}
+		// With the route, so the page can show later where it went.
+		d := got[0].Detour
+		if d.Ping != 100*time.Millisecond || d.NearPing != 20*time.Millisecond || d.Address != mumbai || d.NearAddress != mumbai2 || d.At.IsZero() || d.Tunnel || len(d.Routers) == 0 {
+			t.Errorf("detour = %+v", d)
 		}
 	})
 }
@@ -219,7 +224,7 @@ func TestWayLostAnswer(t *testing.T) {
 		onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
 			n.set(func() { n.way = slices.Repeat([]netip.Addr{secondRouter}, 10); n.loseTrace = lose + 1 })
 			time.Sleep(2 * time.Second)
-			if err := w.CheckWay(t.Context(), "cs2-mumbai"); err != nil {
+			if err := w.CheckWay(t.Context(), "cs2-mumbai", true); err != nil {
 				t.Fatal(err)
 			}
 			if got := w.Status().Way; len(got.Routers) != 10 || !got.Arrived {
@@ -262,11 +267,51 @@ func TestCheckWayTunnelTurnedOn(t *testing.T) {
 			time.Sleep(time.Second)
 			n.set(func() { n.tunnel = true })
 		}()
-		if err := w.CheckWay(t.Context(), "cs2-mumbai"); !errors.Is(err, ErrNotWatched) {
+		if err := w.CheckWay(t.Context(), "cs2-mumbai", true); !errors.Is(err, ErrNotWatched) {
 			t.Errorf("err = %v", err)
 		}
 		if got := w.Status().Way; !got.Checked.IsZero() {
 			t.Errorf("kept the way from before the tunnel: %+v", got)
+		}
+	})
+}
+
+// Only the button sends more than one probe. The checks that start by themselves
+// run while someone plays.
+func TestCheckWayProbes(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		n.set(func() {
+			n.way = []netip.Addr{homeRouter, secondRouter, {}, fifthRouter, {}}
+			n.routerTook = []time.Duration{9 * time.Millisecond, 3 * time.Millisecond, 5 * time.Millisecond}
+		})
+		time.Sleep(2 * time.Second)
+		if err := w.CheckWay(t.Context(), "cs2-mumbai", false); err != nil {
+			t.Fatal(err)
+		}
+		small := n.routerSaid
+		if err := w.CheckWay(t.Context(), "cs2-mumbai", true); err != nil {
+			t.Fatal(err)
+		}
+		if more := n.routerSaid - small - small; more != moreProbes {
+			t.Errorf("%d probes more than the small check", more)
+		}
+		if got := w.Status().Way.Routers; got[3] != (Router{Address: fifthRouter, Ping: 3 * time.Millisecond}) {
+			t.Errorf("with the button: %+v", got[3])
+		}
+	})
+}
+
+// The map shows the loss of 10 minutes, 30 seconds say too little.
+func TestStatusLoss(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		time.Sleep(20 * time.Second)
+		n.set(func() { n.dead[mumbai] = true })
+		time.Sleep(20 * time.Second)
+		n.set(func() { clear(n.dead) })
+		time.Sleep(5 * time.Minute)
+		got := w.Status()
+		if got.Game.Numbers.Lost != 0 || got.Long.Lost < 15 || got.Long.Lost > 25 || got.Long.Measured < 300 {
+			t.Errorf("30 seconds: %+v, 10 minutes: %+v", got.Game.Numbers, got.Long)
 		}
 	})
 }

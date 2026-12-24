@@ -11,8 +11,16 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/ping"
 )
 
-// keepNetGames is as long as for the outages. A few a day is nothing.
-const keepNetGames = 366 * 24 * time.Hour
+const (
+	// KeepNetGames is how many games are kept. A new one replaces the oldest:
+	// people look at the last few, and a longer list only gets in the way.
+	KeepNetGames = 10
+	// KeepDetours is how many games with a detour are kept, also after there
+	// were KeepNetGames others.
+	KeepDetours = 5
+	// keepNetGamesFor is as long as for the outages.
+	keepNetGamesFor = 366 * 24 * time.Hour
+)
 
 // NetGame saves the time a game was open, or what's new about it: the start
 // says which one it is. It never waits for the disk.
@@ -30,7 +38,7 @@ func (c netGame) save(ctx context.Context, tx *changeTx) error {
 		return err
 	}
 	detour := ""
-	if c.Detour != (connection.Detour{}) {
+	if c.Detour.Ping > 0 {
 		data, err := json.Marshal(c.Detour)
 		if err != nil {
 			return err
@@ -50,23 +58,35 @@ func (c netGame) save(ctx context.Context, tx *changeTx) error {
 }
 
 func cleanNetGames(ctx context.Context, tx *sql.Tx, now time.Time) error {
-	_, err := tx.ExecContext(ctx, `DELETE FROM net_games WHERE ended_at < ?`, now.Add(-keepNetGames).Unix())
+	_, err := tx.ExecContext(ctx, `DELETE FROM net_games WHERE ended_at < ?
+		OR started_at NOT IN (SELECT started_at FROM net_games ORDER BY started_at DESC LIMIT ?)
+		AND started_at NOT IN (SELECT started_at FROM net_games WHERE detour <> '' ORDER BY started_at DESC LIMIT ?)`,
+		now.Add(-keepNetGamesFor).Unix(), KeepNetGames, KeepDetours)
 	return err
 }
 
-// NetGames returns the times a game was open that started after since, newest
-// first. The lowest ping isn't saved.
+// NetGames returns the last times a game was open that started after since,
+// newest first. The lowest ping isn't saved.
 func (d *DB) NetGames(ctx context.Context, since time.Time) ([]connection.Session, error) {
-	out, err := d.netGames(ctx, since)
+	out, err := d.netGames(ctx, since, "", KeepNetGames)
 	if err != nil {
 		return nil, fmt.Errorf("read games: %w", err)
 	}
 	return out, nil
 }
 
-func (d *DB) netGames(ctx context.Context, since time.Time) ([]connection.Session, error) {
+// Detours returns the same, only for the games with a detour.
+func (d *DB) Detours(ctx context.Context, since time.Time) ([]connection.Session, error) {
+	out, err := d.netGames(ctx, since, "AND detour <> ''", KeepDetours)
+	if err != nil {
+		return nil, fmt.Errorf("read detours: %w", err)
+	}
+	return out, nil
+}
+
+func (d *DB) netGames(ctx context.Context, since time.Time, only string, most int) ([]connection.Session, error) {
 	rows, err := d.sql.QueryContext(ctx, `SELECT started_at, ended_at, state, game, server, link, sent, lost, avg_us, worst_us, jitter_us, spikes, causes, detour
-		FROM net_games WHERE started_at >= ? ORDER BY started_at DESC`, since.Unix())
+		FROM net_games WHERE started_at >= ? `+only+` ORDER BY started_at DESC LIMIT ?`, since.Unix(), most)
 	if err != nil {
 		return nil, err
 	}

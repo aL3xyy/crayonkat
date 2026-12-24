@@ -35,27 +35,22 @@ func TestWayCard(t *testing.T) {
 	if toWayCard(connection.Status{On: true}, now) != nil {
 		t.Error("a card without a server")
 	}
-	if c := card(connection.Way{}); c.Lead != "Not checked yet" || c.Checked != "" || c.Rows != nil || c.Bars != nil || c.Copy != "" {
+	if c := card(connection.Way{}); c.Lead != "Not checked yet" || c.Checked != "" || c.Copy != "" {
 		t.Errorf("before: %+v", c)
 	}
 	for _, tc := range []struct {
 		ping, near  int
 		lead, state string
-		note, help  string
-		bars        int
+		send        bool
 	}{
-		{138, 64, "Your route takes a detour", "degraded", "Another server in Dubai responds 74 ms faster", "send them these results", 2},
-		{66, 64, "No detour found", "up", "within the normal range", "", 2},
-		{30, 90, "No detour found", "up", "responds faster than the other server in Dubai", "", 2},
-		{66, 0, "No comparison available", "", "found no other server in Dubai to compare with", "", 0},
-		{0, 64, "The server did not respond", "", "try again in a few minutes", "", 0},
+		{138, 64, "Your route takes a detour", "degraded", true},
+		{66, 64, "No detour found", "up", false},
+		{30, 90, "No detour found", "up", false},
+		{66, 0, "No comparison available", "", false},
+		{0, 64, "The server did not respond", "", false},
 	} {
-		c := card(testWay(tc.ping, tc.near))
-		if c.Lead != tc.lead || c.State != tc.state || !strings.Contains(c.Note, tc.note) || c.Checked != "today, 3:00 PM" || len(c.Bars) != tc.bars {
+		if c := card(testWay(tc.ping, tc.near)); c.Lead != tc.lead || c.State != tc.state || c.Checked != "today, 3:00 PM" || c.Send != tc.send {
 			t.Errorf("%d and %d: %+v", tc.ping, tc.near, c)
-		}
-		if !strings.Contains(c.Help, tc.help) || (tc.help == "") != (c.Help == "") || c.Send != (tc.help != "") {
-			t.Errorf("%d and %d: help %q, send %v", tc.ping, tc.near, c.Help, c.Send)
 		}
 	}
 
@@ -67,10 +62,6 @@ func TestWayCard(t *testing.T) {
 	}
 
 	c := card(testWay(138, 64))
-	bars := []wayBar{{"CS2 Dubai", "Your game server", "138 ms", 100}, {"Another server in Dubai", "Run by Amazon", "64 ms", 46}}
-	if !slices.Equal(c.Bars, bars) {
-		t.Errorf("bars = %+v", c.Bars)
-	}
 	want := []wayRow{
 		{"1", "Your router", "192.168.1.1", "1.0 ms"},
 		{"2 to 3", "", "", ""},
@@ -78,8 +69,8 @@ func TestWayCard(t *testing.T) {
 		{"5", "", "", ""},
 		{"6", "CS2 Dubai", "203.0.113.1", "138 ms"},
 	}
-	if !slices.Equal(c.Rows, want) {
-		t.Errorf("rows = %+v", c.Rows)
+	if rows := wayRows(testWay(138, 64), false); !slices.Equal(rows, want) {
+		t.Errorf("rows = %+v", rows)
 	}
 	const text = `My traffic to Dubai appears to take a longer route than necessary.
 
@@ -102,33 +93,8 @@ Measured Dec 22, 2026, 3:00 PM (UTC+05:30) with CrayonKat`
 
 	// Through a VPN, the provider can't do anything about the route.
 	tunnel = true
-	if c := card(testWay(138, 64)); c.Send || !strings.Contains(c.Help, "VPN") || c.Rows[0].Where != "VPN" || strings.Contains(c.Copy, "router") || strings.Contains(c.Copy, "Could you") || !strings.Contains(c.Copy, "through a VPN") {
+	if c := card(testWay(138, 64)); c.Send || !strings.Contains(c.Copy, "1  VPN") || strings.Contains(c.Copy, "router") || strings.Contains(c.Copy, "Could you") || !strings.Contains(c.Copy, "through a VPN") {
 		t.Errorf("with a VPN: %+v", c)
-	}
-}
-
-// Nothing answered at all, so there's no route to point to.
-func TestWaySilent(t *testing.T) {
-	w := testWay(0, 0)
-	s := connection.Status{On: true, Way: w}
-	s.Game.Server = w.Server
-	if c := toWayCard(s, time.Now()); !strings.Contains(c.Note, "The full route below") {
-		t.Errorf("with a route: %q", c.Note)
-	}
-	s.Way.Routers = nil
-	if c := toWayCard(s, time.Now()); strings.Contains(c.Note, "below") || c.Rows != nil {
-		t.Errorf("without one: %q", c.Note)
-	}
-}
-
-// Many games' own servers can't be pinged. The card must not claim it did.
-func TestWayStandIn(t *testing.T) {
-	w := testWay(138, 64)
-	w.Server = servers.Server{ID: "apex-dubai", Game: "Apex Legends", City: "Dubai", StandIn: true, Host: "dynamodb.me-central-1.amazonaws.com"}
-	s := connection.Status{On: true, Way: w}
-	s.Game.Server = w.Server
-	if c := toWayCard(s, time.Now()); c.Bars[0].About != "Stands in for the game server" {
-		t.Errorf("about = %q", c.Bars[0].About)
 	}
 }
 
@@ -167,7 +133,7 @@ func TestWayOnPage(t *testing.T) {
 	c.status.Game.Server = c.status.Way.Server
 	h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Connection: c, Servers: &fakeServers{}})
 	body := do(h, "GET", "/admin/connection/live", nil).Body.String()
-	for _, want := range []string{"Your route takes a detour", "Another server in Dubai", "No response", `<th scope="col">IP address</th>`, `data-copy="My traffic to Dubai`, "Copy results for your provider", "Check again"} {
+	for _, want := range []string{"Your route takes a detour", "Another server in Dubai", "No response", `data-copy="My traffic to Dubai`, "Copy results for your provider", "Check again"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %q on the page", want)
 		}
@@ -175,7 +141,7 @@ func TestWayOnPage(t *testing.T) {
 	check := func() int {
 		return do(h, "POST", "/admin/connection/way", url.Values{"id": {"cs2-dxb"}}).Code
 	}
-	if code := check(); code != 303 || c.done[len(c.done)-1] != "way cs2-dxb" {
+	if code := check(); code != 303 || c.done[len(c.done)-1] != "way cs2-dxb true" {
 		t.Errorf("code %d, asked for %v", code, c.done)
 	}
 	for err, want := range map[error]int{connection.ErrBusy: 409, connection.ErrNotWatched: 409, connection.ErrUnknown: 500} {

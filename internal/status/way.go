@@ -13,27 +13,16 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/connection"
 )
 
-// This file is the card about the way to the picked game server.
+// This file is the result of the last check of the way to the picked game
+// server. The map shows it, see map.go.
 
 type wayCard struct {
-	ID, Game, Name string
-	Checked        string // "today, 3:04 PM", empty before the first check.
-	Lead           string
-	State          string // Of the lead: up, degraded or empty.
-	Note           string
-	Help           string   // What to do about it, empty if there's nothing.
-	Bars           []wayBar // Both pings side by side, empty if there's only one.
-	Rows           []wayRow
-	Tunnel         bool   // The route goes through a VPN.
-	Copy           string // The whole thing as text, for the provider.
-	Send           bool   // The provider should get it.
-	Set            string // Changes with every check and every other server.
-}
-
-type wayBar struct {
-	Name, About string
-	Ping        string
-	Share       int // Its length, in % of the longer one.
+	Checked string // "today, 3:04 PM", empty before the first check.
+	Lead    string
+	State   string // Of the lead: up, degraded or empty.
+	Copy    string // The whole thing as text, for the provider.
+	Send    bool   // The provider should get it.
+	Set     string // Changes with every check and every other server.
 }
 
 type wayRow struct {
@@ -55,56 +44,26 @@ func toWayCard(s connection.Status, now time.Time) *wayCard {
 	if server.ID == "" {
 		return nil
 	}
-	c := &wayCard{ID: server.ID, Game: server.Game, Name: server.Name(), Tunnel: s.Tunnel, Set: server.ID}
+	c := &wayCard{Set: server.ID}
 	if way.Checked.IsZero() {
 		c.Lead = "Not checked yet"
-		c.Note = "The check compares your ping to this server with other servers in " + server.City + ". It takes about 10 seconds."
 		return c
 	}
 	at := way.Checked.In(now.Location())
 	c.Checked = strings.NewReplacer("Today", "today", "Yesterday", "yesterday").Replace(outageTime(at, now))
 	c.Set += fmt.Sprint(" ", at.UnixNano(), c.Checked) // It says "today", and that changes at midnight.
-	c.Rows = wayRows(way, s.Tunnel)
 	switch {
 	case way.Ping == 0:
 		c.Lead = "The server did not respond"
-		c.Note = "The route can't be compared right now. Please try again in a few minutes."
-		if len(c.Rows) > 0 {
-			c.Note += " The full route below shows how far your traffic got."
-		}
 	case way.NearPing == 0:
 		c.Lead = "No comparison available"
-		c.Note = "CrayonKat found no other server in " + server.City + " to compare with, so it can't tell whether a faster route exists. This doesn't mean there is a problem."
 	case way.Detour():
 		c.Lead, c.State = "Your route takes a detour", "degraded"
-		c.Note = fmt.Sprintf("Another server in %s responds %s faster. Both are in the same city, so your ping could be lower.", server.City, shortTime(way.Ping-way.NearPing))
-		c.Help = "Your provider usually chooses the route. You can send them these results and ask them to check it."
-		c.Send = !s.Tunnel
-		if s.Tunnel {
-			c.Help = "Your traffic goes through a VPN or a traffic mode from the DNS page, which has its own route. Turn it off and check again to compare."
-		}
-	case way.Ping < way.NearPing:
-		c.Lead, c.State = "No detour found", "up"
-		c.Note = server.Name() + " responds faster than the other server in " + server.City + ", so nothing suggests that your traffic takes a longer path."
+		c.Send = !s.Tunnel // The provider can't change the route of a VPN.
 	default:
 		c.Lead, c.State = "No detour found", "up"
-		c.Note = "The difference between the two servers is within the normal range, so your traffic most likely takes a normal route."
 	}
-	if way.Ping > 0 && way.NearPing > 0 {
-		longest := max(way.Ping, way.NearPing)
-		bar := func(name, about string, ping time.Duration) wayBar {
-			return wayBar{name, about, shortTime(ping), int(ping * 100 / longest)}
-		}
-		about := "Your game server"
-		if server.StandIn {
-			about = "Stands in for the game server"
-		}
-		c.Bars = []wayBar{
-			bar(server.Name(), about, way.Ping),
-			bar("Another server in "+server.City, "Run by "+way.Near.Owner(), way.NearPing),
-		}
-	}
-	c.Copy = wayText(way, c.Rows, s.Tunnel, at)
+	c.Copy = wayText(way, wayRows(way, s.Tunnel), s.Tunnel, at)
 	return c
 }
 
@@ -206,7 +165,8 @@ func (a *admin) checkWay(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 28*time.Second)
 	defer cancel()
-	err := a.connection.CheckWay(ctx, r.PostFormValue("id"))
+	itself := r.PostFormValue("auto") == "1" // The page started it, not a click.
+	err := a.connection.CheckWay(ctx, r.PostFormValue("id"), !itself)
 	switch {
 	case r.Context().Err() != nil:
 		return
@@ -218,6 +178,7 @@ func (a *admin) checkWay(w http.ResponseWriter, r *http.Request) {
 		slog.Error("check the way to a game server", "err", err)
 		http.Error(w, "Something went wrong. Details are in CrayonKat's log.", http.StatusInternalServerError)
 	default:
+		a.lookUpRouters(a.connection.Status().Way, !itself) // The page doesn't wait for it.
 		http.Redirect(w, r, "/admin/connection", http.StatusSeeOther)
 	}
 }

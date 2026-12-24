@@ -30,14 +30,14 @@ func TestEveryGameHasALogo(t *testing.T) {
 	}
 }
 
-// In the box, in the table, in the picker and in the test window.
+// In the box, on the map, in the table, in the picker and in the test window.
 func TestLogoPlaces(t *testing.T) {
 	m, _, _ := newTestMonitors(t)
 	b := connection.Box{Server: servers.Server{ID: "valorant-mumbai", Game: "Valorant", City: "Mumbai area"}, State: connection.Good, Picked: true}
 	c := &fakeConnection{status: connection.Status{On: true, Servers: []connection.Box{b}, Game: b}}
 	h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Connection: c, Servers: &fakeServers{}})
 	body := do(h, "GET", "/admin/connection", nil).Body.String()
-	if got := strings.Count(body, string(logo("Valorant"))); got != 4 {
-		t.Errorf("%d times on the page, want 4", got)
+	if got := strings.Count(body, string(logo("Valorant"))); got != 5 {
+		t.Errorf("%d times on the page, want 5", got)
 	}
 }

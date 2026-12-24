@@ -1,0 +1,653 @@
+{{define "connection-map"}}<div id="map" data-set="{{if .Map}}on{{end}}">{{with .Map}}<section class="card rmap" aria-labelledby="map-t">
+  <div class="block-h"><div><h2 id="map-t">Route map<button type="button" class="why js-only" id="map-help" aria-label="How the route map works" title="How the route map works"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6M8 5v.1"/></svg></button></h2><p class="dim">Shows the path between you and your game server.</p></div>
+    <div class="rmap-a"><button type="button" class="btn btn-sm btn-ghost js-only" id="map-place">Your location</button><div id="map-check" data-set="{{.StepSet}}"><form method="post" action="/admin/connection/way"><button class="btn btn-sm btn-ghost" id="map-go" name="id" value="{{.ID}}">{{if .Checked}}Check again{{else}}Check route{{end}}</button></form></div></div></div>
+  <div class="rmap-sw"><button type="button" class="rmap-n back js-only" id="map-back" aria-label="Show previous servers" title="Previous servers" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg></button><div class="rmap-s" id="map-servers" data-set="{{.Set}}" role="group" aria-label="Game server">{{range .Chips}}
+    <form method="post" action="/admin/connection/servers"><input type="hidden" name="do" value="pick"><button class="rmap-c" id="map-pick-{{.ID}}" name="id" value="{{.ID}}" aria-pressed="{{.Picked}}">{{logo .Game}}<span><b>{{.City}}</b><small>{{.Note}}</small></span><em class="num {{pingColor .Ping}}" id="map-ping-{{.ID}}" data-live>{{units .Ping}}</em></button></form>{{end}}</div><button type="button" class="rmap-n js-only" id="map-next" aria-label="Show more servers" title="More servers" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg></button></div>
+  <div class="rmap-w js-only"><div class="rmap-m" id="map-m" tabindex="0" role="group" aria-label="Map. Use the arrow keys to move it, and plus and minus to zoom.">
+      <svg aria-hidden="true" preserveAspectRatio="none"><path class="rmap-grid" id="map-grid"/><path class="rmap-land" id="map-land" transform="scale(.1)"/><use href="#map-land" x="-3600"/><use href="#map-land" x="3600"/><path class="rmap-line fast" id="map-other"/><path class="rmap-line" id="map-line"/></svg><div id="map-pins"></div><i class="rmap-aim" aria-hidden="true"></i></div>
+    <div class="rmap-p" id="map-p"><p class="rmap-on" id="map-on" data-live>{{if .Playing}}<i></i>Playing {{.Game}} in {{.City}}{{else}}{{.Game}} {{.City}}{{end}}</p><p class="rmap-ping" id="map-now" data-live>{{if .Ping}}{{units .Ping}}{{else}}–{{end}}</p>
+      <p class="rmap-lead{{with .State}} kw-{{.}}{{end}}" id="map-lead" data-live>{{.Lead}}</p><p class="dim" id="map-note" data-live>{{.Note}}</p><p class="dim" id="map-loss" data-live title="Over the last 10 minutes">{{with .Loss}}Packet loss <b>{{.}}</b>{{end}}</p><button type="button" class="link rmap-do" id="map-do">What you can do</button><span id="map-send" data-live>{{if .Send}}<button type="button" class="link" data-copy="{{.Copy}}">Copy results for your provider</button>{{end}}</span><button type="button" class="link" id="map-put" hidden>Set your location to see your route</button></div>
+    <div class="rmap-p" id="map-was" role="status" hidden><p class="rmap-on"><span id="map-was-w"></span></p><p class="rmap-lead" id="map-was-t"></p><p class="dim" id="map-was-n"></p><button type="button" class="btn btn-sm btn-ghost" id="map-live">Back to current route</button></div>
+    <div class="rmap-p rmap-set" id="map-set" hidden><p><b id="map-ask">Where are you?</b></p><p class="dim" id="map-why"></p><p class="rmap-bad" id="map-bad" role="alert" hidden></p><button type="button" class="link" id="map-later">Not now</button><button type="button" class="link" id="map-forget">Find it automatically</button></div>
+    <div class="rmap-p rmap-h" id="map-hop" role="region" aria-labelledby="map-hop-t" tabindex="-1" hidden><button type="button" class="rmap-x" id="map-hop-x" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button><p class="dim" id="map-hop-n"></p><p id="map-hop-t"></p><p id="map-hop-l"></p><div id="map-hop-p" hidden><h3>Pinged from other cities</h3><p id="map-hop-s">Pinging this router from other cities to verify its location. This takes about 10 seconds.</p><ol id="map-hop-c"></ol></div><ul id="map-hop-w"></ul><dl id="map-hop-d"></dl><p class="rmap-o" id="map-hop-o"></p></div>
+    <div class="rmap-v" role="group" aria-label="Part of the map"><button type="button" id="map-all" aria-pressed="true">Whole route</button><button type="button" id="map-near" aria-pressed="false">Server region</button></div>
+    <div class="rmap-z"><button type="button" id="map-in" aria-label="Zoom in" title="Zoom in. You can also hold Ctrl and scroll."><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button><button type="button" id="map-out" aria-label="Zoom out" title="Zoom out. You can also hold Ctrl and scroll."><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button></div></div>
+  <ul class="rmap-k js-only" id="map-key" hidden><li><i class="sure"></i>Confirmed location</li><li><i class="est"></i>Estimated location</li><li><i class="low"></i>Rough estimate</li><li><i></i>Location unknown</li><li><i class="none"></i>No response</li></ul>
+  <ol class="rmap-r" id="map-stages" data-live>{{with .Stages}}{{range .}}<li{{if not .Ping}} class="none"{{end}} data-stage="{{.N}}"><b>{{.Name}}</b><span class="dim">{{or .Ping "No response"}}</span></li>{{end}}<li class="end"><b>{{$.Map.City}}</b><span class="dim">{{or $.Map.Ping "No response"}}</span></li>{{end}}</ol>
+  <div id="map-steps" data-set="{{.StepSet}}">{{if .Rows}}<details id="map-steps-d"><summary>Show all steps<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary>
+    {{template "map-table" .}}
+    <p class="dim">Select a location to see how CrayonKat knows it. No response is normal. Many routers ignore these requests but still pass your traffic on.</p><p class="dim">Checked {{.Checked}}. <button type="button" class="link js-only" data-copy="{{.Copy}}">Copy results</button></p></details>{{end}}</div>
+  <div id="map-past" data-set="{{.PastSet}}">{{if .Past}}<h3>Recent detours</h3><p class="dim">Your last 5 games with a detour. A new one replaces the oldest.</p>{{range .Past}}
+    <details class="past" id="{{.ID}}" data-name="{{.Name}}" data-when="{{.When}}"><summary>{{logo .Map.Game}}<span class="past-t"><b>{{.Name}}</b><small>{{if .Going}}<span class="playing">Playing now</span> · {{end}}{{.When}}</small></span><span class="past-w">{{range .Stops}}<span>{{flag .Code}}{{.City}}</span><i aria-hidden="true"></i>{{end}}<span>{{flag .Map.Code}}{{.Map.City}}</span></span><span class="past-n"><em class="num {{pingColor .Ping}}">{{units .Ping}}</em><small>Faster server: {{.Near}}</small></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary>
+      <p>{{if .Known}}{{.Map.Note}}{{else}}This game was played before CrayonKat saved the routes of detours, so only the pings are known.{{end}}</p>{{if .Known}}
+      <p class="past-b"><button type="button" class="btn btn-sm btn-ghost js-only" data-past="{{.ID}}">Show on map</button>{{if .Map.Send}}<button type="button" class="link js-only" data-copy="{{.Map.Copy}}">Copy results for your provider</button>{{end}}</p>
+      {{template "map-table" .Map}}<script type="application/json">{{.Map.Data}}</script>{{end}}</details>{{end}}{{end}}</div>
+  <script type="application/json" id="map-data" data-live>{{.Data}}</script>
+  <dialog class="card popup rmap-d" id="map-d" aria-labelledby="map-dh"><h2 id="map-dh">How the route map works</h2>
+    <h3>What you see</h3><p>The line connects you to the selected game server. A light travels to the server and back to show your ping. It moves slower than your real traffic so that you can follow it, and a higher ping takes longer.</p>
+    <h3>Where the map starts</h3><p>CrayonKat finds your approximate location through Cloudflare, based on your internet address. It can be a city nearby. Select Your location to correct it on the map. With a VPN it is not looked up, because it would be the location of the VPN.</p>
+    <h3>Which locations are exact</h3><p>Most routers do not reveal where they are, so CrayonKat compares several sources: the name of the router, measurements by RIPE NCC, a non-profit that measures the internet from many places, and your own ping. Then it asks Globalping, a free service, to ping the router from computers in the cities it could be in. A signal needs at least 1 ms for every 100 km there and back, so a reply in 1.5 ms means that the router is within about 150 km. A slow reply says nothing, because it has many possible reasons.</p><p><b>High</b> means that two independent sources agree. <b>Medium</b> means that one good source or a fast reply points to the city and your ping fits the distance. <b>Low</b> means that the location only comes from a measurement too far away, or from a router next to it with the same ping. Such a location can be wrong. High is green, Medium is yellow and Low is red. A location that your ping rules out is not shown. Select a dot to see the evidence.</p><p>Every location is a city, not an exact address. The small dots are routers without a known location. Many of them have a private IP address, which has no location anywhere. Their order is correct, but their position on the map is not. The line between the cities is only drawn.</p>
+    <h3>Who gets which data</h3><p>To locate the routers, CrayonKat sends their addresses to <a href="https://ipmap.ripe.net" target="_blank" rel="noopener noreferrer">RIPE NCC</a>, <a href="https://globalping.io" target="_blank" rel="noopener noreferrer">Globalping</a> and your DNS server. Cloudflare and Team Cymru get the first three parts of them, to find out which company runs each router. RIPE NCC, Globalping and Cloudflare also see your own IP address, like any website you open. The pings by Globalping are public: they show the address of the router, but not yours. Each router is only looked up once in 30 days, and the answers are saved on your PC.</p>
+    <h3>When a route is checked</h3><p>CrayonKat checks the route when a game starts, again after new spikes in the ping, and when you select a server here for the first time. The button checks it again whenever you want. When a game had a detour, its route is saved in the list below the map. It holds the last 5, so that you can compare them and show them on the map again.</p>
+    <h3>What a detour is</h3><p>CrayonKat compares your game server with another server in the same city. If the other server responds much faster, your traffic most likely takes a longer path. The map then shows a second, dashed line for the faster server. The path of that line is not known.</p>
+    <h3 id="map-tips">What you can do about a detour</h3><p>Your internet provider chooses the route, so it cannot be changed on your PC. You can copy the results and send them to your provider, who can check the route. With a VPN or a traffic mode from the DNS page, that service chooses the route, so turn it off and check again to compare. You can also try another connection, such as a phone hotspot, to see if its route is faster.</p>
+    <form method="dialog" class="popup-act"><button class="btn btn-primary">Done</button></form></dialog>
+</section>{{end}}</div>{{end}}
+
+{{define "map-table"}}<table><thead><tr><th scope="col">Step</th><th scope="col">Location</th><th scope="col">Confidence</th><th scope="col">Network</th><th scope="col">Ping</th></tr></thead><tbody>{{range .Rows}}<tr data-from="{{.From}}" data-to="{{.To}}"{{if not .Where}} class="none"{{end}}><td>{{.Step}}</td>{{if .Where}}<td><button type="button" class="link" id="map-step{{$.Key}}-{{.From}}" data-step="{{.From}}">{{flag .Code}}{{.Place}}</button></td><td>{{with .Level}}<span class="lvl {{.}}">{{.}}</span>{{end}}</td><td class="way-ip">{{.Network}}</td><td class="num">{{units .Ping}}</td>{{else}}<td colspan="4">No response</td>{{end}}</tr>{{end}}<tr data-goal><td>{{.Steps}}</td><td>{{flag .Code}}<b>{{.City}}</b></td><td></td><td>Game server</td><td class="num">{{units .CheckedPing}}</td></tr></tbody></table>{{end}}
+
+{{define "connection-map-style"}}<style>
+.rmap{--c:var(--calm);padding:20px}.rmap.slow{--c:var(--slow-b)}
+.rmap p{margin:0}
+.rmap .block-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px 18px}
+.rmap .block-h h2{display:flex;align-items:center;gap:6px}
+.rmap-a{display:flex;flex-wrap:wrap;gap:8px}
+.rmap-sw{position:relative;margin:14px 0}
+.rmap-n{position:absolute;top:0;bottom:0;right:-2px;z-index:1;display:grid;place-items:center end;width:76px;padding:0;border:0;background:linear-gradient(to left,var(--surface) 45%,transparent);color:var(--text);cursor:pointer}
+.rmap-n.back{right:auto;left:-2px;place-items:center start;background:linear-gradient(to right,var(--surface) 45%,transparent)}
+.rmap-n[hidden]{display:none}
+.rmap-n svg{box-sizing:border-box;width:36px;height:36px;padding:9px;border:1px solid var(--line);border-radius:50%;background:var(--tile);fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:background calc(.2s*var(--t))}
+.rmap-n:hover svg{background:var(--hover)}
+.flag{flex:none;display:inline-block;width:16px;height:16px;margin-right:7px;border-radius:50%;vertical-align:-3px}
+.lvl{display:inline-block;padding:0 10px;border-radius:99px;background:color-mix(in oklab,currentColor 13%,transparent);color:var(--calm);font-size:13px;line-height:22px}
+.lvl.Medium{color:var(--slow-t)}
+.lvl.Low{color:var(--down-t)}
+#map-past h3{margin:24px 0 0;font-size:15.5px;font-weight:500}
+#map-past>.dim{margin:2px 0 8px;font-size:13.5px}
+.rmap .past{border-top:1px solid var(--line)}
+.rmap .past summary{display:grid;grid-template-columns:30px minmax(0,1fr) minmax(0,1.5fr) auto 16px;gap:4px 14px;width:auto;min-height:62px;margin:0;padding:4px 8px;border-radius:14px}
+.rmap .past summary:hover{background:var(--hover)}
+.past .logo{width:26px;height:26px;justify-self:center}
+.past b{font-weight:500}
+.past small{display:block;color:var(--text-3);font-size:13px}
+.past-w{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:14px}
+.past-w span{display:inline-flex;align-items:center;white-space:nowrap}
+.past-w i{width:16px;height:2px;border-radius:1px;background:var(--slow-b)}
+.past-n{text-align:right}
+.past-n em{font-size:15px;font-style:normal}
+.rmap .past>:not(summary){margin-left:8px;margin-right:8px}
+.past table{width:calc(100% - 16px)!important}
+.rmap td .link{text-align:left}
+.past-b{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+#map-was .btn{margin-top:12px}
+.rmap-s{display:flex;gap:8px;padding:2px;overflow-x:auto;scrollbar-width:none}
+.rmap-s form{flex:none}
+.rmap-c{display:flex;align-items:center;gap:10px;padding:8px 16px 8px 10px;border:1px solid transparent;border-radius:14px;background:var(--tile);color:var(--text);font:inherit;text-align:left;cursor:pointer;transition:background calc(.2s*var(--t)),border-color calc(.2s*var(--t))}
+.rmap-c:hover{background:var(--hover)}
+.rmap-c[aria-pressed=true]{border-color:var(--edge)}
+.rmap-c .logo{width:28px;height:28px}
+.rmap-c :is(b,small){display:block;line-height:1.3}
+.rmap-c b{font-size:14.5px;font-weight:500}
+.rmap-c small{color:var(--text-3);font-size:12.5px}
+.rmap-c em{min-width:52px;margin-left:8px;text-align:right;font-size:15px;font-style:normal}
+.rmap-w{position:relative;border:1px solid var(--line);border-radius:var(--r-tile);overflow:hidden;background:light-dark(var(--surface),var(--well))}
+.rmap-m{position:relative;height:clamp(300px,48cqw,470px);overflow:clip;cursor:grab;touch-action:pan-y;user-select:none;outline-offset:-3px}
+.rmap-m.drag{cursor:grabbing}
+.placing .rmap-m{cursor:crosshair}
+.rmap-m svg{position:absolute;inset:0;width:100%;height:100%}
+.rmap-land{fill:var(--chip);stroke:var(--edge);stroke-opacity:.4;vector-effect:non-scaling-stroke}
+.rmap-grid{fill:none;stroke:var(--line);vector-effect:non-scaling-stroke}
+.rmap-line{fill:none;stroke:var(--c);stroke-width:2.5;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.rmap-line.open{stroke:var(--text-3);stroke-dasharray:1 7}
+.rmap-line.fast{--c:var(--calm);stroke-width:2;stroke-dasharray:2 7}
+.rmap-pin,.rmap-step,.rmap-dot{position:absolute;left:0;top:0;pointer-events:none}
+.rmap-pin>:is(i,u){position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:var(--c)}
+.rmap-pin>i{box-shadow:0 0 0 3px var(--surface);transition:transform calc(.2s*var(--t)) var(--ease)}
+.rmap-pin>u{opacity:0}
+.rmap-pin.you>:is(i,u){background:var(--text)}
+.rmap-pin.area>i{left:-22px;top:-22px;width:44px;height:44px;border:1.5px dashed var(--c);background:color-mix(in oklab,var(--c) 20%,transparent);box-shadow:none}
+.rmap-pin span{position:absolute;top:-13px;left:17px;padding:2px 10px;border:1px solid var(--line);border-radius:99px;background:var(--surface);font-size:13px;line-height:20px;white-space:nowrap}
+.rmap-pin.left span{left:auto;right:17px}
+.rmap-pin.area span{left:28px}
+.rmap-pin.area.left span{left:auto;right:28px}
+.rmap-pin.small{width:28px;height:28px;margin:-14px 0 0 -14px;padding:0;border:0;background:none;pointer-events:auto;cursor:pointer}
+.placing .rmap-pin.small{pointer-events:none}
+.rmap-pin.small>i{left:9px;top:9px;width:10px;height:10px;background:var(--text-3);box-shadow:0 0 0 2px var(--surface)}
+.rmap-pin.small span{top:1px;left:31px;opacity:0;transition:opacity calc(.15s*var(--t))}
+.rmap-pin.small:is(:hover,:focus-visible) span{opacity:1}
+/* The routers, all of them buttons that are easier to hit than they look. */
+.rmap-hop{width:24px;height:24px;margin:-12px 0 0 -12px;padding:0;border:0;background:none;color:inherit;font:inherit;pointer-events:auto;cursor:pointer}
+.placing .rmap-hop{pointer-events:none}
+.rmap-pin.via>i{left:6px;top:6px;box-sizing:border-box;width:12px;height:12px}
+.rmap-pin.via>u{display:none}
+.rmap-pin.via.est>i{border:2px solid var(--c);background:color-mix(in oklab,var(--c) 30%,var(--surface));box-shadow:0 0 0 2px var(--surface)}
+.rmap-pin.via span{top:-1px;left:29px}
+.rmap-pin.via.low>i{background:var(--surface)}
+.rmap-pin small{display:block;max-width:190px;margin-top:-2px;overflow:hidden;color:var(--text-3);font-size:11.5px;line-height:16px;text-overflow:ellipsis}
+.rmap-pin span:has(small){border-radius:12px}
+.rmap-pin.via span:has(small){top:-9px}
+.rmap-pin:not(.via) span:has(small){top:-21px}
+.rmap-pin .n{position:absolute;inset:-12px;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:none;pointer-events:auto;cursor:pointer}
+.placing .rmap-pin .n{pointer-events:none}
+.rmap-hop.sel>i{outline:2px solid var(--text);outline-offset:3px}
+.rmap-pin.hot>i{transform:scale(1.5)}
+.rmap-pin.tag span{left:0;color:var(--text-2);transform:translateX(-50%)}
+.rmap-step i{position:absolute;left:8px;top:8px;box-sizing:border-box;width:8px;height:8px;border:2px solid var(--c);border-radius:50%;background:var(--surface);transition:transform calc(.2s*var(--t)) var(--ease)}
+.rmap-step.none i{left:9px;top:9px;width:6px;height:6px;border:1px solid var(--text-3)}
+.rmap-step.hot i{background:var(--c);transform:scale(1.9)}
+.rmap-dot i{position:absolute;left:-5px;top:-5px;width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--accent-edge),0 0 12px 2px var(--accent)}
+.rmap-dot.t1 i{opacity:.5;box-shadow:none;transform:scale(.75)}
+.rmap-dot.t2 i{opacity:.28;box-shadow:none;transform:scale(.5)}
+/* Where Enter puts the place, for people without a mouse. */
+.rmap-aim{display:none;position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border:2px solid var(--text);border-radius:50%;pointer-events:none}
+.placing .rmap-m:focus-visible .rmap-aim{display:block}
+.rmap-p{position:absolute;left:14px;top:14px;width:226px;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:color-mix(in oklab,var(--surface) 94%,transparent)}
+.rmap-p[hidden]{display:none}
+.rmap-on{display:flex;align-items:center;gap:8px;color:var(--text-2);font-size:13px}
+.rmap-on i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--calm)}
+.rmap-ping{font:300 38px/1.2 "JetBrains Mono",ui-monospace,monospace;letter-spacing:-.05em}
+.rmap-ping .unit{color:var(--text-3);font-size:16px}
+.rmap-lead,.rmap-set b{font-size:14.5px;font-weight:500}
+.rmap-p .dim{margin-top:2px;font-size:13px;line-height:1.45}
+.rmap-p .dim:empty{display:none}
+.rmap-p .dim b{color:var(--text);font-weight:500}
+.rmap-p .link{margin:8px 14px 0 0;font-size:13.5px}
+.rmap:not(.slow) .rmap-do{display:none}
+.rmap-bad{margin-top:6px!important;color:var(--down-t);font-size:13px}
+.rmap-h{z-index:2;box-sizing:border-box;width:260px;max-height:calc(100% - 78px);background:var(--surface);overflow-y:auto;font-size:13px;line-height:1.45}
+.rmap-k[hidden]{display:none}
+.rmap-h #map-hop-t{margin-right:26px;font-size:16px;font-weight:500}
+.rmap-h ul{margin:8px 0;padding-left:16px;color:var(--text-2)}
+.rmap-h li+li{margin-top:4px}
+.rmap-h dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line)}
+.rmap-h dl:empty{display:none}
+.rmap-h dt{color:var(--text-3)}
+.rmap-h dd{margin:0;overflow-wrap:anywhere}
+.rmap-h h3{margin:12px 0 4px;color:var(--text-3);font-size:13px;font-weight:400}
+.rmap-h ol{margin:0;padding:0;list-style:none}
+.rmap-h ol li{position:relative;display:flex;justify-content:space-between;gap:12px;margin:0;padding:2px 0 7px}
+.rmap-h ol li::after{content:"";position:absolute;left:0;bottom:2px;width:var(--w);height:3px;border-radius:2px;background:var(--text-3)}
+.rmap-h ol li:first-child{font-weight:500}
+.rmap-h ol li:first-child::after{background:var(--calm)}
+.rmap-o:not(:empty)::before{content:"Also here";display:block;margin-top:10px;color:var(--text-3)}
+.rmap-o .link{display:block;margin:2px 0 0;font-size:13px}
+.rmap-x{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:50%;background:none;color:var(--text-2);cursor:pointer}
+.rmap-x:hover{background:var(--hover)}
+.rmap-x svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+.rmap-k{display:flex;flex-wrap:wrap;gap:4px 20px;margin:12px 0 0;padding:0;color:var(--text-2);font-size:13px;list-style:none}
+.rmap-k li{display:flex;align-items:center;gap:8px}
+.rmap-k i{box-sizing:border-box;width:8px;height:8px;border:2px solid var(--c);border-radius:50%}
+.rmap-k .sure{width:12px;height:12px;background:var(--c)}
+.rmap-k .est{width:12px;height:12px;background:color-mix(in oklab,var(--c) 30%,var(--surface))}
+.rmap-k .low{width:12px;height:12px}
+.rmap-k .none{width:6px;height:6px;border:1px solid var(--text-3)}
+.rmap-v,.rmap-z{position:absolute;bottom:14px;z-index:1;display:flex;border:1px solid var(--line);border-radius:99px;background:var(--surface);overflow:hidden}
+.rmap-v{left:14px;padding:3px}
+.rmap-z{right:14px}
+.rmap-v button{height:30px;padding:0 14px;border:0;border-radius:99px;background:none;color:var(--text-3);font:inherit;font-size:13.5px;cursor:pointer}
+.rmap-v button:hover{color:var(--text)}
+.rmap-v button[aria-pressed=true]{background:var(--text);color:var(--surface)}
+.rmap-z button{display:grid;place-items:center;width:38px;height:36px;padding:0;border:0;background:none;color:var(--text);cursor:pointer}
+.rmap-z button:hover{background:var(--hover)}
+.rmap-z button+button{border-left:1px solid var(--line)}
+.rmap-z svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+.rmap-r{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin:16px 0 0;padding:0;list-style:none}
+.rmap-r:empty{display:none}
+.rmap-r li{position:relative;padding:20px 12px 0 0;font-size:14.5px}
+.rmap-r li::before{content:"";position:absolute;top:5px;left:0;right:0;height:2px;background:var(--line)}
+.rmap-r li.end::before{display:none}
+.rmap-r li::after{content:"";position:absolute;top:0;left:0;width:12px;height:12px;border-radius:50%;background:var(--calm);box-shadow:0 0 0 3px var(--surface)}
+.rmap-r li.none::after{background:var(--unknown)}
+.rmap-r li.end::after{background:var(--c)}
+.rmap-r b{display:block;font-weight:500}
+.rmap-r .dim{font-size:13px}
+.rmap tbody tr:hover{background:var(--hover)}
+.rmap tbody b{font-weight:500}
+.rmap-d{width:560px}
+.rmap-d h3{margin:18px 0 4px;font-size:15.5px;font-weight:500}
+.rmap-d p{color:var(--text-2);font-size:14.5px;line-height:1.55}
+@container (max-width:640px){
+  .rmap .past summary{grid-template-columns:30px minmax(0,1fr) auto 16px;padding-top:8px;padding-bottom:8px}
+  .past-w{grid-column:2/-1;grid-row:2}
+  .rmap-w{display:flex;flex-direction:column}
+  .rmap-m{order:2}
+  .rmap-p{position:static;width:auto;border:0;border-bottom:1px solid var(--line);border-radius:0}
+  .rmap-pin small{display:none}
+  .rmap-pin:not(.via) span:has(small){top:-13px}
+  .rmap-pin.via span,.rmap-pin.via span:has(small){top:-28px;left:12px;transform:translateX(-50%)}
+  .rmap-h{position:relative;left:0;top:0;max-height:none}
+  .rmap-r{grid-auto-flow:row;grid-template-columns:1fr 1fr;gap:14px 0}
+}
+</style>{{end}}
+
+{{define "connection-map-script"}}<script>
+// The map with the way to the game server. The page puts new numbers into
+// #map-data every second and calls ckMap, this draws them.
+(function(){
+  var WORLD=3600,LEAST=50,MOST=3600,EVERY=2000,SLOWER=14,land="",map=null;
+  function $(id){return document.getElementById("map-"+id)}
+  // A place in degrees on the flat map (Mercator), 10 units for a degree.
+  function flat(s){return [(s.lon+180)*10,(180-Math.log(Math.tan(Math.PI/4+s.lat*Math.PI/360))*180/Math.PI)*10]}
+  function degrees(p){
+    var lon=((p[0]/10)%360+360)%360-180;
+    return {lat:Math.atan(Math.exp((180-p[1]/10)*Math.PI/180))*360/Math.PI-90,lon:lon};
+  }
+  function curve(l,t){var u=1-t;return [0,1].map(function(k){return u*u*l.a[k]+2*u*t*l.q[k]+t*t*l.b[k]})}
+  function leg(a,b,k){return {a:a,b:b,q:[(a[0]+b[0])/2+(b[1]-a[1])*k,(a[1]+b[1])/2-(b[0]-a[0])*k],len:Math.hypot(b[0]-a[0],b[1]-a[1])||1}}
+  function shape(legs){return legs.map(function(l){return "M"+l.a+"Q"+l.q+" "+l.b}).join("")||"M0 0"}
+  function along(legs,t){
+    var x=t*legs.reduce(function(n,l){return n+l.len},0),i=0;
+    for(;i<legs.length-1&&x>legs[i].len;i++)x-=legs[i].len;
+    return curve(legs[i],Math.min(1,x/legs[i].len));
+  }
+
+  function start(root){
+    var box=$("m"),svg=box.querySelector("svg"),pins=$("pins"),panel=$("p"),asks=$("set");
+    var data,key="",view,mode="all",frame,seen=false,later=false,moving=false; // moving: the place is being changed.
+    var past="",tried={},checking=false; // past is the ID of the detour from before that's on the map.
+    var home,goal,legs=[],direct=[],steps=[],small=[],flown=0,shown=-1,to=""; // shown is the step in the box, -1 for none.
+    function el(kind,label,tag){
+      var e=document.createElement(tag||"div");
+      e.className=kind;e.innerHTML="<u></u><i></i>";
+      if(label!==undefined){var s=document.createElement("span");s.textContent=label;e.append(s)}
+      pins.append(e);
+      return e;
+    }
+    var you=el("rmap-pin you","You"),end=el("rmap-pin",""),tag=el("rmap-pin tag","");
+    tag.firstChild.remove();tag.firstChild.remove();
+    function comet(){return ["","t1","t2"].map(function(c){var e=el("rmap-dot "+c);e.firstChild.remove();e.hidden=true;return e})}
+    var one=comet(),two=comet(),lines="";
+    for(var g=-WORLD;g<=2*WORLD;g+=100)lines+="M"+g+" 0V3600";
+    for(g=0;g<=3600;g+=100)lines+="M-3600 "+g+"H7200";
+    $("grid").setAttribute("d",lines);
+
+    // On the way over the Pacific, the copy of the world that's nearer counts.
+    function near(p){
+      var x=p[0];
+      if(home&&x-home[0]>WORLD/2)x-=WORLD;
+      if(home&&home[0]-x>WORLD/2)x+=WORLD;
+      return [x,p[1]];
+    }
+    function put(e){
+      if(!e.p)return;
+      var k=box.clientWidth/view[2];
+      e.style.transform="translate("+((e.p[0]-view[0])*k+box.clientWidth/2)+"px,"+((e.p[1]-view[1])*k+box.clientHeight/2)+"px)";
+    }
+    function draw(v){
+      var W=box.clientWidth,H=box.clientHeight;
+      if(!W)return;
+      var w=Math.min(MOST,Math.max(LEAST,v[2]));
+      view=[Math.min(1.5*WORLD,Math.max(-.5*WORLD,v[0])),Math.min(2700,Math.max(700,v[1])),w];
+      svg.setAttribute("viewBox",[view[0]-w/2,view[1]-w*H/W/2,w,w*H/W].join(" "));
+      [you,end,tag].concat(steps,small,one,two).forEach(put);
+    }
+    function fit(){
+      var W=box.clientWidth,H=box.clientHeight,side=getComputedStyle(panel).position==="absolute"?250:0;
+      var at=goal||home||[1800,1500];
+      if(mode==="near")return [at[0]-side/2*110/W,at[1],110];
+      if(!legs.length)return [at[0]-side/2*1200/W,at[1],1200];
+      var x=[],y=[];
+      legs.forEach(function(l){for(var i=0;i<=4;i++){var p=curve(l,i/4);x.push(p[0]);y.push(p[1])}});
+      var a=Math.min.apply(0,x),b=Math.max.apply(0,x),c=Math.min.apply(0,y),d=Math.max.apply(0,y);
+      var k=Math.min((W-side-(side?290:150))/(b-a||1),(H-130)/(d-c||1));
+      k=W/Math.min(MOST,Math.max(LEAST,W/k)); // As far as it can zoom.
+      return [(a+b)/2-side/2/k,(c+d)/2+10/k,W/k];
+    }
+    function go(to,now){
+      cancelAnimationFrame(frame);
+      var from=view;
+      if(now||!from||!ckMotion.on()){draw(to);return}
+      var t0=performance.now(),ms=ckMotion.ms(650);
+      (function step(){
+        var p=Math.min(1,(performance.now()-t0)/ms),e=p<.5?4*p*p*p:1-Math.pow(2-2*p,3)/2;
+        draw([from[0]+(to[0]-from[0])*e,from[1]+(to[1]-from[1])*e,from[2]*Math.pow(to[2]/from[2],e)]);
+        if(p<1)frame=requestAnimationFrame(step);
+      })();
+    }
+    function show(m){
+      mode=m;
+      $("all").setAttribute("aria-pressed",m==="all");$("near").setAttribute("aria-pressed",m==="near");
+      if(m)go(fit());
+    }
+    function placing(){return moving||(!data.here&&!data.looking&&!later)}
+    function ask(){
+      var on=placing();
+      root.classList.toggle("placing",on);
+      asks.hidden=!on;
+      if(on)about(-1);
+      cover();
+      $("forget").hidden=!data.here||!!data.guess;
+      $("put").hidden=!!data.here||data.looking;
+      $("ask").textContent=data.guess?"You are near "+data.guess:"Where are you?";
+      $("why").textContent=data.guess?"This is based on your internet address. If it is wrong, click your city on the map. It stays on this PC."
+        :data.here?"Click your city on the map. It does not have to be exact, and it stays on this PC."
+        :"Your location could not be found automatically. Click your city on the map to see your route. It stays on this PC.";
+      $("later").textContent=data.here?"Cancel":"Not now";
+      if(!on)$("bad").hidden=true;
+    }
+    function build(){
+      var target=data.servers.find(function(s){return s.id===data.to}),taken={};
+      home=data.here&&flat(data.here);
+      goal=target?near(flat(target)):null;
+      root.classList.toggle("slow",data.other>0);
+      steps.concat(small).forEach(function(e){e.remove()});
+      small=data.servers.filter(function(s){
+        var at=s.lat+" "+s.lon,free=!taken[at]&&!(target&&s.lat===target.lat&&s.lon===target.lon);
+        taken[at]=true;
+        return free;
+      }).map(function(s){
+        var e=el("rmap-pin small",s.city,"button");
+        e.type="button";e.p=near(flat(s));
+        e.setAttribute("aria-label","Show "+s.city);
+        e.onclick=function(){var b=$("pick-"+s.id);if(b)b.click()};
+        // The tab key gets to the ones outside of the view too.
+        e.onfocus=function(){
+          var r=e.getBoundingClientRect(),b=box.getBoundingClientRect();
+          if(e.matches(":focus-visible")&&(r.left<b.left||r.right>b.right||r.top<b.top||r.bottom>b.bottom)){show("");go([e.p[0],e.p[1],view[2]])}
+        };
+        return e;
+      });
+      legs=direct=steps=[];
+      if(home&&goal){
+        // The known places cut the way in legs. The rest is spread along them.
+        var stops=[-1],n=data.steps.length,left=goal[0]<home[0];
+        data.steps.forEach(function(s,i){if(s.at)stops.push(i)});
+        stops.push(n);
+        var spot=function(i){return i<0?home:i===n?goal:near(flat(data.steps[i].at))},known=stops.length>2;
+        legs=stops.slice(1).map(function(to,i){return leg(spot(stops[i]),spot(to),known?(i?-.24:-.16):left?-.2:.18)});
+        direct=[leg(home,goal,-.04)];
+        steps=data.steps.map(function(s,i){
+          // More than one in a city is one stop.
+          if(s.same)return {same:s.same};
+          var e=s.at?el("rmap-pin via rmap-hop"+(s.level==="High"?"":s.level==="Low"?" est low":" est"),s.city,"button"):el("rmap-step rmap-hop"+(s.silent?" none":""),undefined,"button");
+          // The list of steps has the same for the keyboard, in order.
+          e.type="button";e.tabIndex=-1;e.stage=s.stage;
+          e.setAttribute("aria-label","Step "+(i+1)+": "+s.info.title);
+          e.onclick=function(){about(shown===i?-1:i)};
+          if(s.nets){var by=document.createElement("small");by.textContent=s.nets;e.lastChild.append(by)}
+          if(s.at&&s.code)e.lastChild.prepend(flag(s.code));
+          if(s.at)e.p=near(flat(s.at));
+          else for(var k=0;k<legs.length;k++)if(i>stops[k]&&i<stops[k+1])e.p=curve(legs[k],(i-stops[k])/(stops[k+1]-stops[k]));
+          return e;
+        });
+        var last=you;
+        steps=steps.map(function(e){
+          if(e.same)return e.same==="goal"?end:e.same==="you"?you:last;
+          if(e.classList.contains("via"))last=e;
+          return e;
+        });
+      }
+      // The routers in the city of the server are behind its pin.
+      var there=data.steps.findIndex(function(s){return s.same==="goal"}),open=end.querySelector(".n");
+      if(open)open.remove();
+      if(there>=0&&steps.length){
+        open=document.createElement("button");open.type="button";open.className="n";open.tabIndex=-1;
+        open.setAttribute("aria-label","Routers in "+target.city);
+        open.onclick=function(){about(there)};
+        end.insertBefore(open,end.lastChild);
+      }
+      $("key").hidden=!steps.length;
+      if(to!==data.to||!data.steps[shown])shown=-1;
+      if(to!==data.to&&!past)reach();
+      to=data.to;about(shown);
+      $("line").setAttribute("d",shape(legs));$("line").classList.toggle("open",!data.checked);
+      $("other").setAttribute("d",data.other&&direct.length?shape(direct):"M0 0");
+      you.hidden=!home;you.p=home;
+      you.lastChild.textContent=data.guess?"You, near "+data.guess:"You";
+      end.hidden=!goal;end.p=goal;
+      end.lastChild.textContent=target?target.city:"";
+      if(target){if(target.code)end.lastChild.prepend(flag(target.code));var what=document.createElement("small");what.textContent=data.name;end.lastChild.append(what)}
+      end.classList.toggle("area",!!(target&&target.area));
+      if(home&&goal){end.classList.toggle("left",goal[0]<home[0]);you.classList.toggle("left",goal[0]>=home[0])}
+      tag.hidden=!data.other||!direct.length;
+      if(!tag.hidden){tag.p=along(direct,.5);tag.lastChild.textContent="Faster server "+Math.round(data.other)+" ms"}
+      pins.append(end,you);one.concat(two).forEach(function(e){e.hidden=true;pins.append(e)});
+      flown=0;
+    }
+    // Only one box at a time, so they cover no dots.
+    function cover(){
+      var other=shown>=0||placing();
+      panel.hidden=other||!!past;$("was").hidden=other||!past;
+    }
+    // A round picture of the flag, or nothing.
+    function flag(code){
+      if(!code)return "";
+      var i=document.createElement("img");
+      i.className="flag";i.alt="";i.width=i.height=16;i.src="/admin/flags/"+code+".svg";
+      return i;
+    }
+    // The words for a detour from before, next to the map.
+    function tell(){
+      var d=past&&document.getElementById(past);
+      if(!d)return;
+      $("was-w").textContent="Detour, "+d.dataset.when.replace(/^(To|Yester)day/,function(w){return w.toLowerCase()});
+      $("was-t").textContent=d.dataset.name;
+      $("was-n").textContent=d.querySelector("p").textContent;
+    }
+    // Puts a detour from before on the map, "" is the way of now.
+    function recall(id){
+      var d=id&&document.getElementById(id);
+      past=d?id:"";
+      tell();
+      shown=-1;mode="all";update();cover();show("all");
+    }
+    // Checks the server by itself the first time it's shown. With a game open
+    // CrayonKat already does, page or not. And never behind a game.
+    function check(){
+      if(data.checked){delete tried[data.to];return}
+      var t=tried[data.to]||(tried[data.to]={n:0,at:-1e9}),b=$("go");
+      if(past||checking||!data.to||data.playing||document.hidden||!ckInFront()||t.n>2||performance.now()-t.at<20000)return;
+      t.n++;t.at=performance.now();checking=true;
+      if(b){b.disabled=true;b.textContent="Checking…"}
+      fetch("/admin/connection/way",{method:"POST",body:new URLSearchParams({id:data.to,auto:1}),redirect:"manual"}).then(function(r){
+        if(r.type==="opaqueredirect")ckAsk();
+      }).catch(function(){}).then(function(){ // It tries again, so there's nothing to say.
+        checking=false;
+        if(b&&b.isConnected){b.disabled=false;b.textContent="Check route"}
+      });
+    }
+    // The arrows of the row of servers, only on the sides where there's more.
+    var row=$("servers");
+    function ends(){
+      $("back").hidden=row.scrollLeft<12;
+      $("next").hidden=row.scrollLeft+row.clientWidth>row.scrollWidth-12;
+    }
+    function slide(by){row.scrollBy({left:by,behavior:ckMotion.on()?"smooth":"auto"})}
+    function reach(){
+      var b=row.querySelector("[aria-pressed=true]");
+      if(!b)return;
+      var a=b.getBoundingClientRect(),r=row.getBoundingClientRect();
+      if(a.left<r.left+44)slide(a.left-r.left-60);else if(a.right>r.right-44)slide(a.right-r.right+60);
+    }
+    row.addEventListener("scroll",ends,{passive:true});
+    $("back").onclick=function(){slide(-row.clientWidth*.7)};$("next").onclick=function(){slide(row.clientWidth*.7)};
+    // The box with what's known about a router, and why.
+    function about(i){
+      var s=data.steps[i],hop=$("hop"),info=s&&s.info;
+      if(info&&placing())return;
+      shown=info?i:-1;hop.hidden=!info;
+      cover();
+      steps.forEach(function(e){e.classList.remove("sel")});
+      if(!info)return;
+      if(steps[i])steps[i].classList.add("sel"); // Without a location there are no dots.
+      // The other routers in the same city.
+      $("hop-o").replaceChildren.apply($("hop-o"),s.silent?[]:data.steps.reduce(function(all,x,k){
+        if(k===i||!steps[i]||steps[k]!==steps[i]||!x.info.address)return all;
+        var b=document.createElement("button");b.type="button";b.className="link";
+        b.textContent="Step "+(k+1)+": "+x.info.address;b.onclick=function(){about(k)};
+        return all.concat(b);
+      },[]));
+      $("hop-n").textContent="Step "+(i+1);
+      $("hop-t").replaceChildren(flag(info.code),info.title);
+      var sure=document.createElement("span");sure.className="lvl "+info.level;sure.textContent=info.level;
+      $("hop-l").replaceChildren.apply($("hop-l"),info.level?["Confidence ",sure]:[]);
+      $("hop-w").replaceChildren.apply($("hop-w"),info.why.map(function(t){var li=document.createElement("li");li.textContent=t;return li}));
+      var asked=info.pings||[];
+      $("hop-p").hidden=!info.checking&&!asked.length;$("hop-s").hidden=!info.checking;
+      $("hop-c").replaceChildren.apply($("hop-c"),info.checking?[]:asked.map(function(p){
+        var li=document.createElement("li"),c=document.createElement("span"),n=document.createElement("span");
+        c.textContent=p.city;n.textContent=p.ping;li.style.setProperty("--w",p.width+"%");li.append(c,n);
+        return li;
+      }));
+      var facts=[];
+      [["Network",info.network],["Name",info.name],["IP address",info.address],["Ping",info.ping]].forEach(function(f){
+        if(!f[1])return;
+        var dt=document.createElement("dt"),dd=document.createElement("dd");
+        dt.textContent=f[0];dd.textContent=f[1];facts.push(dt,dd);
+      });
+      $("hop-d").replaceChildren.apply($("hop-d"),facts);
+    }
+    function update(){
+      if(past&&!document.getElementById(past)){recall("");return}
+      var text=(past?document.getElementById(past).querySelector("script"):$("data")).textContent,first=!data;
+      ends();
+      if(data&&!past)check();
+      if(data&&text===update.text)return;
+      update.text=text;data=JSON.parse(text);
+      var now=JSON.stringify(Object.assign({},data,{ping:0,other:Math.round(data.other)}));
+      if(now===key)return;
+      key=now;build();ask();tell();
+      if(mode==="")mode="all"; // Another route, so the old part of the map isn't what anyone wants to see.
+      show(mode);
+      if(first){go(fit(),true);check()}
+    }
+
+    // The lights. One goes out and comes back, slower than the real ping, or
+    // nobody could see it.
+    // The ring when one arrives, age is how long ago that was. Not animate(),
+    // that draws as often as the screen can and took more than all the rest.
+    function ring(pin,age){
+      var p=age>=0?Math.min(1,age/650):1,e=1-(1-p)*(1-p),s=pin.firstChild.style;
+      if(p===1&&!s.opacity)return;
+      s.opacity=p<1?.55*(1-e):"";s.transform=p<1?"scale("+(1+2.4*e)+")":"";
+    }
+    function fly(dots,way,ms,t){
+      var half=ms*SLOWER/2;
+      dots.forEach(function(e,i){
+        var u=(t-i*28)/half,out=u>0&&u<2;
+        if(e.hidden===out)e.hidden=!out;
+        if(out){var x=u<1?u:2-u;e.p=along(way,x*x*(3-2*x));put(e)}
+      });
+    }
+    function step(){
+      if(!seen||document.hidden||!view||!legs.length||!data.ping||!ckMotion.on()||!ckInFront()||placing()){
+        if(flown){one.concat(two).forEach(function(e){e.hidden=true});ring(end);ring(you)}
+        flown=0;
+        return;
+      }
+      var now=performance.now();
+      if(!flown||now-flown>=Math.max(EVERY,data.ping*SLOWER+700)){flown=now}
+      fly(one,legs,data.ping,now-flown);
+      if(data.other)fly(two,direct,data.other,now-flown);
+      ring(end,now-flown-data.ping*SLOWER/2);
+      ring(you,now-flown-data.ping*SLOWER);
+    }
+
+    function outline(){if(land&&!$("land").hasAttribute("d"))$("land").setAttribute("d",land)}
+    var sight=new IntersectionObserver(function(e){
+      seen=e[e.length-1].isIntersecting;
+      if(!seen)return;
+      outline();
+      if(!land)fetch("/admin/connection/land").then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(d){land=d;if(map&&map.root.isConnected)outline()}).catch(function(){});
+    });
+    sight.observe(box);
+    var size=new ResizeObserver(function(){reach();ends();if(box.clientWidth&&data)draw(mode||!view?fit():view)});
+    size.observe(box);
+
+    // Moving and zooming by hand.
+    function at(e){var r=box.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
+    function under(p){var k=view[2]/box.clientWidth;return [view[0]+(p[0]-box.clientWidth/2)*k,view[1]+(p[1]-box.clientHeight/2)*k]}
+    function zoom(f,p,soft){
+      var W=box.clientWidth,k=view[2]/W,w=Math.min(MOST,Math.max(LEAST,view[2]*f));
+      p=p||[W/2,box.clientHeight/2];
+      var to=[view[0]+(p[0]-W/2)*(k-w/W),view[1]+(p[1]-box.clientHeight/2)*(k-w/W),w];
+      show("");
+      if(soft)go(to);else{cancelAnimationFrame(frame);draw(to)}
+    }
+    function save(spot){
+      fetch("/admin/connection/place",{method:"POST",body:new URLSearchParams({lat:spot?spot.lat:"",lon:spot?spot.lon:""})}).then(function(r){
+        if(!r.ok)return r.text().then(function(t){throw new Error(t.trim())});
+        moving=false;later=false;mode="all";ask();ckAsk();
+      },function(){throw new Error("CrayonKat isn't responding. Is it still running?")}).catch(function(err){$("bad").textContent=err.message;$("bad").hidden=false});
+    }
+    box.addEventListener("wheel",function(e){
+      if(!e.ctrlKey)return;
+      e.preventDefault();
+      zoom(Math.exp(Math.max(-60,Math.min(60,e.deltaY))*.004),at(e));
+    },{passive:false});
+    box.ondblclick=function(e){if(!placing())zoom(.5,at(e),true)};
+    var held={},gap=0,from=null; // from is where the pointer went down, null after a drag.
+    box.onpointerdown=function(e){
+      if(e.button||e.target.closest("button"))return;
+      from=Object.keys(held).length?null:at(e);
+      held[e.pointerId]=at(e);gap=0;
+      box.setPointerCapture(e.pointerId);
+    };
+    box.onpointermove=function(e){
+      var was=held[e.pointerId];
+      if(!was)return;
+      var p=at(e),ids=Object.keys(held),k=view[2]/box.clientWidth;
+      // A hand shakes a little during a click.
+      if(from&&Math.hypot(p[0]-from[0],p[1]-from[1])<4)return;
+      from=null;held[e.pointerId]=p;box.classList.add("drag");
+      if(ids.length>1){
+        var a=held[ids[0]],b=held[ids[1]],d=Math.hypot(a[0]-b[0],a[1]-b[1]);
+        if(gap&&d)zoom(gap/d,[(a[0]+b[0])/2,(a[1]+b[1])/2]);
+        gap=d;
+        return;
+      }
+      if(mode)show("");
+      cancelAnimationFrame(frame);
+      draw([view[0]-(p[0]-was[0])*k,view[1]-(p[1]-was[1])*k,view[2]]);
+    };
+    box.onpointerup=box.onpointercancel=function(e){
+      if(!held[e.pointerId])return;
+      delete held[e.pointerId];gap=0;
+      if(!Object.keys(held).length)box.classList.remove("drag");
+      if(e.type==="pointerup"&&from&&placing())save(degrees(under(from)));
+      from=null;
+    };
+    box.onkeydown=function(e){
+      var s={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+      if(e.target!==box||e.ctrlKey||e.altKey||e.metaKey)return;
+      if(s){e.preventDefault();show("");go([view[0]+s[0]*view[2]*.15,view[1]+s[1]*view[2]*.15,view[2]])}
+      else if(e.key==="+"||e.key==="=")zoom(.6,null,true);
+      else if(e.key==="-")zoom(1.6,null,true);
+      else if(e.key==="Enter"&&placing())save(degrees(view));
+      else if(e.key==="Escape"&&moving){moving=false;ask()}
+    };
+    $("in").onclick=function(){zoom(.6,null,true)};$("out").onclick=function(){zoom(1.6,null,true)};
+    $("all").onclick=function(){show("all")};$("near").onclick=function(){show("near")};
+    $("place").onclick=$("put").onclick=function(){moving=true;ask();box.focus({preventScroll:true});box.scrollIntoView({block:"nearest"})};
+    $("later").onclick=function(){moving=false;if(!data.here)later=true;ask();if(mode)show(mode)};
+    $("forget").onclick=function(){save(null)};
+    $("hop-x").onclick=function(){about(-1);box.focus({preventScroll:true})};
+    root.addEventListener("keydown",function(e){if(e.key==="Escape"&&shown>=0&&!$("d").open)about(-1)});
+    $("live").onclick=function(){recall("");box.focus({preventScroll:true})};
+    root.addEventListener("submit",function(){if(past)recall("")}); // Another server, or the button to check.
+    root.addEventListener("click",function(e){
+      var show=e.target.closest("[data-past]"),b=e.target.closest("[data-step]");
+      if(show&&!placing()){recall(show.dataset.past);$("live").focus({preventScroll:true});box.scrollIntoView({block:"center"});return}
+      if(!b||placing())return;
+      // A step of a detour from before is on the map of that one.
+      var of=b.closest(".past");of=of?of.id:"";
+      if(of!==past)recall(of);
+      about(+b.dataset.step);
+      $("hop").focus({preventScroll:true});box.scrollIntoView({block:"nearest"});
+    });
+    $("help").onclick=$("do").onclick=function(){$("d").showModal();if(this.id==="map-do")$("tips").scrollIntoView()};
+    // A row or a part of the way lights up its dots.
+    function lit(which){
+      var all=steps.concat(end),on=all.filter(which);
+      all.forEach(function(e){e.classList.toggle("hot",on.indexOf(e)>=0)});
+    }
+    root.addEventListener("mouseover",function(e){
+      var row=e.target.closest("tbody tr"),of=row&&row.closest(".past");
+      if(row&&(of?of.id:"")!==past)row=null; // It isn't on the map.
+      var part=e.target.closest(".rmap-r li");
+      lit(function(s,i){return i===steps.length?!!(row&&"goal" in row.dataset||part&&part.classList.contains("end")):row?i>=+row.dataset.from&&i<=+row.dataset.to:!!part&&String(s.stage)===part.dataset.stage});
+    });
+    root.addEventListener("mouseleave",function(){lit(function(){return false})});
+    return {root:root,update:update,step:step,stop:function(){sight.disconnect();size.disconnect();cancelAnimationFrame(frame)}};
+  }
+
+  window.ckStep=function(){if(map)map.step()}; // 30 times a second, see base.html.
+  window.ckMap=function(){
+    var root=document.querySelector(".rmap");
+    if(map&&map.root!==root){map.stop();map=null}
+    if(root&&!map)map=start(root);
+    if(map)map.update();
+  };
+  ckMap();
+})();
+</script>{{end}}

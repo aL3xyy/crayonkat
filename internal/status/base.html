@@ -52,6 +52,7 @@ if(document.getAnimations){
       if(a.playState==="running")a.pause(); // Also behind another program, or a new one would run at full speed there.
       if((front||a.animationName==="alert")&&a.currentTime!==null)a.currentTime+=step*(a.effect.target.pace||1);
     });
+    if(window.ckStep)ckStep(); // What a script moves goes along. A clock of its own would mean twice as many frames.
   },33);
 }
 // The theme switch only moves when CrayonKat opens, not on every page.

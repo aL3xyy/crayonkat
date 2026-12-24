@@ -176,6 +176,7 @@ type Status struct {
 	Game     Box           // The picked one of them. Its state is None if there's none.
 	OffRoute bool          // The picked one isn't part of the route and the verdict now.
 	Way      Way           // To the picked one. Checked is zero if it wasn't yet.
+	Long     Numbers       // Of the picked one, over the last 10 minutes.
 }
 
 // Box is one place, summed up over the last 30 seconds.
@@ -757,6 +758,7 @@ func (w *Watch) Status() Status {
 		s.Servers = append(s.Servers, b)
 		if b.Picked {
 			s.Game, s.Way = b, w.ways[b.Server.ID]
+			s.Long = Sum(w.places[i].track.upTo(now, kept))
 		}
 	}
 	if s.On {
