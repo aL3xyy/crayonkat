@@ -12,8 +12,7 @@ import (
 // top says which pages are pinned, in order.
 func top(m *Menu) string {
 	var ids []string
-	_, tabs := m.pages("")
-	for _, p := range tabs {
+	for _, p := range m.pages("") {
 		if p.Pinned {
 			ids = append(ids, p.ID)
 		}
@@ -49,18 +48,18 @@ func TestMenuPins(t *testing.T) {
 	if err := m.Pin("admin", true); err != nil {
 		t.Fatal(err)
 	}
-	// The order is the one they were pinned in.
-	if got := top(m); got != "connection fusion dns status alerts admin" {
+	// It goes back to its place in the sidebar, not to the end.
+	if got := top(m); got != "connection fusion dns status admin alerts" {
 		t.Errorf("pinned again: %q on top", got)
 	}
 	if err := m.Pin("status", true); err != nil { // Already there: it stays put.
 		t.Fatal(err)
 	}
-	if got := top(NewMenu(path)); got != "connection fusion dns status alerts admin" {
+	if got := top(NewMenu(path)); got != "connection fusion dns status admin alerts" {
 		t.Errorf("after pinning a pinned page and a restart: %q on top", got)
 	}
-	// The sidebar keeps its own order.
-	side, _ := m.pages("")
+	// Pinning doesn't change the sidebar.
+	side := m.pages("")
 	if side[4].ID != "admin" || side[5].ID != "alerts" {
 		t.Errorf("the sidebar moved: %v", side)
 	}
@@ -72,9 +71,9 @@ func TestMenuPins(t *testing.T) {
 // A file from another version, or one edited by hand.
 func TestMenuOddFile(t *testing.T) {
 	tests := []struct{ name, file, want string }{
-		{"a page this version doesn't have", `{"top":["alerts","future","status"],"off":["admin"]}`, "alerts status connection fusion dns"},
-		{"a page the file doesn't know", `{"top":["alerts"],"off":["admin"]}`, "alerts connection fusion dns status"},
-		{"twice", `{"top":["alerts","alerts","status","admin"]}`, "alerts status admin connection fusion dns"},
+		{"a page this version doesn't have", `{"top":["alerts","future","status"],"off":["admin"]}`, "connection fusion dns status alerts"},
+		{"a page the file doesn't know", `{"top":["alerts"],"off":["admin"]}`, "connection fusion dns status alerts"},
+		{"twice", `{"top":["alerts","alerts","status","admin"]}`, "connection fusion dns status admin alerts"},
 		{"all off", `{"top":[],"off":["connection","fusion","dns","status","admin","alerts"]}`, ""},
 	}
 	for _, tt := range tests {

@@ -189,7 +189,7 @@ type Install interface {
 
 // nav is what the menu and the top bar need.
 type nav struct {
-	Pages, Tabs []navPage // for the sidebar and for the top, see Menu.pages
+	Pages []navPage // For the sidebar and the tabs at the top.
 	// Admin shows the menu: the dashboard is on, and the visitor may open it.
 	Admin bool
 	// Version goes in the footer of dashboard pages, for bug reports. It's

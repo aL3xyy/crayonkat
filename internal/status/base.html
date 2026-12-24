@@ -171,6 +171,11 @@ main.wrap{padding-top:36px;padding-bottom:64px;container-type:inline-size}
 .rail svg[viewBox="0 0 24 24"]{stroke-width:2}
 .rail nav{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
 .rail-row{position:relative}
+.js .rail-row .rail-link{touch-action:none;user-select:none}
+/* A page that's dragged floats over the others, which glide aside. */
+.rail .sorting .rail-row:not(.lift){transition:translate calc(.3s*var(--t)) var(--ease)}
+.rail-row.lift{z-index:2}
+.rail-row.lift .rail-link{background:var(--tile);color:var(--text);box-shadow:0 0 0 1px var(--line),0 10px 24px rgb(0 0 0/.28)}
 .rail-head{display:flex;align-items:center;min-height:40px}
 .rail-head .brand{flex:1 1 0;min-width:0;padding-left:14px;overflow:hidden;white-space:nowrap;transition:opacity calc(.2s*var(--t)),padding calc(.35s*var(--t)) var(--ease)}
 .rail-fold{flex:none;width:40px;height:40px;margin-right:4px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--text-3);cursor:pointer;transition:background calc(.15s*var(--t)),color calc(.15s*var(--t))}
@@ -867,20 +872,21 @@ pages have no version, so nothing shows there. */}}
 {{define "top"}}{{if .Admin}}<aside class="rail">
   <div class="rail-head"><span class="brand">CrayonKat</span><button type="button" class="rail-fold js-only" aria-label="Sidebar" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3.5"/><path d="M9.5 4.5v15"/><path d="M16.5 9.5L14 12l2.5 2.5"/></svg></button></div>
   <nav aria-label="All pages">{{range .Pages}}
-    <div class="rail-row">
-      <a href="{{.Path}}" class="rail-link{{if .Open}} on{{end}}"{{if .Open}} aria-current="page"{{end}} title="{{.Name}}">{{template "page-icon" .ID}}<span class="rail-text">{{.Name}}</span></a>
+    <div class="rail-row" data-id="{{.ID}}">
+      <a href="{{.Path}}" draggable="false" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" class="rail-link{{if .Open}} on{{end}}"{{if .Open}} aria-current="page"{{end}} title="{{.Name}}">{{template "page-icon" .ID}}<span class="rail-text">{{.Name}}</span></a>
       <form method="post" action="/admin/menu" data-pin>
         <input type="hidden" name="back" value="{{$.Settings.Back}}"><input type="hidden" name="page" value="{{.ID}}">
         <button class="pin" name="on" value="{{if .Pinned}}0{{else}}1{{end}}" aria-pressed="{{.Pinned}}" aria-label="{{.Name}} in the top bar" title="{{if .Pinned}}Remove from the top bar{{else}}Add to the top bar{{end}}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 2h5l-.8 4.5 2.3 2.5H4l2.3-2.5zM8 9v5"/></svg></button>
       </form>
     </div>{{end}}
   </nav>
+  <p class="toast" role="status"></p>
   <button type="button" class="rail-link rail-set" popovertarget="settings" title="Settings">{{template "gear-icon"}}<span class="rail-text">Settings</span>{{if .Settings.Newer}}<span class="gear-dot" role="img" aria-label="a new version is available"></span>{{end}}</button>
 </aside>
 {{template "rail-script"}}
 {{end}}<header class="top"><div class="wrap top-in">
   <span class="brand">CrayonKat</span>
-  {{if .Admin}}<nav class="tabs" aria-label="Pinned pages">{{range .Tabs}}
+  {{if .Admin}}<nav class="tabs" aria-label="Pinned pages">{{range .Pages}}
     <a href="{{.Path}}" class="tab{{if .Open}} on{{end}}{{if not .Pinned}} extra{{end}}" data-page="{{.ID}}"{{if .Open}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}
   </nav>
   <script>
@@ -1137,7 +1143,7 @@ function ckDrop(box,how){
 }
 </script>{{end}}
 
-{{/* Retracting the sidebar, and pinning pages to the top. Without scripts the
+{{/* Retracting the sidebar, moving its pages, and pinning them to the top. Without scripts the
 pins still work as plain forms. */}}
 {{define "rail-script"}}<script>
 (function(){
@@ -1162,7 +1168,7 @@ pins still work as plain forms. */}}
     if(then)a.onfinish=function(){then();a.cancel()};
   }
   function tabOf(id){return document.querySelector('.tab[data-page="'+id+'"]')}
-  // The pinned pages, from left to right.
+  // The pinned pages.
   function pinned(){
     return Array.from(document.querySelectorAll(".tab")).map(function(t){return t.dataset.page}).filter(function(id){return isOn(formOf(id))});
   }
@@ -1180,8 +1186,6 @@ pins still work as plain forms. */}}
       [{translate:"0 -9px",rotate:"-25deg"},{translate:"0 3px",rotate:"0deg",offset:.55},{translate:"0 0",rotate:"0deg"}]:
       [{translate:"0 0",rotate:"0deg"},{translate:"0 -7px",rotate:"25deg",offset:.45},{translate:"0 0",rotate:"0deg"}],420);
     if(on){
-      // Last pinned, last in the row.
-      tab.parentNode.append(tab);
       tab.classList.remove("extra");
       move(tab,[gone,{width:tab.offsetWidth+"px",opacity:1,scale:1,overflow:"hidden"}],550);
     }else move(tab,[{width:tab.offsetWidth+"px",opacity:1,scale:1,overflow:"hidden"},gone],300,function(){tab.classList.add("extra")});
@@ -1205,18 +1209,115 @@ pins still work as plain forms. */}}
     // One after the other, so quick clicks are saved in the order they came.
     saving=saving.then(function(){return fetch(form.action,{method:"POST",body:body})}).then(function(r){
       if(!r.ok)throw new Error(r.status);
-      // Like Menu.Pin: a page that's already pinned keeps its place.
       if(!on)saved=saved.filter(function(other){return other!==id});
       else if(saved.indexOf(id)<0)saved.push(id);
     }).catch(sorry).then(function(){
       // Only after the last click's answer: until then the page is ahead on purpose.
-      if(--waiting||pinned().join()===saved.join())return;
+      if(--waiting)return;
       pinned().forEach(function(id){if(saved.indexOf(id)<0)show(formOf(id),false)});
-      saved.forEach(function(id){
-        if(!isOn(formOf(id)))show(formOf(id),true);
-        else tabOf(id).parentNode.append(tabOf(id));
-      });
+      saved.forEach(function(id){if(!isOn(formOf(id)))show(formOf(id),true)});
     });
+  });
+
+  // Dragging a page to another place, or moving it with Alt and the arrow keys.
+  var nav=rail.querySelector("nav"),say=rail.querySelector("[role=status]"),drag=null,dragged=false,unsaved=0,order=ids();
+  function rows(){return Array.from(nav.children)}
+  function ids(){return rows().map(function(r){return r.dataset.id})}
+  function topOf(row){return row.getBoundingClientRect().top}
+  // The tabs at the top have the same order as the sidebar.
+  function follow(){
+    var tabs=ids().map(tabOf),left=function(t){return t.getBoundingClientRect().left},seen=tabs.map(left);
+    tabs[0].parentNode.append.apply(tabs[0].parentNode,tabs);
+    if(!ckMotion.on())return;
+    tabs.forEach(function(t,i){
+      var by=seen[i]-left(t);
+      if(t.offsetWidth&&Math.abs(by)>.5)t.animate({translate:[by+"px 0","0 0"]},{duration:ckMotion.ms(350),easing:ease});
+    });
+  }
+  // Changes the order, and everything glides from where it's seen now.
+  function glide(change){
+    var all=rows(),seen=all.map(topOf);
+    nav.classList.remove("sorting");
+    all.forEach(function(r){r.getAnimations().forEach(function(a){a.cancel()});r.style.translate=""});
+    change(all);
+    follow();
+    if(!ckMotion.on())return;
+    all.forEach(function(r,i){
+      var by=seen[i]-topOf(r);
+      if(Math.abs(by)>.5)r.animate({translate:["0 "+by+"px","0 0"]},{duration:ckMotion.ms(350),easing:ease});
+    });
+  }
+  // The others move around the row: taking the row itself out would lose its focus.
+  function place(row,from,to){
+    glide(function(all){
+      if(to>from)row.before.apply(row,all.slice(from+1,to+1));
+      if(to<from)row.after.apply(row,all.slice(to,from));
+    });
+  }
+  function keep(row){
+    var now=ids();
+    unsaved++;
+    // keepalive: a click on a page right after the drag must not stop it.
+    saving=saving.then(function(){
+      return fetch("/admin/menu/order",{method:"POST",body:new URLSearchParams({pages:now}),keepalive:true});
+    }).then(function(r){
+      if(!r.ok)throw new Error(r.status);
+      order=now;
+      say.textContent=row.querySelector(".rail-text").textContent+" is now number "+(now.indexOf(row.dataset.id)+1)+" of "+now.length+".";
+    }).catch(sorry).then(function(){
+      // Back to what the app has, but only after the last move's answer.
+      if(--unsaved||ids().join()===order.join())return;
+      drop(false);
+      glide(function(all){order.forEach(function(id){nav.append(all.find(function(r){return r.dataset.id===id}))})});
+    });
+  }
+  function drop(stay){
+    if(!drag)return;
+    var d=drag;drag=null;
+    if(!d.on)return;
+    place(d.row,d.from,stay?d.to:d.from);
+    d.row.classList.remove("lift");
+    if(stay&&d.to!==d.from)keep(d.row);
+  }
+  nav.addEventListener("pointerdown",function(e){
+    var link=e.target.closest(".rail-link");
+    if(!link||drag||e.button)return;
+    var row=link.parentNode,all=rows();
+    dragged=false;
+    drag={row:row,all:all,from:all.indexOf(row),to:all.indexOf(row),step:all[1].offsetTop-all[0].offsetTop,id:e.pointerId,y:e.clientY,start:e.clientY+rail.scrollTop};
+    link.setPointerCapture(e.pointerId);
+  });
+  nav.addEventListener("pointermove",function(e){
+    var d=drag;
+    if(!d||e.pointerId!==d.id)return;
+    if(!d.on){
+      // A click may shake a little. Only more than that is a drag.
+      if(Math.abs(e.clientY-d.y)<6)return;
+      d.on=dragged=true;
+      d.all.forEach(function(r){r.getAnimations().forEach(function(a){a.cancel()})});
+      nav.classList.add("sorting");d.row.classList.add("lift");
+    }
+    var last=d.all.length-1,by=Math.max(-d.from*d.step,Math.min((last-d.from)*d.step,e.clientY+rail.scrollTop-d.start));
+    d.to=d.from+Math.round(by/d.step);
+    d.all.forEach(function(r,i){
+      r.style.translate=i===d.from?"0 "+by+"px":i>d.from&&i<=d.to?"0 "+-d.step+"px":i<d.from&&i>=d.to?"0 "+d.step+"px":"";
+    });
+  });
+  nav.addEventListener("pointerup",function(e){
+    if(drag&&e.pointerId===drag.id)drop(true);
+    setTimeout(function(){dragged=false}); // After the click that comes with letting go.
+  });
+  nav.addEventListener("lostpointercapture",function(e){if(drag&&e.pointerId===drag.id)drop(false)});
+  // Letting go of a dragged page is a click on its link too. It must not open.
+  nav.addEventListener("click",function(e){if(dragged)e.preventDefault()},true);
+  document.addEventListener("keydown",function(e){
+    if(drag){if(e.key==="Escape")drop(false);return}
+    var link=e.target.closest(".rail-row .rail-link"),step={ArrowUp:-1,ArrowDown:1}[e.key];
+    if(!link||!step||!e.altKey||e.ctrlKey||e.shiftKey||e.metaKey)return;
+    e.preventDefault();
+    var row=link.parentNode,from=rows().indexOf(row),to=from+step;
+    if(to<0||to>=rows().length)return;
+    place(row,from,to);keep(row);
   });
 })();
 </script>{{end}}

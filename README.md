@@ -110,7 +110,7 @@ It can also send all your traffic through Cloudflare's free WARP network, or onl
 
 #### A dashboard to manage your sites
 
-Add, edit and remove sites from the browser. Changes apply right away, no restart. The sidebar has every page, and the pin next to a page puts it at the top too. **Settings** has themes and your own color, a checkup of your line, and switches for the internet check, the update check, the animations and the cat.
+Add, edit and remove sites from the browser. Changes apply right away, no restart. The sidebar has every page, and the pin next to a page puts it at the top too. Drag the pages into the order you like, the tabs at the top follow. **Settings** has themes and your own color, a checkup of your line, and switches for the internet check, the update check, the animations and the cat.
 
 <p align="center">
   <img src="docs/assets/screens/admin.png" width="900" alt="The dashboard in light and dark, listing nine monitors with their target, interval, status and an Edit button">

@@ -194,10 +194,11 @@ func (t *tray) hearNews() {
 }
 
 // reloadScript loads the page again if it's the one that shows the change. With a
-// window open in it, like a running test, or something typed in, it waits. The
-// Alerts page takes the event and only renews its status.
+// window open in it, like a running test, something typed in or a page of the
+// sidebar being dragged, it waits. The Alerts page takes the event and only
+// renews its status.
 const reloadScript = `(function wait(){
   if(location.pathname!==%q||!document.dispatchEvent(new Event("ck-switched",{cancelable:true})))return;
   var typed=[].some.call(document.querySelectorAll("input:not([type=hidden],[type=color]),textarea"),function(i){return i.checkVisibility()&&i.value!==i.defaultValue});
-  if(typed||document.querySelector("dialog[open],:popover-open"))setTimeout(wait,1000);else location.reload();
+  if(typed||document.querySelector("dialog[open],:popover-open,.sorting"))setTimeout(wait,1000);else location.reload();
 })()`

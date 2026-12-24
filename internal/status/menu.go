@@ -9,13 +9,14 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/aL3xyy/crayonkat/internal/files"
 )
 
-// pages is everything in the sidebar, in order. Pinned ones are also tabs at
-// the top until someone takes them off.
+// pages is everything in the sidebar, in the usual order. Pinned ones are also
+// tabs at the top until someone takes them off.
 var pages = []navPage{
 	{ID: "connection", Name: "Connection", Path: "/admin/connection", Pinned: true},
 	{ID: "fusion", Name: "Net Fusion", Path: "/admin/fusion", Pinned: true},
@@ -42,12 +43,13 @@ type Menu struct {
 	saved menuFile
 }
 
-// menuFile has the pinned pages in the order they were pinned, and the ones
-// taken off. Pages that come with a later version are in neither, so they
+// menuFile has the pinned pages and the ones taken off, in no special order. Pages that come with a later version are in neither, so they
 // start where their default says.
 type menuFile struct {
 	Top []string `json:"top"`
 	Off []string `json:"off,omitempty"`
+	// Side is the order of the sidebar, nothing for the usual one.
+	Side []string `json:"side,omitempty"`
 	// Layout is the rows of the Connection page, nothing for the usual ones.
 	Layout [][]string `json:"layout,omitempty"`
 	// NoCat hides the cat on every page.
@@ -72,7 +74,7 @@ func NewMenu(path string) *Menu {
 	return m
 }
 
-// top is the IDs of the pinned pages, from left to right. Needs m.mu.
+// top is the IDs of the pinned pages. Needs m.mu.
 func (m *Menu) top() []string {
 	var top []string
 	for _, id := range m.saved.Top {
@@ -92,32 +94,25 @@ func isPage(id string) bool {
 	return slices.ContainsFunc(pages, func(p navPage) bool { return p.ID == id })
 }
 
-// pages is the menu, with the open page marked. side is for the sidebar,
-// always in the same order. tabs is for the top: the pinned ones in the order
-// they were pinned, then the rest, which only narrow windows show.
-func (m *Menu) pages(open string) (side, tabs []navPage) {
+// pages is the menu, in the order someone dragged the sidebar to, with the open
+// page marked. The tabs at the top are the same list, and only narrow windows
+// show the ones that aren't pinned.
+func (m *Menu) pages(open string) []navPage {
 	m.mu.Lock()
-	top := m.top()
+	top, order := m.top(), cleanOrder(m.saved.Side)
 	m.mu.Unlock()
-	var rest []navPage
-	tabs = make([]navPage, len(top), len(pages))
-	for _, p := range pages {
-		at := slices.Index(top, p.ID)
-		p.Pinned, p.Open = at >= 0, p.ID == open
-		side = append(side, p)
-		if p.Pinned {
-			tabs[at] = p
-		} else {
-			rest = append(rest, p)
-		}
+	var list []navPage
+	for _, id := range order {
+		p := pages[slices.IndexFunc(pages, func(p navPage) bool { return p.ID == id })]
+		p.Pinned, p.Open = slices.Contains(top, id), id == open
+		list = append(list, p)
 	}
-	return side, append(tabs, rest...)
+	return list
 }
 
 var errNoPage = errors.New("no such page")
 
-// Pin puts a page at the top, after the ones already there, or takes it off,
-// and saves that.
+// Pin puts a page at the top or takes it off, and saves that.
 func (m *Menu) Pin(id string, on bool) error {
 	if !isPage(id) {
 		return errNoPage
@@ -137,6 +132,37 @@ func (m *Menu) Pin(id string, on bool) error {
 	return m.save(next)
 }
 
+// cleanOrder makes an order for the sidebar from whatever was saved. Every page
+// is in the result once, so a file from another version can't hide one.
+func cleanOrder(saved []string) []string {
+	var order []string
+	for _, id := range saved {
+		if isPage(id) && !slices.Contains(order, id) {
+			order = append(order, id)
+		}
+	}
+	for _, p := range pages {
+		if !slices.Contains(order, p.ID) {
+			order = append(order, p.ID)
+		}
+	}
+	return order
+}
+
+// Order saves the order of the sidebar. The usual one is saved as nothing, so
+// it can still change in a later version.
+func (m *Menu) Order(ids []string) error {
+	ids = cleanOrder(ids)
+	if slices.Equal(ids, cleanOrder(nil)) {
+		ids = nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	next := m.saved
+	next.Side = ids
+	return m.save(next)
+}
+
 // save keeps next, unless it can't be written. Needs m.mu.
 func (m *Menu) save(next menuFile) error {
 	if m.path != "" {
@@ -150,6 +176,16 @@ func (m *Menu) save(next menuFile) error {
 	}
 	m.saved = next
 	return nil
+}
+
+// orderPages saves the order of the sidebar.
+func (a *admin) orderPages(w http.ResponseWriter, r *http.Request) {
+	if err := a.menu.Order(strings.Split(r.PostFormValue("pages"), ",")); err != nil {
+		slog.Error("save sidebar order", "err", err)
+		http.Error(w, "The order couldn't be saved.", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // pinPage puts a page at the top of the window or takes it off.

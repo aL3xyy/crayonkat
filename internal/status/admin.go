@@ -85,6 +85,7 @@ func (a *admin) handler() http.Handler {
 	mux.HandleFunc("POST /admin/internet", a.switchInternet)
 	mux.HandleFunc("POST /admin/background", a.switchBackground)
 	mux.HandleFunc("POST /admin/menu", a.pinPage)
+	mux.HandleFunc("POST /admin/menu/order", a.orderPages)
 	mux.HandleFunc("POST /admin/mascot", a.switchCat)
 	mux.HandleFunc("GET /admin/dns", a.dnsPage)
 	if a.dns != nil {
@@ -352,8 +353,7 @@ func (a *admin) save(w http.ResponseWriter, r *http.Request, f monitorForm, appl
 // nav is the header and footer data every page shares for someone at this
 // machine. open is the ID of the page it's for.
 func (a *admin) nav(r *http.Request, open string) nav {
-	side, tabs := a.menu.pages(open)
-	return nav{Pages: side, Tabs: tabs, Admin: true, Version: a.version, Settings: a.settings(r)}
+	return nav{Pages: a.menu.pages(open), Admin: true, Version: a.version, Settings: a.settings(r)}
 }
 
 func (a *admin) renderForm(w http.ResponseWriter, r *http.Request, f monitorForm, code int) {
