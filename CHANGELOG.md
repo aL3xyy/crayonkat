@@ -2,6 +2,14 @@
 
 The points of a version show up in the update popup, so keep them short, in plain words and without formatting.
 
+## v0.7.0
+
+- Added a Wide layout that uses the extra space in large windows, with a button at the top of every page and a setting under Appearance
+- Added the current download and upload speed of your PC to the Connection page
+- Added the option to hide the game server on the Connection page, or to change it from a menu
+- Added a way to arrange the pages in the sidebar by dragging them, and the tabs at the top follow the same order
+- Improved the Connection page, which now shows "under load" when your own download or upload is likely slowing the connection, instead of pointing to your provider
+
 ## v0.6.4
 
 - Added switches to the menu of the icon next to the clock, for protection, DNS server, Net Fusion, connection monitoring and alerts
