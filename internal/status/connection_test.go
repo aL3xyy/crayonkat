@@ -56,6 +56,11 @@ func (f *fakeConnection) SetFollow(on bool) error {
 	return f.err
 }
 
+func (f *fakeConnection) SetOnRoute(on bool) error {
+	f.done = append(f.done, fmt.Sprint("route ", on))
+	return f.err
+}
+
 func (f *fakeConnection) SetGoogle(on bool) error {
 	f.done = append(f.done, fmt.Sprint("google ", on))
 	return f.err
@@ -173,7 +178,7 @@ func TestConnectionPage(t *testing.T) {
 // Every cause needs words of its own, also ones added later.
 func TestHeadlines(t *testing.T) {
 	seen := map[string]connection.Cause{}
-	for c := connection.Unsure; c <= connection.GameServer; c++ {
+	for c := connection.Unsure; c <= connection.LineBusy; c++ {
 		lead, word, _, note := verdictText(connection.Status{Verdict: connection.Verdict{Cause: c}, Game: box(connection.Good, 40, 0)})
 		if other, ok := seen[lead+word]; ok || note == "" {
 			t.Errorf("%v reads like %v, or has no note", c, other)
@@ -215,6 +220,69 @@ func strangerGets(h http.Handler, path string) int {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, r)
 	return rec.Code
+}
+
+// A big download isn't a problem with the connection, so it isn't yellow.
+func TestLineBusyBox(t *testing.T) {
+	m, _, _ := newTestMonitors(t)
+	for _, tt := range []struct {
+		internet connection.State
+		busy     bool
+		want     string
+	}{
+		{connection.Unstable, false, "h-degraded"},
+		{connection.Unstable, true, "h-busy"},
+		{connection.Bad, true, "h-busy"},
+		{connection.Good, true, "h-up"},
+	} {
+		c := &fakeConnection{status: connection.Status{On: true, Busy: tt.busy, Router: box(connection.Good, 1, 0), Internet: box(tt.internet, 90, 0)}}
+		h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Connection: c})
+		body := do(h, "GET", "/admin/connection", nil).Body.String()
+		if strings.Contains(body, "</i>Under load") != (tt.want == "h-busy") {
+			t.Errorf("%v, busy %v: wrong label", tt.internet, tt.busy)
+		}
+		if want := `class="hop ` + tt.want + ` has-by" id="internet"`; !strings.Contains(body, want) {
+			t.Errorf("%v, busy %v: no %s", tt.internet, tt.busy, want)
+		}
+	}
+}
+
+func TestGameOffTheRoute(t *testing.T) {
+	m, _, _ := newTestMonitors(t)
+	b := box(connection.Good, 40, 0)
+	b.Picked = true
+	c := &fakeConnection{status: connection.Status{On: true, Verdict: connection.Verdict{Cause: connection.Fine}, Router: box(connection.Good, 1, 0), Internet: box(connection.Good, 20, 0), Servers: []connection.Box{b}, Game: b}}
+	h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Connection: c})
+	const hide, show = `aria-label="Hide CS2 &lt;Mumbai&gt;"`, `id="vacant"`
+	for _, tt := range []struct {
+		name            string
+		off             bool
+		playing         string
+		box, hide, show bool
+	}{
+		{"on the route", false, "", true, true, false},
+		{"off the route", true, "", false, false, true},
+		{"while playing it", false, b.Server.Game, true, false, false}, // It would come right back.
+		{"while playing another game", false, "TF2", true, true, false},
+	} {
+		c.status.OffRoute, c.status.Playing = tt.off, tt.playing
+		body := do(h, "GET", "/admin/connection", nil).Body.String()
+		for want, has := range map[string]bool{`id="game-ping"`: tt.box, hide: tt.hide, show: tt.show, `<div class="srv on" data-picked>`: tt.box, `<div class="srv" data-picked>`: !tt.box, "Mumbai&gt; are responding normally": tt.box} {
+			if strings.Contains(body, want) != has {
+				t.Errorf("%s: %s there: %v", tt.name, want, !has)
+			}
+		}
+	}
+	for value, want := range map[string]string{"1": "route true", "0": "route false"} {
+		c.done = nil
+		if r := do(h, "POST", "/admin/connection/route", url.Values{"on": {value}}); r.Code != 303 || strings.Join(c.done, ", ") != want {
+			t.Errorf("on=%s: code %d, did %q", value, r.Code, c.done)
+		}
+	}
+	c.done = nil
+	if r := do(h, "POST", "/admin/connection/route", url.Values{"on": {"maybe"}}); r.Code != 400 || c.done != nil {
+		t.Errorf("odd request: code %d, did %q", r.Code, c.done)
+	}
 }
 
 func TestConnectionServers(t *testing.T) {

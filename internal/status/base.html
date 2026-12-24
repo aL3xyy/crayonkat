@@ -34,7 +34,8 @@ window.ckMotion=(function(){
 // Loops, like the cats, would be drawn as often as the screen can: at 200 Hz
 // that took a third of a CPU core. So the browser's own clock is stopped for
 // them, and they're moved on from here, 30 times a second. Not at all while
-// nobody sees the page.
+// nobody sees the page. An element with a "pace" has its loops go that much
+// faster.
 if(document.getAnimations){
   var before=performance.now();
   setInterval(function(){
@@ -43,7 +44,7 @@ if(document.getAnimations){
     document.getAnimations().forEach(function(a){
       if(!a.effect||a.effect.getTiming().iterations!==Infinity)return;
       if(a.playState==="running")a.pause();
-      if(a.currentTime!==null)a.currentTime+=step;
+      if(a.currentTime!==null)a.currentTime+=step*(a.effect.target.pace||1);
     });
   },33);
 }

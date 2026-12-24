@@ -44,6 +44,7 @@ type connectionPage struct {
 	Played           []playedMonth // Newest first.
 	Playing          string        // The game that runs now.
 	Follow           bool          // It notices games by itself.
+	Vacant           bool          // There's no game server after the internet.
 	Cards            []placedCard  // Where the parts of the page are.
 }
 
@@ -51,6 +52,7 @@ type connectionPage struct {
 type serverRow struct {
 	hop
 	Picked bool
+	On     bool      // Picked, and not taken off the route.
 	Shown  bool      // On the Status page too.
 	Bars   []pingBar // The last minute.
 }
@@ -74,8 +76,11 @@ func (p connectionPage) Set() string {
 	var ids []string
 	for _, s := range p.Servers {
 		id := s.ID
-		if s.Picked {
+		switch {
+		case s.On:
 			id += "*"
+		case s.Picked:
+			id += "-"
 		}
 		ids = append(ids, id)
 	}
@@ -85,10 +90,12 @@ func (p connectionPage) Set() string {
 // hop is one box: the router, the internet or the game server.
 type hop struct {
 	ID, Name string
-	Link     ping.Link // Only on the router, like the two after it.
+	Link     ping.Link // Only on the router, like the three after it.
 	WiFi     string    // Its name, or just "WiFi".
 	Model    string
+	Speed    connection.Speed
 	Game     string // Only on game servers.
+	CanHide  bool   // It can be taken off the route.
 	About    string
 	State    string // Like above, "" if there's nothing to say.
 	Word     string
@@ -118,9 +125,13 @@ func (a *admin) connectionView(ctx context.Context) connectionPage {
 	p.Cards = placeCards(a.menu.layout())
 	p.State = placeState(s.Verdict.State)
 	p.Cat = a.menu.cat(gaming)
+	if s.Verdict.Cause == connection.LineBusy {
+		p.State = "busy" // Not a problem to fix, so no warning color.
+	}
 	p.Lead, p.Word, p.Tail, p.Note = verdictText(s)
 	router := toHop("router", "Your router", s.Router)
 	router.Link, router.WiFi = s.Link, cmp.Or(s.WiFi, "WiFi")
+	router.Speed = s.Speed
 	if a.router != nil {
 		router.Model = a.router.Model(s.Router.Address, string(s.Link)+" "+s.WiFi)
 	}
@@ -129,6 +140,9 @@ func (a *admin) connectionView(ctx context.Context) connectionPage {
 	}
 	internet := toHop("internet", "Internet", s.Internet)
 	internet.About = "Through your provider"
+	if s.Busy {
+		internet.busy()
+	}
 	if a.provider != nil {
 		name, on := a.provider.Name(network(s))
 		internet.Naming = "off"
@@ -143,21 +157,40 @@ func (a *admin) connectionView(ctx context.Context) connectionPage {
 	p.Hops = []hop{router, internet}
 	// Only a server the player added. Nobody should find one here that they
 	// don't play on.
-	if s.Game.State != connection.None {
+	if s.Game.State != connection.None && !s.OffRoute {
 		game := toHop("game", s.Game.Server.Name(), s.Game)
 		game.About, game.Game = s.Game.Server.Note(), s.Game.Server.Game
 		game.Server = s.Game.Server
+		if s.Busy && internet.State == "busy" { // Its pings wait in the same line.
+			game.busy()
+		}
+		game.CanHide = s.Playing != s.Game.Server.Game // It would come right back.
 		if s.Game.Address.IsValid() {
 			game.IP = s.Game.Address.String()
 		}
 		p.Hops = append(p.Hops, game)
 	}
+	p.Vacant = len(p.Hops) == 2
 	for _, b := range s.Servers {
-		row := serverRow{hop: toHop(b.Server.ID, b.Server.Name(), b), Picked: b.Picked, Bars: pingBars(b.Minute, b.Numbers.Average)}
+		row := serverRow{hop: toHop(b.Server.ID, b.Server.Name(), b), Picked: b.Picked, On: b.Picked && !s.OffRoute, Bars: pingBars(b.Minute, b.Numbers.Average)}
 		row.About, row.Game, row.Shown = b.Server.Note(), b.Server.Game, len(a.monitorsOf(b.Server.ID)) > 0
 		p.Servers = append(p.Servers, row)
 	}
 	return p
+}
+
+// mbitText is a speed as text. The page has the same in JavaScript, rate() in
+// connection.html.
+func mbitText(mbit float64) string {
+	switch {
+	case mbit < .05:
+		return "0 Mbit/s"
+	case mbit < 9.95:
+		return fmt.Sprintf("%.1f Mbit/s", mbit)
+	case mbit < 999.5:
+		return fmt.Sprintf("%.0f Mbit/s", mbit)
+	}
+	return fmt.Sprintf("%.1f Gbit/s", mbit/1000)
 }
 
 // pingBars draws a minute of pings. A steady line stays low, so a spike has
@@ -200,6 +233,8 @@ func verdictText(s connection.Status) (lead, word, tail, note string) {
 		return "The problem is likely ", "your home network or your provider", "", "Your router can't be measured, so the cause could be either of them."
 	case connection.Provider:
 		return "The problem is likely ", "your provider", "", "Your router works well, but the connection beyond it has problems. Another device that uses a lot of data can also cause this."
+	case connection.LineBusy:
+		return "Your connection is ", "under load", "", "A large download or upload on this PC is likely slowing down your connection. Games may lag until it finishes."
 	case connection.GameServer:
 		return "The problem is likely ", "the route to " + s.Game.Server.Name(), "", "Your router and your internet connection work well. Another server may be better right now."
 	}
@@ -219,7 +254,7 @@ func inTime(s connection.Status) string {
 	if s.Internet.State == connection.Good {
 		names = append(names, "internet")
 	}
-	if s.Game.State == connection.Good {
+	if s.Game.State == connection.Good && !s.OffRoute {
 		names = append(names, s.Game.Server.Name())
 	}
 	switch len(names) {
@@ -238,6 +273,13 @@ func inTime(s connection.Status) string {
 func upperFirst(s string) string {
 	_, n := utf8.DecodeRuneInString(s) // It can start with a name like "über".
 	return strings.ToUpper(s[:n]) + s[n:]
+}
+
+// busy says that a download or upload makes the pings slow, if they are.
+func (h *hop) busy() {
+	if h.State == "degraded" || h.State == "down" {
+		h.State, h.Word, h.Broken = "busy", "Under load", false
+	}
 }
 
 func toHop(id, name string, b connection.Box) hop {
@@ -570,6 +612,8 @@ func testView(trials []connection.Trial, cause connection.Cause) testResult {
 	switch {
 	case cause == connection.NoConnection:
 		res.Note = "This computer has no network right now, so this result doesn't tell you how good the servers are."
+	case cause == connection.LineBusy:
+		res.Note = "A large download or upload is running on this PC, so every server looks worse than it is."
 	case cause == connection.Home, cause == connection.HomeOrProvider, cause == connection.Provider:
 		res.Note = "Your own connection has problems right now, so every server looks worse than it is."
 	default:

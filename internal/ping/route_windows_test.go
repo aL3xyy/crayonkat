@@ -19,6 +19,14 @@ func TestRouteTo(t *testing.T) {
 		t.Error(err)
 	}
 	t.Logf("to 1.1.1.1: %+v, %v", got, err)
+	if got.Link != "" {
+		if in, _, ok := Moved(got.Card); !ok || in == 0 {
+			t.Errorf("adapter %d moved %d bytes, %v", got.Card, in, ok)
+		}
+	}
+	if _, _, ok := Moved(0); ok {
+		t.Error("counted without an adapter")
+	}
 	if _, err := RouteTo(netip.MustParseAddr("::1")); err == nil {
 		t.Error("took an IPv6 address")
 	}

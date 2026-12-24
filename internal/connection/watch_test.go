@@ -96,6 +96,8 @@ type fakeNet struct {
 	stuck     time.Duration                // How long the next ping hangs.
 	loseFirst map[netip.Addr]bool          // The next ping to it gets lost, the ones after don't.
 	far       map[netip.Addr]time.Duration // 20 ms if it's not in here.
+	shaky     bool                         // Every other answer takes 80 ms longer, except from the router.
+	moving    Speed                        // What the computer downloads and uploads. Known isn't used.
 	sent      []sent
 	onTheWay  map[netip.Addr]int
 	overlaps  int  // Pings to an address that another one was on its way to.
@@ -121,6 +123,9 @@ func (n *fakeNet) Ping(addr netip.Addr, timeout time.Duration) (ping.Reply, erro
 	}
 	delete(n.loseFirst, addr)
 	rtt := cmp.Or(n.far[addr], 20*time.Millisecond)
+	if n.shaky && addr != n.router && time.Now().Unix()%2 == 0 {
+		rtt += 80 * time.Millisecond
+	}
 	n.stuck = 0
 	if n.onTheWay == nil {
 		n.onTheWay = map[netip.Addr]int{}
@@ -225,11 +230,21 @@ func newTestWatch(t *testing.T, n *fakeNet) *Watch {
 	w.route = func() (ping.Route, error) {
 		n.mu.Lock()
 		defer n.mu.Unlock()
-		r := ping.Route{Router: n.router, Link: cmp.Or(n.link, ping.Cable), Tunnel: n.tunnel, Adapter: "Realtek", DNS: []netip.Addr{homeRouter}}
+		r := ping.Route{Router: n.router, Link: cmp.Or(n.link, ping.Cable), Tunnel: n.tunnel, Card: 7, Adapter: "Realtek", DNS: []netip.Addr{homeRouter}}
 		if n.tunnel {
 			r.Adapter, r.DNS = "Cloudflare WARP Interface Tunnel", []netip.Addr{netip.MustParseAddr("127.0.2.2")}
 		}
 		return r, n.routerErr
+	}
+	var in, out float64
+	last := time.Now()
+	w.moved = func(card uint32) (uint64, uint64, bool) {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		passed := time.Since(last).Seconds()
+		last = last.Add(time.Since(last))
+		in, out = in+n.moving.Down*passed*1e6/8, out+n.moving.Up*passed*1e6/8
+		return uint64(in), uint64(out), card == 7
 	}
 	return w
 }
@@ -994,6 +1009,64 @@ func TestWatchNetFusionSwitches(t *testing.T) {
 			if o.State != Going {
 				t.Errorf("cut in two: %+v", o)
 			}
+		}
+	})
+}
+
+// Off the route, the game server only comes back while its game runs.
+func TestSetOnRoute(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		must := func(err error) {
+			t.Helper()
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		time.Sleep(time.Minute)
+		n.set(func() { n.dead[mumbai] = true })
+		time.Sleep(20 * time.Second)
+		if s := w.Status(); s.OffRoute || s.Verdict.Cause == Fine {
+			t.Fatalf("before: off %v, %+v", s.OffRoute, s.Verdict)
+		}
+		must(w.SetOnRoute(false))
+		// Right away, and the server in the list goes on.
+		if s := w.Status(); !s.OffRoute || s.Verdict.Cause != Fine || len(s.Servers) != 1 || s.Servers[0].Numbers.Measured == 0 {
+			t.Errorf("off: %v, %+v, %+v", s.OffRoute, s.Verdict, s.Servers)
+		}
+		if !New(w.path, w.known).saved.OffRoute {
+			t.Error("not saved")
+		}
+		n.set(func() { clear(n.dead) })
+		n.play("CS2")
+		time.Sleep(20 * time.Second)
+		if s := w.Status(); s.OffRoute || s.Game.Server.ID != "cs2-mumbai" {
+			t.Errorf("while playing: off %v, %s", s.OffRoute, s.Game.Server.ID)
+		}
+		n.play()
+		time.Sleep(30 * time.Second)
+		if !w.Status().OffRoute {
+			t.Error("still there after the game")
+		}
+		// Picking one in the list means it, also the same one.
+		must(w.Pick("cs2-mumbai"))
+		if w.Status().OffRoute {
+			t.Error("picked, but not on the route")
+		}
+		must(w.SetOnRoute(false))
+		must(w.Add("cs2-singapore")) // Only one more in the list.
+		if !w.Status().OffRoute {
+			t.Error("adding another one brought it back")
+		}
+		must(w.SetOnRoute(true))
+		if w.Status().OffRoute {
+			t.Error("not back")
+		}
+		must(w.SetOnRoute(false))
+		must(w.Remove("cs2-mumbai"))
+		must(w.Remove("cs2-singapore"))
+		must(w.Add("cs2-singapore")) // The first one is picked right away.
+		if w.Status().OffRoute {
+			t.Error("the first server isn't on the route")
 		}
 	})
 }

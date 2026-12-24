@@ -27,5 +27,8 @@ func (*Pinger) PingRouter(netip.Addr, uint8, time.Duration) (Reply, error) {
 	return Reply{}, errors.ErrUnsupported
 }
 
+// Moved counts nothing here.
+func Moved(uint32) (in, out uint64, ok bool) { return 0, 0, false }
+
 // RouteTo always fails with errors.ErrUnsupported here.
 func RouteTo(netip.Addr) (Route, error) { return Route{}, errors.ErrUnsupported }

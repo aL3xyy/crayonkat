@@ -9,6 +9,13 @@ asks for "connection-live" every second and copies what changed. */}}
 .cx .kw-up{margin:0;background:none;box-shadow:none;color:var(--calm)}
 .cx .st-up{background:var(--chip);color:var(--text)}
 .cx .st-up i{background:var(--calm)}
+/* A big download makes the pings slow. Not good, but nothing to warn about, so
+   it has a color of its own. */
+.cx{--load:light-dark(#1d63c9,#7cb8ff)}
+.cx .kw-busy{color:var(--load)}
+.cx .st-busy{background:color-mix(in srgb,var(--load) 16%,var(--chip));color:var(--text)}
+.cx .st-busy i{background:var(--load)}
+.s-busy{--crayon:var(--up)}
 .cx .sum-t{flex:1;min-width:0}
 .cx .sum-t .sub{min-height:3em;max-width:62ch}
 .start{display:grid;justify-items:start;gap:14px;padding:28px}
@@ -38,6 +45,29 @@ asks for "connection-live" every second and copies what changed. */}}
 .hop-h .dim,.via{font-size:13.5px}
 .why{margin:-7px 0 -7px 1px;padding:7px;border:0;background:none;color:var(--text-3);line-height:0;vertical-align:middle;cursor:pointer}
 .why:hover{color:var(--text)}
+/* What can be done with the game's box, and the bar that's there without one. */
+.hop-act{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.pill{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 13px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--surface);color:var(--text);font:inherit;font-size:13.5px;white-space:nowrap;cursor:pointer;transition:border-color calc(.2s*var(--t))}
+.pill:hover,.pill[aria-expanded=true]{border-color:var(--edge)}
+.pill svg,.vacant>svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.path>.hop{grid-row:1}
+.vacant{grid-area:2/1/auto/span 2;display:flex;align-items:center;gap:14px;min-width:0;margin-top:calc(12px - var(--g));padding:10px 12px 10px 18px;border-radius:var(--r-tile);background:var(--tile)}
+.vacant>svg{flex:none;width:24px;height:24px;color:var(--text-3);stroke-width:1.4}
+.vacant p{flex:1;min-width:0;margin:0;color:var(--text-3);font-size:13.5px;line-height:1.45}
+.vacant b{display:block;color:var(--text);font-size:15px;font-weight:500}
+.vacant .pill{flex:none}
+/* The servers to choose from. It opens at the button that asked for it. */
+.menu{position:fixed;inset:auto;width:290px;max-height:min(440px,90vh);margin:0;padding:6px;border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--text);box-shadow:0 16px 40px rgb(0 0 0/.22);overflow:auto;opacity:0;translate:0 -6px;transition:opacity calc(.18s*var(--t)),translate calc(.25s*var(--t)) var(--ease),display calc(.18s*var(--t)) allow-discrete,overlay calc(.18s*var(--t)) allow-discrete}
+.menu:popover-open{opacity:1;translate:none}
+@starting-style{.menu:popover-open{opacity:0;translate:0 -6px}}
+.menu button{display:grid;grid-template-columns:22px minmax(0,1fr) auto 16px;gap:11px;align-items:center;width:100%;min-height:42px;padding:0 10px;border:0;border-radius:14px;background:none;color:inherit;font:inherit;font-size:14.5px;text-align:left;cursor:pointer}
+.menu button:is(:hover,:focus-visible){background:var(--tile)}
+.menu button>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menu svg{display:block;width:20px;height:20px}
+.menu .ln{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.menu .num{font-size:14px}
+.menu [aria-checked=false]>.ln{visibility:hidden}
+.menu hr{margin:6px 10px;border:0;border-top:1px solid var(--line)}
 .why svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round}
 #why{width:520px}
 #server-info{width:460px}
@@ -67,6 +97,8 @@ asks for "connection-live" every second and copies what changed. */}}
 .hop-by:empty{display:none}
 /* Parts of their own, so a new number leaves the button next to it alone. */
 .hop-by>div{display:contents}
+/* As wide as "888 Mbit/s", or the rows would move with every number. */
+#router-speed b{min-width:10ch;font-variant-numeric:tabular-nums}
 .to{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;min-width:0}
 .to .link{font-size:12.5px;opacity:.75}
 .to .link:hover{opacity:1}
@@ -314,6 +346,9 @@ asks for "connection-live" every second and copies what changed. */}}
   .cx .sum{flex-wrap:wrap}
   .cx .sum-t{flex-basis:200px}
   .path{--g:34px;grid-auto-flow:row}
+  .path>.hop,.vacant{grid-area:auto}
+  .vacant{flex-wrap:wrap}
+  .vacant p{flex-basis:200px}
   .path>.has-by,.path:has(#game)>.has-by{grid-template-columns:auto minmax(0,1fr)}
   .path .hop-by,.path:has(#game) .hop-by{grid-area:2/2/4/3;place-self:end;padding-left:20px}
   .hop-h{flex-direction:row}
@@ -408,6 +443,7 @@ asks for "connection-live" every second and copies what changed. */}}
     <div id="server-b"></div>
     <form method="dialog" class="popup-act"><button class="btn btn-primary">Done</button></form>
   </dialog>
+  <div class="menu" id="choose" popover role="menu" aria-label="Game server to show"></div>
   <p class="toast" id="say" role="status"></p>
 {{end}}
   {{template "version" .Nav}}
@@ -450,10 +486,15 @@ asks for "connection-live" every second and copies what changed. */}}
         <span id="{{.ID}}-state" data-live>{{if .Word}}<span class="st st-{{.State}}"><i></i>{{.Word}}</span>{{end}}</span></div>
       <div class="hop-n {{pingColor .Ping}}" id="{{.ID}}-ping" data-live>{{if .Measured}}{{units .Ping}}{{else}}<span class="dim">–</span>{{end}}</div>
       <div class="hop-k" id="{{.ID}}-more" data-live>{{if .Measured}}<span>Jitter <b class="{{jitterColor .Jitter}}">{{units .Jitter}}</b></span><span>Packet loss <b>{{units .Loss}}</b></span>{{end}}</div>{{if eq .ID "router"}}
-      <div class="hop-by" id="router-by" data-live>{{with .Model}}<span>Model</span><b title="{{.}}">{{.}}</b>{{end}}</div>{{else if eq .ID "internet"}}
+      <div class="hop-by" id="router-by"><div id="router-model" data-live>{{with .Model}}<span>Model</span><b title="{{.}}">{{.}}</b>{{end}}</div><div id="router-speed" data-live title="The current network usage of this PC. Other devices on your network are not included.">{{with .Speed}}{{if .Known}}<span>Download</span><b data-mbit="{{.Down}}">{{mbit .Down}}</b><span>Upload</span><b data-mbit="{{.Up}}">{{mbit .Up}}</b>{{end}}{{end}}</div></div>{{else if eq .ID "internet"}}
       <div class="hop-by" id="internet-by"><div id="internet-near" data-live>{{with .Through.Provider}}<span title="The ping to a router inside your provider's network. If this is low and the ping above is high, the slow part comes after your provider's nearest routers.">Your provider</span><b>{{.}}</b>{{end}}</div><div id="internet-to" data-live>{{with .Through}}{{if .Ping}}<span>Ping to</span><span class="to"><b title="{{.Ping}}">{{brand .Ping}}</b><form method="post" action="/admin/connection/target">{{if .Google}}<button class="link" name="to" value="cloudflare" aria-label="Ping Cloudflare instead" title="Ping Cloudflare instead">Switch</button>{{else}}<button class="link" name="to" value="google" aria-label="Ping Google instead" title="Ping Google instead">Switch</button>{{end}}</form></span>{{end}}{{end}}</div><div id="internet-way" data-live>{{with .Through}}{{with .VPN}}<span>VPN</span><b title="{{.}}">{{brand .}}</b>{{end}}{{with .DNS}}<span title="Finds the address behind names like example.com. It doesn't change your ping in games.">DNS</span><b title="{{.}}">{{brand .}}</b>{{end}}{{end}}</div></div>{{else}}
       <div class="hop-by" id="game-by" data-live><span>Run by</span><b>{{.Server.Owner}}</b>{{with .IP}}<span>IP address</span><b>{{.}}</b>{{end}}</div>
+      <div class="hop-act" id="game-act" data-live><button type="button" class="pill js-only" id="route-b" data-choose aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 5.5h9M9.5 3L12 5.5 9.5 8M13 10.5H4M6.5 8L4 10.5 6.5 13"/></svg>Change server</button>{{if .CanHide}}<form method="post" action="/admin/connection/route"><button class="pill" id="route-hide" name="on" value="0" aria-label="Hide {{.Name}}" title="The server stays in your list and appears again when you play.">Hide</button></form>{{end}}</div>
       <div id="game-about" data-live hidden><dl><dt>Run by</dt><dd>{{.Server.Owner}}</dd><dt>Location</dt><dd>{{.Server.City}}</dd>{{with .Server.Host}}<dt>Address</dt><dd>{{.}}</dd>{{end}}{{with .IP}}<dt>IP address</dt><dd>{{.}}</dd>{{end}}</dl><p>{{if .Server.StandIn}}{{.Server.Game}}'s own servers don't answer pings. CrayonKat pings this one in or near the same city, so your ping in the game can be slightly different.{{else}}{{.Server.Owner}} runs both this server and {{.Server.Game}}, so your ping in the game should be close to this one.{{end}}</p></div>{{end}}
+    </div>{{end}}{{if .Vacant}}
+    <div class="vacant" id="vacant" data-live><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></svg>
+      <p><b>Game server</b>{{if .Follow}}CrayonKat automatically detects supported games and shows the server here.{{else}}Automatic game detection is off. Choose a server to see its ping.{{end}}</p>
+      <button type="button" class="pill js-only" id="route-b" {{if .Servers}}data-choose aria-haspopup="menu" aria-expanded="false"{{else}}data-add{{end}}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>{{if .Servers}}Choose a server{{else}}Add a server{{end}}</button>
     </div>{{end}}
   </section>{{end}}
 
@@ -470,12 +511,12 @@ asks for "connection-live" every second and copies what changed. */}}
   </section>{{end}}
 
 {{define "connection-servers"}}<section class="card list gs">
-    <div class="block-h"><div><h2>Game servers</h2><span class="dim" id="pick-hint" data-live>{{if .Playing}}You're playing {{.Playing}}{{else if gt (len .Servers) 1}}Choose the server you're playing on{{end}}</span></div>
+    <div class="block-h"><div><h2>Game servers</h2><span class="dim" id="pick-hint" data-live>{{if .Playing}}You're playing {{.Playing}}{{else if .Follow}}CrayonKat automatically detects supported games and adds the nearest server{{else if gt (len .Servers) 1}}Choose the server you're playing on{{end}}</span></div>
       <button type="button" class="btn btn-primary js-only" id="add"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add server</button></div>
     <div id="servers" data-set="{{.Set}}">{{if .Servers}}<div class="srvs">
       <div class="srv srv-h"><span>Server</span><span>Last minute</span><span>Ping</span><span>Jitter</span><span>Packet loss</span><span>Status</span><span>Status page</span><span></span></div>{{range .Servers}}
-      <div class="srv{{if .Picked}} on{{end}}">
-        <form method="post" action="/admin/connection/servers"><input type="hidden" name="do" value="pick"><button class="srv-n" id="pick-{{.ID}}" name="id" value="{{.ID}}" aria-pressed="{{.Picked}}"><span class="pic" aria-hidden="true">{{with logo .Game}}{{.}}{{else}}{{initial .Name}}{{end}}</span><span class="c-text"><span class="nm">{{.Name}}</span>{{with .About}}<span class="kind">{{.}}</span>{{end}}</span></button></form>
+      <div class="srv{{if .On}} on{{end}}"{{if .Picked}} data-picked{{end}}>
+        <form method="post" action="/admin/connection/servers"><input type="hidden" name="do" value="pick"><button class="srv-n" id="pick-{{.ID}}" name="id" value="{{.ID}}" aria-pressed="{{.On}}"><span class="pic" aria-hidden="true">{{with logo .Game}}{{.}}{{else}}{{initial .Name}}{{end}}</span><span class="c-text"><span class="nm">{{.Name}}</span>{{with .About}}<span class="kind">{{.}}</span>{{end}}</span></button></form>
         <span class="mini" id="{{.ID}}-bars" data-live aria-hidden="true">{{range .Bars}}<i{{if .Lost}} class="x"{{else if .Slow}} class="w"{{end}} style="height:{{.Height}}%"></i>{{end}}</span>
         <span class="num {{pingColor .Ping}}" id="{{.ID}}-ping" data-live data-l="Ping">{{if .Measured}}{{units .Ping}}{{else}}–{{end}}</span>
         <span class="num {{jitterColor .Jitter}}" id="{{.ID}}-jitter" data-live data-l="Jitter">{{if .Measured}}{{units .Jitter}}{{else}}–{{end}}</span>
@@ -533,8 +574,33 @@ asks for "connection-live" every second and copies what changed. */}}
       if(a.animationName==="out"||a.animationName==="home")a.startTime=0;
     });
   }
+  // The pulse between router and internet gets faster with what this computer
+  // downloads and uploads: normal up to 1 Mbit/s, which is more than a game
+  // needs, and four times as fast from about 500. base.html moves it.
+  function pace(){
+    var net=document.getElementById("internet"),sum=0;
+    if(!net)return;
+    document.querySelectorAll("#router-speed b").forEach(function(b){sum+=+b.dataset.mbit});
+    var was=net.pace||1;
+    net.pace=sum>1?Math.min(4,1+1.1*Math.log10(sum)):1;
+    if(was>1&&net.pace===1)inStep(); // One round trip with the game's pulse again.
+  }
   function move(el,frames,ms,wait){
     if(el&&ckMotion.on())el.animate(frames,{duration:ckMotion.ms(ms),delay:ckMotion.ms(wait||0),easing:"cubic-bezier(.2,.8,.2,1)",fill:"backwards"});
+  }
+  // Router and internet share the row with the game server or have it for
+  // themselves. They glide to their new size.
+  function boxesOf(path){
+    return{height:path.offsetHeight,boxes:["router","internet"].map(function(id){return document.getElementById(id).getBoundingClientRect()})};
+  }
+  function glideTo(path,was){
+    var now=boxesOf(path);
+    if(!path.offsetWidth)return;
+    move(path,{height:[was.height+"px",now.height+"px"]},380);
+    ["router","internet"].forEach(function(id,i){
+      var a=was.boxes[i],b=now.boxes[i];
+      move(document.getElementById(id),{width:[a.width+"px",b.width+"px"],translate:[a.left-b.left+"px 0","0 0"]},380);
+    });
   }
   // What was added comes in once the window in front of it is closed.
   var arrived=[];
@@ -543,6 +609,22 @@ asks for "connection-live" every second and copies what changed. */}}
       var el=document.getElementById(id);
       move(el&&(el.closest(".srv")||el),{opacity:[0,1],transform:["translateY(-14px)","none"]},420,i*70);
     });
+  }
+  // The same as mbitText in connection.go.
+  function rate(n){return n<.05?"0 Mbit/s":n<9.95?n.toFixed(1)+" Mbit/s":n<999.5?n.toFixed(0)+" Mbit/s":(n/1000).toFixed(1)+" Gbit/s"}
+  // The speeds in the Router box glide to the next number. 30 steps a second,
+  // drawing as often as the screen can would take a lot more of the CPU.
+  function glide(el,to){
+    var from=el.now===undefined?+el.dataset.mbit:el.now,end=+to.dataset.mbit,ms=ckMotion.ms(600),start=performance.now();
+    el.dataset.mbit=to.dataset.mbit;
+    clearInterval(el.steps);
+    function say(n,text){el.now=n;if(el.textContent!==text)el.textContent=text}
+    if(!ckMotion.on()||rate(from)===to.textContent){say(end,to.textContent);return}
+    el.steps=setInterval(function(){
+      var part=Math.min(1,(performance.now()-start)/ms),n=from+(end-from)*(1-Math.pow(1-part,3));
+      if(part<1){say(n,rate(n));return}
+      clearInterval(el.steps);say(end,to.textContent);
+    },33);
   }
   function put(html){
     var changed=false,fresh=new DOMParser().parseFromString(html,"text/html"),parts=fresh.querySelectorAll("[data-live]");
@@ -553,8 +635,12 @@ asks for "connection-live" every second and copies what changed. */}}
       var el=document.getElementById(f.id);
       if(el.dataset.set===f.dataset.set)return;
       var focus=el.contains(document.activeElement)&&document.activeElement.id;
-      f.querySelectorAll(".srv-n,.hop").forEach(function(n){if(!document.getElementById(n.id))arrived.push(n.id)});
+      f.querySelectorAll(".srv-n,.hop,.vacant").forEach(function(n){if(!document.getElementById(n.id))arrived.push(n.id)});
+      var was=f.id==="path"&&boxesOf(el);
       el.dataset.set=f.dataset.set;el.innerHTML=f.innerHTML;
+      if(was)glideTo(el,was);
+      // "Hide" is gone with the box. What brings it back is in the same place.
+      if(focus==="route-hide"&&!document.getElementById(focus))focus="route-b";
       if(focus&&document.getElementById(focus))document.getElementById(focus).focus();
       changed=true;
     });
@@ -566,10 +652,25 @@ asks for "connection-live" every second and copies what changed. */}}
       var el=document.getElementById(f.id);
       if(!el||el===f)return;
       if(el.className!==f.className){el.className=f.className;changed=true}
+      if(f.id==="router-speed"){
+        var old=el.querySelectorAll("b"),next=f.querySelectorAll("b");
+        if(next.length&&old.length===next.length){old.forEach(function(b,i){glide(b,next[i])});return}
+      }
+      // Another server in the same box.
+      if(f.id==="game-name"&&el.textContent!==f.textContent)move(el.closest(".hop"),{opacity:[.35,1]},400);
+      // Only this page knows if the menu is open. And changing only the name
+      // keeps the buttons, with the focus on them.
+      var opens=f.querySelector("[data-choose]"),here=el.querySelector("[data-choose]");
+      if(opens&&here&&!f.querySelector("[data-live]")){
+        opens.setAttribute("aria-expanded",here.getAttribute("aria-expanded"));
+        var hides=f.querySelector("#route-hide"),shown=el.querySelector("#route-hide");
+        if(hides&&shown)shown.setAttribute("aria-label",hides.getAttribute("aria-label"));
+      }
       // Parts with parts inside are only a frame.
       if(!f.querySelector("[data-live]")&&f.id.indexOf("mood-")!==0&&el.innerHTML!==f.innerHTML)el.innerHTML=f.innerHTML;
     });
     if(changed)inStep();
+    pace();menuPings();
     if(!dlg.open)arrive();
   }
   function ask(){
@@ -608,7 +709,7 @@ asks for "connection-live" every second and copies what changed. */}}
   });
   live.addEventListener("submit",function(e){
     var form=e.target,b=e.submitter;
-    if(/connection\/(provider|games|target)$/.test(form.getAttribute("action"))){
+    if(/connection\/(provider|games|target|route)$/.test(form.getAttribute("action"))){
       e.preventDefault();
       if(b.id==="follow-b"){changes++;b.setAttribute("aria-checked",b.value==="1")}
       fetch(form.action,{method:"POST",body:new URLSearchParams([[b.name,b.value]])}).then(function(r){
@@ -687,12 +788,15 @@ asks for "connection-live" every second and copies what changed. */}}
       });
     });
   }
-  live.addEventListener("click",function(e){
-    if(!e.target.closest("#add"))return;
+  // For the box at the top, the server that's added is also shown there.
+  var forTop=false;
+  function openAdd(top){
+    forTop=top;
     opts.forEach(function(o){added(o,!!document.getElementById("pick-"+o.dataset.id))});
     also.setAttribute("aria-checked","false"); // That page can be public, so ask every time.
     q.value="";complain();search();groups.forEach(function(g){g.open=false});dlg.showModal();pings();
-  });
+  }
+  live.addEventListener("click",function(e){if(e.target.closest("#add"))openAdd(false);else if(e.target.closest("[data-add]"))openAdd(true)});
   q.addEventListener("input",search);
   var also=document.getElementById("add-show");
   also.addEventListener("click",function(){also.setAttribute("aria-checked",also.getAttribute("aria-checked")!=="true")});
@@ -724,7 +828,62 @@ asks for "connection-live" every second and copies what changed. */}}
     b.disabled=true;complain();
     change("add",o.dataset.id).then(function(){
       if(also.getAttribute("aria-checked")==="true")change("show",o.dataset.id).catch(function(err){complain("The server was added, but it couldn't be shown on the Status page: "+err.message)});
+      if(forTop){dlg.close();show1(o.dataset.id);return}
       added(o,true);move(b,{transform:["scale(.85)","scale(1.06)","none"]},350)},function(err){added(o,false);complain(err.message)});
+  });
+  // Which server is in the box at the top. The list is the one further down.
+  var menu=document.getElementById("choose"),opener=null;
+  function show1(id){change("pick",id).catch(function(err){toast(err.message,true)})}
+  function menuPings(){
+    if(!menu.matches(":popover-open"))return;
+    menu.querySelectorAll("[data-id]").forEach(function(b){
+      var from=document.getElementById(b.dataset.id+"-ping"),to=b.querySelector(".num");
+      if(!from)return;
+      to.className="num "+(from.className.match(/ms-\w+/)||["dim"])[0];to.textContent=from.textContent;
+    });
+  }
+  function openMenu(by){
+    menu.replaceChildren();
+    live.querySelectorAll(".srv-n").forEach(function(row){
+      var b=document.createElement("button"),pic=document.createElement("span"),name=document.createElement("span"),ping=document.createElement("span");
+      b.type="button";b.dataset.id=row.value;b.setAttribute("role","menuitemradio");b.setAttribute("aria-checked",row.getAttribute("aria-pressed"));
+      pic.innerHTML=row.querySelector(".pic").innerHTML;name.textContent=row.querySelector(".nm").textContent;ping.className="num";
+      b.append(pic,name,ping);b.insertAdjacentHTML("beforeend",'<svg class="ln" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>');
+      menu.append(b);
+    });
+    menu.insertAdjacentHTML("beforeend",'<hr><button type="button" role="menuitem" data-more><svg class="ln" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg><span>Add another server</span></button>');
+    opener=by;menu.showPopover();menuPings();
+    // Under the button, or over it if there's no room.
+    var r=by.getBoundingClientRect(),h=menu.offsetHeight;
+    menu.style.left=Math.max(8,Math.min(r.left,document.documentElement.clientWidth-menu.offsetWidth-8))+"px";
+    menu.style.top=(r.bottom+8+h>innerHeight&&r.top-8-h>0?r.top-8-h:Math.max(8,Math.min(r.bottom+8,innerHeight-h-8)))+"px";
+    (menu.querySelector("[aria-checked=true]")||menu.querySelector("button")).focus({preventScroll:true});
+  }
+  // A click on the button while it's open only closes it. The browser does
+  // that before the click arrives here, so remember it from the way down.
+  var wasOpen=false;
+  live.addEventListener("pointerdown",function(){wasOpen=menu.matches(":popover-open")});
+  menu.addEventListener("beforetoggle",function(e){
+    var b=document.getElementById("route-b");
+    if(b)b.setAttribute("aria-expanded",e.newState==="open");
+  });
+  live.addEventListener("click",function(e){
+    var b=e.target.closest("[data-choose]");
+    if(b&&(e.detail===0||!wasOpen))openMenu(b);
+  });
+  addEventListener("scroll",function(e){if(e.target!==menu&&menu.matches(":popover-open"))menu.hidePopover()},true);
+  menu.addEventListener("keydown",function(e){
+    var all=Array.from(menu.querySelectorAll("button")),i=all.indexOf(document.activeElement),to={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:all.length-1}[e.key];
+    if(e.key==="Tab"){menu.hidePopover();return}
+    if(to===undefined)return;
+    e.preventDefault();all[(to+all.length)%all.length].focus();
+  });
+  menu.addEventListener("click",function(e){
+    var b=e.target.closest("button");
+    if(!b)return;
+    menu.hidePopover();
+    if(opener.isConnected)opener.focus({preventScroll:true});
+    if(b.dataset.id)show1(b.dataset.id);else openAdd(true);
   });
   // Test a game: the server pings all its places, the nearest ones for longer.
   document.addEventListener("click",function(e){if(e.target.closest("[data-why]"))document.getElementById("why").showModal()});
@@ -751,7 +910,7 @@ asks for "connection-live" every second and copies what changed. */}}
   live.addEventListener("click",function(e){
     if(!e.target.closest("#test"))return;
     // The game you play on, if there's one.
-    var on=live.querySelector(".srv.on .nm"),name=on?on.textContent:"";
+    var on=live.querySelector(".srv[data-picked] .nm"),name=on?on.textContent:"";
     var b=games.find(function(b){return name.indexOf(b.dataset.game+" ")===0})||games[0];
     choose(b.dataset.game);test.showModal();run.focus();
   });
@@ -781,7 +940,7 @@ asks for "connection-live" every second and copies what changed. */}}
   // server is picked, and every 10 minutes.
   var best=document.getElementById("best"),bestOf=null,bestAt=0,bestTurn=0;
   function timely(){
-    var row=live.querySelector(".srv.on .srv-n"),id=row?row.value:"";
+    var row=live.querySelector(".srv[data-picked] .srv-n"),id=row?row.value:"";
     if(!best||document.hidden||id===bestOf&&Date.now()-bestAt<600000)return;
     var mine=++bestTurn,other=bestOf!==null&&id!==bestOf;bestOf=id;bestAt=Date.now();
     fetch("/admin/connection/best",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(html){
@@ -916,7 +1075,7 @@ asks for "connection-live" every second and copies what changed. */}}
     // A click on a box shows its pings.
     live.addEventListener("click",function(e){
       var hop=e.target.closest(".hop");
-      if(!hop||!data||e.target.closest("form,[data-why],[data-server]"))return;
+      if(!hop||!data||e.target.closest("form,.hop-act,[data-why],[data-server]"))return;
       place=hop.id==="game"?"":hop.id;look();
     });
     plot.addEventListener("pointermove",function(e){var r=plot.getBoundingClientRect();under=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));if(data)hover()});
@@ -1093,7 +1252,7 @@ asks for "connection-live" every second and copies what changed. */}}
       if(e.key==="Escape"&&drag&&!document.querySelector("dialog[open],:popover-open"))drop(true); // Those close first.
     });
   })();
-  inStep();
+  inStep();pace();
   timely();
   setInterval(function(){ask();timely()},1000);
   document.addEventListener("visibilitychange",ask);

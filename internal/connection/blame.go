@@ -11,10 +11,11 @@ const (
 	HomeOrProvider              // The router can't be measured, so it's one of the two.
 	Provider                    // Or another device using up the line.
 	GameServer                  // Or the way to it.
+	LineBusy                    // This computer fills the line itself, with a big download.
 )
 
 func (c Cause) String() string {
-	return [...]string{"unsure", "fine", "no connection", "home", "home or provider", "provider", "game server"}[c]
+	return [...]string{"unsure", "fine", "no connection", "home", "home or provider", "provider", "game server", "busy"}[c]
 }
 
 // Verdict is the headline: where the problem is, and how bad.

@@ -37,6 +37,21 @@ func (a *admin) toThrough(s connection.Status) through {
 	return through{Provider: provider, Ping: to, Google: to == "Google", VPN: vpnName(s.Adapter, s.Tunnel), DNS: dnsName(s.DNS, s.Router.Address, s.Tunnel)}
 }
 
+// changeRoute shows the picked game server after the internet, or leaves it out.
+func (a *admin) changeRoute(w http.ResponseWriter, r *http.Request) {
+	on := r.PostFormValue("on")
+	if on != "0" && on != "1" {
+		http.Error(w, "on=0 or on=1?", http.StatusBadRequest)
+		return
+	}
+	if err := a.connection.SetOnRoute(on == "1"); err != nil {
+		slog.Error("save if the game server is on the route", "err", err)
+		http.Error(w, "Your change couldn't be saved: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/admin/connection", http.StatusSeeOther)
+}
+
 // pingOther changes who gets the pings for the internet box.
 func (a *admin) pingOther(w http.ResponseWriter, r *http.Request) {
 	to := r.PostFormValue("to")

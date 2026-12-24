@@ -85,7 +85,7 @@ func RouteTo(addr netip.Addr) (Route, error) {
 
 // routeOn is the way out through router on adapter.
 func routeOn(router netip.Addr, adapter windows.MibIfRow2) Route {
-	r := Route{Router: router, Link: linkOf(adapter)}
+	r := Route{Router: router, Link: linkOf(adapter), Card: adapter.InterfaceIndex}
 	if s := adapter.ReceiveLinkSpeed; r.Link != "" && s != ^uint64(0) { // All ones: unknown.
 		r.Speed = s
 	}

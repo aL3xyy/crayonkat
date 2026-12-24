@@ -86,7 +86,7 @@ func TestThroughOnThePage(t *testing.T) {
 		if !ok {
 			t.Fatal("no VPN and DNS in the internet box")
 		}
-		line, _, _ := strings.Cut(after, "</section>")
+		line, _, _ := strings.Cut(after, `id="vacant"`)
 		return line
 	}
 	googleDNS := []netip.Addr{netip.MustParseAddr("8.8.8.8")}
@@ -174,6 +174,38 @@ func TestNamesInTheBoxes(t *testing.T) {
 	got = page(connection.Status{Link: ping.WiFi}, "")
 	if !strings.Contains(got, `<span title="WiFi">WiFi</span>`) || strings.Contains(got, "Model") || strings.Contains(got, ">Your provider</span>") {
 		t.Errorf("nothing known: %s", got)
+	}
+}
+
+func TestSpeedInTheRouterBox(t *testing.T) {
+	page := func(speed connection.Speed) string {
+		s := connection.Status{On: true, Router: box(connection.Good, 1, 0), Internet: box(connection.Good, 24, 0), Speed: speed}
+		m, _, _ := newTestMonitors(t)
+		h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Connection: &fakeConnection{status: s}})
+		body := do(h, "GET", "/admin/connection", nil).Body.String()
+		_, row, _ := strings.Cut(body, `id="router-speed"`)
+		row, _, _ = strings.Cut(row, "</div>")
+		return row
+	}
+	got := page(connection.Speed{Down: 86.4, Up: 4.24, Known: true})
+	for _, want := range []string{`>Download</span><b data-mbit="86.4">86 Mbit/s</b>`, `>Upload</span><b data-mbit="4.24">4.2 Mbit/s</b>`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s in %s", want, got)
+		}
+	}
+	if got := page(connection.Speed{}); strings.Contains(got, "Download") {
+		t.Errorf("a speed that isn't known: %s", got)
+	}
+}
+
+func TestMbitText(t *testing.T) {
+	for speed, want := range map[float64]string{
+		0: "0 Mbit/s", 0.04: "0 Mbit/s", 0.05: "0.1 Mbit/s", 9.94: "9.9 Mbit/s", 9.96: "10 Mbit/s",
+		940: "940 Mbit/s", 999.4: "999 Mbit/s", 999.6: "1.0 Gbit/s", 2350: "2.4 Gbit/s",
+	} {
+		if got := mbitText(speed); got != want {
+			t.Errorf("%v: %q, want %q", speed, got, want)
+		}
 	}
 }
 

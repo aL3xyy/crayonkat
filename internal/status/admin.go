@@ -111,6 +111,7 @@ func (a *admin) handler() http.Handler {
 		mux.HandleFunc("POST /admin/connection/provider", a.showProvider)
 		mux.HandleFunc("POST /admin/connection/games", a.followGames)
 		mux.HandleFunc("POST /admin/connection/target", a.pingOther)
+		mux.HandleFunc("POST /admin/connection/route", a.changeRoute)
 		mux.HandleFunc("POST /admin/connection/way", a.checkWay)
 		mux.HandleFunc("POST /admin/connection/layout", a.arrange)
 	}

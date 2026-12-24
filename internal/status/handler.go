@@ -38,7 +38,7 @@ var fontFiles embed.FS
 // for times on the Connection page.
 var templates = template.Must(template.New("").
 	Funcs(template.FuncMap{"path": url.PathEscape, "units": units, "initial": initial, "logo": logo,
-		"pingColor": pingColor, "jitterColor": jitterColor, "colored": colored, "label": update.Label, "brand": colorBrands,
+		"pingColor": pingColor, "jitterColor": jitterColor, "colored": colored, "label": update.Label, "brand": colorBrands, "mbit": mbitText,
 		"looks": func() []look { return looks }, "colors": func() []swatch { return colors }}).
 	ParseFS(templateFiles, "*.html"))
 
@@ -121,6 +121,7 @@ type Connection interface {
 	Pick(id string) error
 	SetFollow(on bool) error
 	SetGoogle(on bool) error
+	SetOnRoute(on bool) error
 	CheckWay(ctx context.Context, id string) error
 	Recent(id string) (pings []connection.Ping, last int64)
 	CanPing() bool

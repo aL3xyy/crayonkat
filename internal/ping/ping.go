@@ -28,6 +28,9 @@ type Route struct {
 	Link   Link
 	Speed  uint64 // Of the cable or WiFi, in bits per second. 0 if it isn't known.
 	WiFi   string // The name of the WiFi, "" with a cable or if it isn't known.
+	// Card is the number of the WiFi or cable adapter, also under a tunnel. 0
+	// if it isn't known.
+	Card uint32
 	// Adapter is what Windows calls the adapter the packets leave by, the
 	// tunnel's if there's one. "" if it isn't known.
 	Adapter string

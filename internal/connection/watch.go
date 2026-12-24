@@ -71,6 +71,10 @@ type settings struct {
 	Picked  string   `json:"picked,omitempty"`  // The one the headline is about.
 	Google  bool     `json:"google,omitzero"`   // Ping it for the internet, and not Cloudflare.
 
+	// OffRoute leaves the picked server out of the boxes at the top and the
+	// headline, except while its game runs.
+	OffRoute bool `json:"off_route,omitzero"`
+
 	NoFollow bool              `json:"no_follow,omitzero"` // Don't look which game runs.
 	Last     map[string]string `json:"last,omitempty"`     // The server picked last, for each game.
 	Skip     []string          `json:"skip,omitempty"`     // Games whose last server was taken off, so none is added by itself.
@@ -105,6 +109,7 @@ type Watch struct {
 	fill   func(ctx context.Context, up bool, most int64, moved *atomic.Int64) error
 	lookUp func(ctx context.Context, server string) (time.Duration, error)
 	games  func() ([]string, error) // Which ones run now.
+	moved  func(card uint32) (in, out uint64, ok bool)
 
 	refreshed atomic.Int64 // When a check last looked up addresses, Unix seconds.
 
@@ -119,6 +124,12 @@ type Watch struct {
 	tunnel  bool // Through a tunnel, see ping.Route.
 	network int  // Counts up with every other network, so a slow check can tell.
 	wifi    string
+	card    uint32 // The WiFi or cable adapter, 0 if it isn't known.
+	meter   meter
+	speed   Speed
+	speeds  []Speed // As far back as the boxes look, oldest first.
+	quiet   int     // Seconds in a row without much traffic.
+	wasSlow bool    // The internet had trouble while it was quiet.
 	adapter string
 	dns     []netip.Addr // Never changed in place, Status hands it out.
 	near    near
@@ -154,11 +165,14 @@ type Status struct {
 	Tunnel   bool      // Through a tunnel like the Cloudflare 1.1.1.1 app's.
 	Adapter  string    // What Windows calls the adapter in use, the tunnel's if there's one.
 	DNS      []netip.Addr
+	Speed    Speed // Between this computer and the router.
+	Busy     bool  // It moves so much that pings have to wait.
 	Router   Box
 	Internet Box
 	Provider time.Duration // The usual ping to one of its routers, 0 if it isn't known.
 	Servers  []Box         // In the order they were added.
 	Game     Box           // The picked one of them. Its state is None if there's none.
+	OffRoute bool          // The picked one isn't part of the route and the verdict now.
 	Way      Way           // To the picked one. Checked is zero if it wasn't yet.
 }
 
@@ -191,6 +205,7 @@ func New(path string, known Catalog) *Watch {
 		fill:    traffic.Fill,
 		lookUp:  LookUpTime,
 		games:   game.Running,
+		moved:   ping.Moved,
 		session: func(Session) {},
 		running: map[string]int64{},
 		ways:    map[string]Way{},
@@ -237,6 +252,8 @@ func (w *Watch) forget() {
 	w.tell(w.log.stop())
 	w.looked, w.link, w.tunnel, w.shown, w.err = time.Time{}, "", false, steady{}, nil
 	w.adapter, w.dns, w.wifi, w.near = "", nil, "", near{}
+	w.card, w.meter, w.speed, w.speeds = 0, meter{}, Speed{}, nil
+	w.quiet, w.wasSlow = 0, false
 	w.places = []place{
 		router:   {},
 		internet: w.saved.internet(),
@@ -355,6 +372,7 @@ func (w *Watch) measure(ctx context.Context) error {
 		wg.Go(func() { w.keepAddresses(ctx) })
 	}
 	wg.Go(func() { w.watchGames(ctx) })
+	wg.Go(func() { eachSecond(ctx, w.now, 0, func(int64) { w.readSpeed() }) })
 	wg.Go(func() {
 		eachSecond(ctx, w.now, 0, func(second int64) {
 			w.mu.Lock()
@@ -627,7 +645,7 @@ func (w *Watch) findRouter(ctx context.Context) error {
 	}
 	if err != nil {
 		w.looked = time.Time{} // Look again in a second.
-		w.adapter, w.dns = "", nil
+		w.adapter, w.dns, w.card = "", nil, 0
 		return err
 	}
 	// First of all: a game from before a sleep ran on the old network, and the
@@ -638,6 +656,7 @@ func (w *Watch) findRouter(ctx context.Context) error {
 	// behind it is another one.
 	moved := before != route.Router || w.tunnel != route.Tunnel
 	if moved {
+		w.quiet, w.wasSlow = 0, false
 		w.network++
 	}
 	// The game's seconds until now belong to the old network, and a spike in
@@ -654,6 +673,7 @@ func (w *Watch) findRouter(ctx context.Context) error {
 	}
 	w.looked, w.link, w.tunnel = time.Now(), route.Link, route.Tunnel
 	w.adapter, w.dns, w.wifi = route.Adapter, route.DNS, route.WiFi
+	w.card = route.Card
 	// Without a router there's nothing to keep, not even the seconds without
 	// a network before it.
 	if moved {
@@ -680,9 +700,23 @@ func (w *Watch) picked() int {
 	return slices.IndexFunc(w.places, func(p place) bool { return p.server.ID != "" && p.server.ID == w.saved.Picked })
 }
 
+// onRoute is picked, but -1 while that server is taken off the route. mu must
+// be held.
+func (w *Watch) onRoute() int {
+	i := w.picked()
+	if i >= 0 && w.saved.OffRoute && w.playing.game != w.places[i].server.Game {
+		return -1
+	}
+	return i
+}
+
 // verdict compares the places as they are now. mu must be held.
 func (w *Watch) verdict(now int64) Verdict {
-	return blame(w.state(router, now), w.state(internet, now), w.state(w.picked(), now))
+	v := blame(w.state(router, now), w.state(internet, now), w.state(w.onRoute(), now))
+	if (v.Cause == Provider || v.Cause == HomeOrProvider) && w.busy(now) {
+		v.Cause = LineBusy
+	}
+	return v
 }
 
 // state judges one place in the 30 seconds up to now. mu must be held.
@@ -715,6 +749,7 @@ func (w *Watch) Status() Status {
 		return b
 	}
 	s := Status{On: w.saved.On, Follow: !w.saved.NoFollow, Playing: w.playing.game}
+	s.OffRoute = w.picked() >= 0 && w.onRoute() < 0
 	for i := firstServer; i < len(w.places); i++ {
 		b := box(i)
 		s.Servers = append(s.Servers, b)
@@ -725,6 +760,7 @@ func (w *Watch) Status() Status {
 	if s.On {
 		s.Err, s.Verdict, s.Link, s.Tunnel, s.Router, s.Internet = w.err, w.shown.shown, w.link, w.tunnel, box(router), box(internet)
 		s.Adapter, s.DNS, s.WiFi = w.adapter, w.dns, w.wifi
+		s.Speed, s.Busy = w.speed, w.busy(now)
 		if w.nearOn == w.network && !w.tunnel {
 			s.Provider = w.near.Ping()
 		}
@@ -780,6 +816,28 @@ func (w *Watch) SetGoogle(on bool) error {
 	return nil
 }
 
+// SetOnRoute shows the picked game server after the internet or leaves it out,
+// and saves that. It's still pinged for the list.
+func (w *Watch) SetOnRoute(on bool) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.setOnRoute(on)
+}
+
+// setOnRoute is SetOnRoute with mu held.
+func (w *Watch) setOnRoute(on bool) error {
+	if w.saved.OffRoute == !on {
+		return nil
+	}
+	next := w.saved
+	next.OffRoute = !on
+	if err := w.save(next); err != nil {
+		return err
+	}
+	w.shown = steady{shown: w.verdict(w.now().Unix())} // It was about other places.
+	return nil
+}
+
 // What Add says when it can't.
 var (
 	ErrUnknown   = errors.New("no such game server")
@@ -806,6 +864,7 @@ func (w *Watch) Add(id string) error {
 		return ErrFull
 	}
 	next := w.saved
+	next.OffRoute = next.OffRoute && len(next.Servers) > 0 // The first one is shown.
 	next.Servers = append(slices.Clone(next.Servers), id)
 	next.Skip = slices.DeleteFunc(slices.Clone(next.Skip), func(g string) bool { return g == server.Game })
 	return w.change(next, func() { w.places = append(w.places, serverPlace(server)) })
@@ -856,14 +915,18 @@ func (w *Watch) change(next settings, places func()) error {
 	return nil
 }
 
-// Pick makes a server the one the headline is about, and saves that.
+// Pick makes a server the one the headline is about, and saves that. It also
+// puts it on the route.
 func (w *Watch) Pick(id string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if !slices.Contains(w.saved.Servers, id) {
 		return ErrUnknown
 	}
-	return w.pick(id)
+	if err := w.pick(id); err != nil {
+		return err
+	}
+	return w.setOnRoute(true)
 }
 
 // pick is Pick for a server that's in the list. mu must be held.
