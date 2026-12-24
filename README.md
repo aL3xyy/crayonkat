@@ -17,13 +17,13 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/demo.gif" width="900" alt="Opening a down site on the status page, zooming into what went wrong, then Show all details: uptime, charts and outages">
+  <img src="docs/assets/demo.gif" width="900" alt="A tour of CrayonKat: the Connection page, testing a game, Net Fusion, DNS, monitors, a site going down and coming back, alerts and themes">
 </p>
 
-CrayonKat is an open-source, self-hosted uptime monitor. Run one program on your Windows PC, add your sites from the browser, and get a status page that shows what's up, what's down and why. It's also an app for your own connection: it finds out why your internet is slow, encrypts your DNS and combines several internet connections.
+CrayonKat is a free, open-source app that watches your websites and your own internet connection. Install it on your Windows PC and add your sites. You get a status page that shows what's up, what's down and why. It also shows where a slow connection comes from, encrypts your DNS and combines several internet connections into one.
 
 <p align="center">
-  <img src="docs/assets/screens/status.png" width="900" alt="The status page in light and dark: nine monitors, the headline says the shop is down, each row has a bar of its last 60 checks, uptime and response time">
+  <img src="docs/assets/screens/status.png" width="900" alt="The Status page in light and dark: all 8 monitors are up, from GitHub and Wikipedia to example.com, each with its last 60 checks, uptime and response time">
 </p>
 
 ### What can you monitor?
@@ -52,28 +52,28 @@ Shows a warning on the page 14 days before a certificate expires, and flags ones
 
 #### A status page you can share
 
-Uptime bars for the last 60 checks, response times and a clear headline that names what's broken. Click a row to see what went wrong, since when, and how fast it answered. Only names are shown, never addresses.
+The **Status** page has one row for each site, with its last 60 checks, its uptime and its response time. The headline tells you if everything is up, or names what's down. Click a row to see what went wrong, since when, and how fast the site answered before. Visitors only see the names of your sites, never the addresses.
 
 <p align="center">
-  <a href="docs/assets/demo.mp4"><img src="docs/assets/demo-poster.png" width="900" alt="Watch the demo video: the status page, a monitor's details, adding a site, alerts and updates"></a>
+  <a href="docs/assets/demo.mp4"><img src="docs/assets/demo-poster.png" width="900" alt="Watch the demo video: every page of CrayonKat in about a minute"></a>
   <br><sub>▶ <a href="docs/assets/demo.mp4">Watch the demo</a></sub>
 </p>
 
 <p align="center">
-  <img src="docs/assets/screens/status-details-down.png" width="900" alt="A down site opened, in light and dark: connection refused, the last outage and a response-time chart where the line stops">
+  <img src="docs/assets/screens/status-details-down.png" width="900" alt="The Status page with example.com down and its row open, in light and dark: the connection was refused, since when, and a response time chart that turns red">
 </p>
 
 #### Is it you, or the server?
 
-When a game lags, the **Connection** page shows whether it's your WiFi, your provider or the game server. It sends one tiny ping a second to your router, the internet and the servers you play on, for Valorant, CS2, Call of Duty, Fortnite, PUBG, Rainbow Six Siege, Marvel Rivals, The Finals, Deadlock and TF2. Windows only for now, and off until you press Start.
+When a game lags, the **Connection** page shows whether it's your WiFi, your provider or the game server. It sends one tiny ping a second to your router, to the internet and to the servers you play on. The three boxes at the top show how each of them is doing right now, and the chart below shows the last 10 minutes, 24 hours or 30 days. It knows Valorant, CS2, Call of Duty, Fortnite, PUBG, Rainbow Six Siege, Marvel Rivals, The Finals, Deadlock and TF2. It works on Windows only for now, and it's off until you press Start.
 
 <p align="center">
-  <img src="docs/assets/screens/connection.png" width="900" alt="The Connection page in light and dark: router, internet and CS2 Mumbai are all good, below them a 24-hour ping chart with a few evening spikes and a list of game servers">
+  <img src="docs/assets/screens/connection.png" width="900" alt="The Connection page in light and dark: router, internet and Valorant Mumbai are good, below them a 24-hour ping chart with four spikes and a list of three game servers">
 </p>
 
 - **Test a game** tells you how it would play right now on the servers nearest to you.
 - **After a match** you see your ping, the spikes and what probably caused them.
-- **Over time** you get a chart of the last 30 days, the best time to play and a log of internet outages.
+- **Over time** you see the best time of day to play and a log of your internet outages.
 - **Check for a detour** when a server is slower than it should be, and copy the result for your provider.
 - **Where a delay starts:** it shows the ping to your provider's own network next to the ping to Cloudflare or Google. You can switch between the two.
 - **Details:** your router's model and the name of your WiFi, if they're available, and who runs the game server, with its IP address.
@@ -84,22 +84,26 @@ It never touches your games: it only reads the names of running programs, and th
 
 #### Net Fusion: all your internet connections at once
 
-Use your home line and your phone together, for everything on the PC. Downloads that open many connections, like Steam, game updates and browsers, get faster. A speed test shows before and after, and two cats become one while your connections join. It pauses by itself when a game it knows starts. Windows only ([how](docs/usage.md#net-fusion)). It's built on [net-merge](https://github.com/net-merge/net-merge) by Rohit Mahto.
+The **Net Fusion** page uses your home internet and your phone's mobile data together, for everything on the PC. Downloads that open many connections, like Steam, game updates and browsers, can get faster. The page shows what each connection is doing right now, and a speed test compares before and after. It pauses by itself when you start a game it knows. Windows only ([how](docs/usage.md#net-fusion)). It's built on [net-merge](https://github.com/net-merge/net-merge) by Rohit Mahto.
+
+<p align="center">
+  <img src="docs/assets/screens/fusion.png" width="900" alt="The Net Fusion page in light and dark: Wi-Fi and Phone combined, and a speed test with 96 Mbit/s before and 138 with Net Fusion">
+</p>
 
 #### Alerts on Discord, Slack, Telegram, ntfy or a webhook
 
-A message when a site goes down, with the reason, and one when it's back. A single failed check doesn't wake you up, and many sites going down at once is one message. If your own internet drops, CrayonKat notices and doesn't blame the sites ([how](docs/usage.md#no-internet)). You set alerts up in the dashboard, pick the words yourself and send a test message before saving ([how](docs/usage.md#alerts)).
+You get a message when a site goes down, with the reason, and another one when it's back. A single failed check doesn't send one, and if many sites go down at once, you get one message for all of them. If your own internet drops, CrayonKat notices and doesn't blame the sites ([how](docs/usage.md#no-internet)). On the **Alerts** page you choose where the messages go, write your own text and send a test message before you save ([how](docs/usage.md#alerts)).
 
 <p align="center">
-  <img src="docs/assets/screens/alerts.png" width="900" alt="The Alerts page in light and dark: Discord or Telegram, three steps to set it up, and a field for the webhook link">
+  <img src="docs/assets/screens/alerts.png" width="900" alt="The Alerts page in light and dark: a list with Discord, Slack, Telegram, ntfy and Webhook">
 </p>
 
 #### A history that survives restarts
 
-Uptime over 24 hours, 7 days and 30 days, every outage with its length and reason, and a 24-hour response-time chart. **Show all details** on any row opens it all on one page. It's all in one file next to your settings.
+**Show all details** in an open row of the Status page takes you to the site's own page. It has the uptime for 24 hours, 7 days and 30 days, a response time chart for the last 24 hours, and past outages with their length and reason. Everything is saved in one file next to your settings, so it's still there after a restart.
 
 <p align="center">
-  <img src="docs/assets/screens/details.png" width="900" alt="A monitor's own page in light and dark: uptime for 24 hours, 7 days and 30 days, a 24-hour chart, the last 60 checks and its response times">
+  <img src="docs/assets/screens/details.png" width="900" alt="The page of example.com in light and dark: down for 5 minutes, uptime for 24 hours, 7 days and 30 days, a 24-hour chart, the last 60 checks and its response times">
 </p>
 
 #### Encrypted DNS
@@ -108,12 +112,18 @@ On Windows, the **DNS** page switches to Cloudflare, Google, Quad9 or one you ad
 
 It can also send all your traffic through Cloudflare's free WARP network, or only the programs you choose over a local proxy. You don't need their app for that ([how](docs/usage.md#traffic-through-cloudflare)).
 
+<p align="center">
+  <img src="docs/assets/screens/dns.png" width="900" alt="The DNS page in light and dark: DNS only over HTTPS is on, and Cloudflare is the fastest of the DNS servers with 9 ms">
+</p>
+
 #### A dashboard to manage your sites
 
-Add, edit and remove sites from the browser. Changes apply right away, no restart. The sidebar has every page, and the pin next to a page puts it at the top too. Drag the pages into the order you like, the tabs at the top follow. **Settings** has themes and your own color, a checkup of your line, and switches for the internet check, the update check, the animations and the cat.
+On the **Dashboard** you add, edit and remove sites, and drag them into the order you like. Changes apply right away, without a restart.
+
+The sidebar has every page, and the pin next to a page puts it at the top too. You can also drag the pages into your own order, and the tabs at the top follow. **Settings** has themes and your own color, a checkup of your line, and switches for the internet check, the update check, the animations and the cat.
 
 <p align="center">
-  <img src="docs/assets/screens/admin.png" width="900" alt="The dashboard in light and dark, listing nine monitors with their target, interval, status and an Edit button">
+  <img src="docs/assets/screens/admin.png" width="900" alt="The Dashboard in light and dark, listing eight monitors with their address, how often they are checked, their status and an Edit button">
 </p>
 
 ### Why CrayonKat
@@ -157,7 +167,7 @@ CrayonKat is early, but it works today. Coming next:
 
 ## License and thanks
 
-The names and logos of games and companies belong to their owners. They only show which game a server is for or which service is used, and CrayonKat has nothing to do with the companies behind them.
+The pictures and the video use sample data, so they say nothing about how the sites in them really do. The names and logos of games and companies belong to their owners. They only show which game a server is for or which service is used, and CrayonKat has nothing to do with the companies behind them.
 
 Net Fusion, the page that uses all your internet connections at once, runs on the engine of [net-merge](https://github.com/net-merge/net-merge) by Rohit Mahto. Thank you! It's MIT licensed too, and its driver is [Wintun](https://www.wintun.net) from the WireGuard project.
 
