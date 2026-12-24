@@ -114,6 +114,8 @@ draws everything below the headline again after each click. */}}
   /* The card with less in it gets taller tiles, so both end on the same line. */
   #dns>.card:not(.dns-ask){display:flex;flex-direction:column}
   #dns .tiles{flex:1}
+  /* Not with many servers of your own: the tiles next to them would get huge. */
+  #dns:has(.tiles:not(.modes) .tile:nth-child(9)){align-items:start}
   .tiles .tile:nth-child(n){grid-column:span 3}
   .tiles .tile:last-child:nth-child(odd){grid-column:span 6}
   .know{grid-template-columns:repeat(4,minmax(0,1fr))}

@@ -107,7 +107,9 @@ for (const w of [1500, 1600, 1720, 1920, 2560, 3440]) {
     await page.setViewportSize({ width: w, height: 1000 });
     for (const url of pages) {
       await page.goto(url);
-      const bad = await page.evaluate(() => {
+      const bad = await page.evaluate(async () => {
+        // The cards are placed right before a frame is drawn. Look at a drawn one.
+        for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
         const main = document.querySelector('main').getBoundingClientRect();
         const out = [];
         if (document.documentElement.scrollWidth > innerWidth) out.push('the page scrolls sideways');
@@ -316,3 +318,110 @@ for (const w of [1500, 1920, 2560]) {
     expect(Math.round(last.y + last.height)).toBe(Math.round(tiles.y + tiles.height));
   });
 }
+
+// More text, another server or an opened route: only that card gets taller.
+const grow = (page, css, px) => page.locator(css).evaluate((el, h) => {
+  const more = document.createElement('div');
+  more.style.cssText = `height:${h}px;grid-column:1/-1`;
+  el.append(more);
+}, px);
+
+test('a card that grows in Wide moves only what is below it', async ({ page }) => {
+  await post(page, '/admin/connection/servers', { do: 'add', id: 'cs2-bom2' });
+  await post(page, '/admin/connection/layout', { rows: 'path|chart,servers|way,best|played,outages', wide: '1' });
+  await wide(page);
+  await page.goto('/admin/connection');
+  const at = async (name) => {
+    const b = await box(page, `[data-part=${name}]`);
+    return { top: Math.round(b.y), bottom: Math.round(b.y + b.height), height: Math.round(b.height), x: Math.round(b.x) };
+  };
+  const chart = await at('chart');
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await grow(page, '[data-part=servers]>.card', 400);
+  // Each card starts right below the one above it, so there are no holes.
+  await expect.poll(async () => (await at('best')).top - (await at('servers')).bottom).toBe(16);
+  expect(await at('chart')).toEqual(chart);
+  expect((await at('way')).top).toBe(chart.bottom + 16);
+  expect((await at('way')).x).toBe(chart.x);
+  await grow(page, '#way>.card', 900);
+  await expect.poll(async () => (await at('played')).top - (await at('way')).bottom).toBe(16);
+  expect((await at('outages')).top).toBe((await at('best')).bottom + 16);
+  // Two clean columns: every pair is split in the middle.
+  expect([(await at('played')).x, (await at('outages')).x]).toEqual([chart.x, (await at('servers')).x]);
+  // What comes after the cards starts below the longest of them.
+  const end = await page.locator('#cards').evaluate((c) => Math.round(c.getBoundingClientRect().bottom));
+  expect(end).toBe(Math.max((await at('played')).bottom, (await at('outages')).bottom));
+  expect(errors).toEqual([]);
+  await post(page, '/admin/connection/servers', { do: 'remove', id: 'cs2-bom2' });
+});
+
+test('without a server the cards in Wide leave no hole', async ({ page }) => {
+  await wide(page);
+  await page.goto('/admin/connection');
+  await expect(page.locator('#way')).toBeEmpty(); // Its card is hidden, so the one next to it is alone.
+  await expect(page.locator('#best')).not.toBeEmpty();
+  const at = async (name) => {
+    const b = await box(page, `[data-part=${name}]`);
+    return { x: Math.round(b.x), width: Math.round(b.width), top: Math.round(b.y), bottom: Math.round(b.y + b.height) };
+  };
+  const under = async (name, above) => {
+    await expect.poll(async () => (await at(name)).top - (await at(above)).bottom, name).toBe(16);
+    expect((await at(name)).x, name).toBe((await at(above)).x);
+    expect((await at(name)).width, name).toBe((await at(above)).width);
+  };
+  await under('best', 'servers'); // That's the shorter column.
+  await under('played', 'chart');
+  await under('outages', 'best');
+  // Between cards that have a row of their own it takes the whole row.
+  await post(page, '/admin/connection/layout', { rows: 'path|chart|way,best|servers|played,outages', wide: '1' });
+  await page.reload();
+  await under('best', 'chart');
+});
+
+test('a card that gets another width is measured with that one', async ({ page }) => {
+  await post(page, '/admin/connection/servers', { do: 'add', id: 'cs2-bom2' });
+  await post(page, '/admin/connection/servers', { do: 'add', id: 'cs2-sgp' });
+  await post(page, '/admin/connection/layout', { rows: 'path|chart,servers|way|best|played|outages' });
+  await page.goto('/admin/connection');
+  await expect(page.locator('#best')).not.toBeEmpty();
+  const [now, drawn] = await page.evaluate(async () => {
+    const tops = () => [...document.querySelectorAll('.part')].filter((p) => p.offsetHeight).map((p) => p.dataset.part + ' ' + p.offsetTop).sort();
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+    // From half a row to a whole one. The cards slide from the places they get
+    // right now, so a correction one frame later would be a jump.
+    document.querySelector('[data-part=servers] .part-h').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    const first = tops();
+    for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+    return [first, tops()];
+  });
+  expect(now).toEqual(drawn);
+  for (const id of ['cs2-bom2', 'cs2-sgp']) await post(page, '/admin/connection/servers', { do: 'remove', id });
+});
+
+test('a card that shows up later is drawn in its place right away', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => { window.addEventListener('error', (e) => { window.loop = e.message; }); });
+  await wide(page);
+  await page.goto('/admin/connection');
+  await expect(page.locator('#best')).not.toBeEmpty();
+  for (let i = 0; i < 3; i++) await page.evaluate(() => new Promise(requestAnimationFrame));
+  expect(await page.evaluate(() => window.loop)).toBeUndefined();
+  expect(errors).toEqual([]);
+});
+
+test('many DNS servers of your own do not stretch the card next to them', async ({ page }) => {
+  await wide(page);
+  await page.goto('/admin/dns');
+  test.skip(!(await page.locator('#dns').count()), 'DNS needs Windows');
+  const left = () => page.locator('.modes').evaluate((t) => t.offsetHeight);
+  const add = (n) => page.locator('#dns .tiles:not(.modes)').evaluate((t, k) => {
+    for (let i = 0; i < k; i++) t.lastElementChild.before(t.children[1].cloneNode(true));
+  }, n);
+  const before = await left();
+  await add(4);
+  expect(await left()).toBeLessThanOrEqual(before);
+  await add(8);
+  expect(await left()).toBeLessThanOrEqual(before);
+});

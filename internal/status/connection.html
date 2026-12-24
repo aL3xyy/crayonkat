@@ -240,6 +240,10 @@ asks for "connection-live" every second and copies what changed. */}}
 .way summary::-webkit-details-marker{display:none}
 .way summary svg{width:16px;height:16px;fill:none;stroke:var(--text-3);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform calc(.25s*var(--t)) var(--ease)}
 .way [open] summary svg{transform:rotate(180deg)}
+.way details{interpolate-size:allow-keywords}
+.way details::details-content{height:0;overflow:clip;transition:height calc(.32s*var(--t)) var(--ease),content-visibility calc(.32s*var(--t)) allow-discrete}
+.way details[open]::details-content{height:auto}
+.still .way details::details-content{transition:none}
 .way ol{margin:10px 0;padding:0;list-style:none}
 .way li{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;min-height:34px;border-top:1px solid var(--line);font-size:14.5px}
 /* the games: like the outages, with numbers in columns */
@@ -289,20 +293,24 @@ asks for "connection-live" every second and copies what changed. */}}
 .sum-b .btn{justify-content:center;width:100%}
 #lay-reset{grid-area:2/1/3/3}
 /* The cards. Each one looks at its own width, because it can share a row. */
-.cards{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
-.part{grid-column:span var(--s);order:var(--n);position:relative;z-index:0;min-width:0;container-type:inline-size} /* Its grip stays inside it, so the chart's open list covers the grips of the cards below. */
-.part>.card,#way,#way>.card{height:100%}
+.cards{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px;align-items:start}
+.part{grid-column:auto/span var(--s);order:var(--n);position:relative;z-index:0;min-width:0;container-type:inline-size} /* Its grip stays inside it, so the chart's open list covers the grips of the cards below. */
+/* A card is as tall as what's in it, and starts right below the ones above it.
+   Rows can't do that: the taller card of two would leave a hole under the other.
+   So the script puts all of them in one row and says how far down each starts. */
+.packed>.part.part{grid-area:1/var(--c)/auto/span var(--w);margin-top:var(--y)}
+.ruler{position:absolute;inset:0 0 auto}
 .part[data-part=chart]{z-index:1} /* Its open list reaches over the next card. */
 /* A card with nothing to show leaves its place to the one next to it. */
 .part:has(>.part-h+:empty){display:none}
 @container (max-width:1199.98px){
-  .cards:has(#way:empty) [data-mate=way],.cards:has(#best:empty) [data-mate=best]{grid-column:1/-1}
+  .cards:not(.packed):has(#way:empty) [data-mate=way],.cards:not(.packed):has(#best:empty) [data-mate=best]{grid-column:1/-1}
 }
 /* The wide layout has its own order, widths and neighbours. */
 @container (min-width:1200px){
   .cards{--loss:76px} /* "Packet loss" on one line. */
-  .cards>.part{grid-column:span var(--ws);order:var(--wn)}
-  .cards:has(#way:empty) [data-wmate=way],.cards:has(#best:empty) [data-wmate=best]{grid-column:1/-1}
+  .cards>.part{grid-column:auto/span var(--ws);order:var(--wn)}
+  .cards:not(.packed):has(#way:empty) [data-wmate=way],.cards:not(.packed):has(#best:empty) [data-wmate=best]{grid-column:1/-1}
 }
 /* The grip sits on the top edge of every card, in the gap above it, so it
    covers nothing of the card. It comes first in the card, so the tab key
@@ -473,7 +481,7 @@ asks for "connection-live" every second and copies what changed. */}}
     <div class="riot-h">{{logo "Valorant"}}<h2 id="riot-t">Message from Riot</h2></div>{{range .}}
     <div class="riot-n"><div><b>{{.Title}}</b>{{with .Text}}<p>{{.}}</p>{{end}}</div><span class="st st-{{.State}}"><i></i>{{.Word}}</span><span class="dim">{{with .Since}}Since {{.}} · {{end}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Region}} on Riot's status page</a></span></div>{{end}}
   </section>{{end}}</div>
-  <div class="cards" id="cards"><i class="slot" id="slot" hidden></i>{{range .Cards}}
+  <div class="cards" id="cards"><i class="slot" id="slot" hidden></i><i class="ruler" id="ruler"></i>{{range .Cards}}
   <div class="part" data-part="{{.ID}}" data-mate="{{.Standard.Mate}}" data-wmate="{{.Wide.Mate}}" style="--n:{{.Standard.N}};--s:{{.Standard.Span}};--wn:{{.Wide.N}};--ws:{{.Wide.Span}}" data-size="{{.Size}}">
   <button type="button" class="part-h js-only" aria-label="Move {{.Name}}" title="Drag to move {{.Name}}. The arrow keys work too."><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6h.01M8 6h.01M12 6h.01M4 10h.01M8 10h.01M12 10h.01"/></svg></button>
   {{- if eq .ID "path"}}{{template "connection-path" $}}
@@ -1134,8 +1142,38 @@ asks for "connection-live" every second and copies what changed. */}}
         var all=r.reduce(function(sum,n){return sum+ +part(n).dataset.size},0);
         r.forEach(function(n,i){
           var p=part(n);
-          p.style.setProperty(w?"--wn":"--n",at++);p.style.setProperty(w?"--ws":"--s",6*p.dataset.size/all);p.dataset[w?"wmate":"mate"]=r.length===2?r[1-i]:"";
+          p.style.setProperty(w?"--wn":"--n",at++);p.style.setProperty(w?"--ws":"--s",w&&r.length===2?3:6*p.dataset.size/all);p.dataset[w?"wmate":"mate"]=r.length===2?r[1-i]:"";
         });
+      });
+      if(where===on)pack();
+    }
+    // Puts every card right below the ones above it that it shares a column with.
+    function pack(){
+      var list=[],pair=false,gap=parseFloat(getComputedStyle(cards).columnGap);
+      rows.forEach(function(r){
+        var seen=r.filter(shown),at=1;
+        if(!seen.length)return;
+        // The one next to it is hidden. In Wide it stays in a column if the
+        // cards above are in two, or it would leave a hole under the shorter one.
+        var loose=on==="wide"&&pair&&r.length===2&&seen.length===1;
+        seen.forEach(function(n){
+          var p=part(n),w=!wide()||seen.length===1&&!loose?6:+p.style.getPropertyValue(on==="wide"?"--ws":"--s");
+          p.style.setProperty("--w",w);p.style.setProperty("--c",wide()?at:1); // Both, or it isn't as wide yet as it will be.
+          list.push({el:p,at:wide()?at:1,w:w,loose:loose});
+          at+=w;
+        });
+        pair=loose||seen.length===2;
+      });
+      cards.classList.add("packed");
+      // How far down the cards so far reach in these columns.
+      var ends=[0,0,0,0,0,0];
+      function end(at,w){return Math.max.apply(null,ends.slice(at-1,at-1+w))}
+      list.forEach(function(a){a.height=a.el.offsetHeight}); // All at once: the widths are set, and the rest changes no height.
+      list.forEach(function(a){
+        if(a.loose)a.at=end(4,3)<end(1,3)?4:1;
+        var top=end(a.at,a.w);
+        ends.fill(top+a.height+gap,a.at-1,a.at-1+a.w);
+        a.el.style.setProperty("--c",a.at);a.el.style.setProperty("--y",top+"px");
       });
     }
     // Everything slides from where it was, also if it was still on its way.
@@ -1234,11 +1272,22 @@ asks for "connection-live" every second and copies what changed. */}}
       d.handle.focus({preventScroll:true});
     }
     turn(shape());
-    new ResizeObserver(function(){
-      if(shape()===on)return;
-      if(drag)drop(true);
-      turn(shape());
-    }).observe(cards);
+    // A card got taller or shorter, or the window did. This runs before the
+    // browser draws, so nothing overlaps. The ruler is as wide as the cards and
+    // has no height: watching the cards themselves would set this off again.
+    var sizes=new ResizeObserver(function(){
+      if(shape()!==on){if(drag)drop(true);turn(shape())}
+      else{pack();if(drag)carry()}
+    });
+    sizes.observe(document.getElementById("ruler"));
+    parts.forEach(function(p){sizes.observe(p)});
+    // A card that shows up or goes changes the width of others. That has to be
+    // done before the browser measures them, or a frame is drawn in between.
+    var there="";
+    new MutationObserver(function(){
+      var now=parts.map(function(p){return shown(p.dataset.part)}).join();
+      if(now!==there){there=now;pack();if(drag)carry()}
+    }).observe(cards,{childList:true,subtree:true});
     cards.addEventListener("pointerdown",function(e){
       var h=e.target.closest(".part-h");
       if(!h||drag||e.button)return;

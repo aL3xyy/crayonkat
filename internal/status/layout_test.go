@@ -96,9 +96,10 @@ func TestLayoutOnThePage(t *testing.T) {
 	if got := order(); got != "best chart outages path servers way played" {
 		t.Errorf("after a change: %s", got)
 	}
-	// A narrow card next to a wide one gets a third of the row. Not data-by:
+	// A narrow card next to a wide one gets a third of the row, and half of it in
+	// Wide. Not data-by:
 	// the tabs of the best time card use that, and look for it above them too.
-	if body := do(h, "GET", "/admin/connection", nil).Body.String(); !strings.Contains(body, `data-part="best" data-mate="chart" data-wmate="chart" style="--n:0;--s:2;--wn:0;--ws:2"`) || !strings.Contains(body, `data-part="chart" data-mate="best" data-wmate="best" style="--n:1;--s:4;--wn:1;--ws:4"`) {
+	if body := do(h, "GET", "/admin/connection", nil).Body.String(); !strings.Contains(body, `data-part="best" data-mate="chart" data-wmate="chart" style="--n:0;--s:2;--wn:0;--ws:3"`) || !strings.Contains(body, `data-part="chart" data-mate="best" data-wmate="best" style="--n:1;--s:4;--wn:1;--ws:3"`) {
 		t.Error("the widths are wrong")
 	}
 	do(h, "POST", "/admin/connection/layout", url.Values{"rows": {""}})

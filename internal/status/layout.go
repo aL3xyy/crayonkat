@@ -116,6 +116,13 @@ func joinLayout(rows [][]string) string {
 func placeCards(standard, wide [][]string) []placedCard {
 	var placed []placedCard
 	inWide := places(wide)
+	for i := range inWide {
+		// Always half and half. The cards of Wide stand in two columns, and one
+		// that gets taller only moves the ones below it in its own.
+		if inWide[i].Mate != "" {
+			inWide[i].Span = 3
+		}
+	}
 	for i, p := range places(standard) {
 		c, _ := findCard(p.id)
 		at := slices.IndexFunc(inWide, func(w cardPlace) bool { return w.id == p.id })
