@@ -115,7 +115,7 @@ func TestWatchLineBusy(t *testing.T) {
 // nothing about them.
 func TestWatchBusyNotFromCheckup(t *testing.T) {
 	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
-		time.Sleep(time.Minute)
+		time.Sleep(time.Minute + 500*time.Millisecond) // In between two readings.
 		pause := func(on bool) { w.mu.Lock(); w.paused = on; w.mu.Unlock() }
 		pause(true)
 		n.set(func() { n.moving = Speed{Down: 300} })
@@ -123,9 +123,11 @@ func TestWatchBusyNotFromCheckup(t *testing.T) {
 		if got := w.Status(); !got.Speed.Known || got.Speed.Down < 299 {
 			t.Errorf("the speed isn't shown during the checkup: %+v", got.Speed)
 		}
-		n.set(func() { n.moving = Speed{} })
+		// The next reading is still about the end of the checkup.
 		pause(false)
-		time.Sleep(2 * time.Second)
+		time.Sleep(time.Second)
+		n.set(func() { n.moving = Speed{} })
+		time.Sleep(time.Second)
 		if w.Status().Busy {
 			t.Error("busy because of the checkup")
 		}

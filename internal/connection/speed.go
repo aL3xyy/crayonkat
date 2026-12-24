@@ -53,6 +53,8 @@ func (w *Watch) readSpeed() {
 	in, out, ok := w.moved(card) // Asks Windows, so not while others wait for mu.
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	paused := w.paused || w.wasPaused
+	w.wasPaused = w.paused
 	// Turned off or on another network in the meantime.
 	w.speed = w.meter.next(card, in, out, ok && card == w.card, w.now())
 	if !w.speed.Known {
@@ -60,8 +62,10 @@ func (w *Watch) readSpeed() {
 		return
 	}
 	s := w.speed
-	if w.paused {
-		s = Speed{} // The checkup fills the line, and no ping is judged meanwhile.
+	// The checkup fills the line, and no ping is judged meanwhile. The first
+	// reading after it is still about its last second.
+	if paused {
+		s = Speed{}
 	}
 	w.speeds = append(w.speeds, s)
 	w.speeds = w.speeds[max(0, len(w.speeds)-window):]

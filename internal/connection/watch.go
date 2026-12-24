@@ -130,11 +130,13 @@ type Watch struct {
 	speeds  []Speed // As far back as the boxes look, oldest first.
 	quiet   int     // Seconds in a row without much traffic.
 	wasSlow bool    // The internet had trouble while it was quiet.
-	adapter string
-	dns     []netip.Addr // Never changed in place, Status hands it out.
-	near    near
-	nearOn  int // The network it's about.
-	shown   steady
+	// wasPaused is paused at the last reading of the speed.
+	wasPaused bool
+	adapter   string
+	dns       []netip.Addr // Never changed in place, Status hands it out.
+	near      near
+	nearOn    int // The network it's about.
+	shown     steady
 
 	linkBefore ping.Link // The one until linkSince. The game's pings are counted a bit late.
 	linkSince  int64

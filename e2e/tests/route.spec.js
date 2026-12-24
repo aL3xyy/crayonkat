@@ -119,12 +119,22 @@ test('only the pulse to the internet gets faster with the traffic', async ({ pag
     body = body.replace(/class="hop h-\w+( h-broken)?/g, 'class="hop h-good');
     await route.fulfill({ response: answer, body });
   });
+  // A machine that can't ping opens the page without a pulse, until the first
+  // live answer.
+  await page.route('**/admin/connection', async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.text()).replace(/class="hop h-\w+( h-broken)?/g, 'class="hop h-bad h-broken');
+    await route.fulfill({ response: answer, body });
+  });
   await page.goto('/admin/connection');
-  // How far each pulse gets in half a second of the clock, 1 is the normal speed.
+  // How far each pulse gets in half a second of the clock, 1 is the normal
+  // speed. NaN without a pulse, which is neither slow nor fast, so poll waits.
   const pace = (id) => page.evaluate(async (id) => {
     const a = document.getElementById(id).getAnimations({ subtree: true }).find((a) => a.animationName === 'out');
+    if (!a) return NaN;
     const from = a.currentTime, t = performance.now();
     await new Promise((r) => setTimeout(r, 500));
+    if (a.currentTime === null) return NaN;
     return (a.currentTime - from) / (performance.now() - t);
   }, id);
   await expect.poll(() => pace('internet')).toBeLessThan(1.3);
