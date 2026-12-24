@@ -17,10 +17,11 @@
     {{if and .Nav.Admin (not .Rows)}}<a class="btn btn-primary" href="/admin/new">Add your first monitor</a>{{end}}
   </section>
   {{if .Rows}}
-  <div class="card list">
-    <div class="thead"><span>Monitor</span><span>Status</span><span>Last 60 checks</span><span class="r">Uptime</span><span class="r">Response</span><span></span></div>
-    {{range .Rows}}
-    <details class="row"><summary>
+  <div class="card list"><div class="col">
+    {{template "status-head"}}
+    {{range $i, $r := .Rows}}{{if and $i (eq $i (half (len $.Rows)))}}</div><div class="col">
+    {{template "status-head"}}{{end}}
+    <details class="row{{if lt $i 13}} early{{end}}" style="--at:{{$i}}"><summary>
       <span class="c-name">{{template "pic" .}}<span class="c-text"><span class="nm">{{.Name}}</span><span class="kind">{{.Kind}}</span></span></span>
       <span class="c-status"><span class="st st-{{.State}}"><i></i>{{.Word}}</span></span>
       <span class="c-bars strip"><span class="bars">{{range .Bars}}<i class="b-{{.State}}" title="{{.Title}}"></i>{{end}}</span></span>
@@ -61,7 +62,7 @@
     {{end}}
     </details>
     {{end}}
-  </div>
+  </div></div>
   {{end}}
   <p class="foot">Powered by <a href="https://github.com/aL3xyy/crayonkat" rel="noopener">CrayonKat</a></p>
 </main>
@@ -101,3 +102,6 @@
 </script>
 </body>
 </html>{{end}}
+
+
+{{define "status-head"}}<div class="thead"><span>Monitor</span><span>Status</span><span>Last 60 checks</span><span class="r">Uptime</span><span class="r">Response</span><span></span></div>{{end}}

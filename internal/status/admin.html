@@ -16,10 +16,11 @@
     <div><h1>Monitors</h1><p class="sub">{{len .Rows}} monitor{{if ne (len .Rows) 1}}s{{end}}</p></div>
     <a class="btn btn-primary" href="/admin/new"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add monitor</a>
   </div>
-  <div class="card list">
-    <div class="dhead"><span></span><span>Name</span><span>Address</span><span>Every</span><span>Status</span><span></span></div>
-    {{range .Rows}}
-    <div class="drow" data-name="{{.Name}}" data-move="/admin/monitors/{{path .Name}}/move">
+  <div class="card list"><div class="col">
+    {{template "admin-head"}}
+    {{range $i, $r := .Rows}}{{if and $i (eq $i (half (len $.Rows)))}}</div><div class="col">
+    {{template "admin-head"}}{{end}}
+    <div class="drow{{if lt $i 13}} early{{end}}" style="--at:{{$i}}" data-name="{{.Name}}" data-move="/admin/monitors/{{path .Name}}/move">
       <button type="button" class="grip" aria-label="Move {{.Name}}" aria-describedby="order-help"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01"/></svg></button>
       <span class="c-name">{{template "pic" .}}<span class="c-text"><span class="nm">{{.Name}}</span><span class="kind">{{.Kind}}</span></span></span>
       <span class="c-target">{{.Target}}</span>
@@ -28,7 +29,7 @@
       <span class="c-act"><a class="btn btn-ghost btn-sm" href="/admin/monitors/{{path .Name}}/edit" aria-label="Edit {{.Name}}">Edit</a></span>
     </div>
     {{end}}
-  </div>
+  </div></div>
   <p class="foot"><span class="js-only" id="order-help">Drag the dots or use the arrow keys to change the order.</span> Changes apply right away.</p>
   {{else}}
   <section class="empty s-empty" data-cat>
@@ -48,34 +49,50 @@
 </body>
 </html>{{end}}
 
+{{define "admin-head"}}<div class="dhead"><span></span><span>Name</span><span>Address</span><span>Every</span><span>Status</span><span></span></div>{{end}}
+
 {{/* Dragging rows. The other rows glide out of the way, and the dropped one
-glides into its place from wherever it was let go. */}}
+glides into its place from wherever it was let go. In the wide layout the
+order goes on in a second column, so a row can move sideways too. */}}
 {{define "order-script"}}<script>
 (function(){
   var list=document.querySelector(".list"),say=document.getElementById("order-say"),
     drag=null,saving=Promise.resolve();
   function rows(){return Array.from(list.querySelectorAll(".drow"));}
-  function middle(row){var b=row.getBoundingClientRect();return b.top+b.height/2;}
+  function spot(row){var b=row.getBoundingClientRect();return{x:b.left,y:b.top+b.height/2};}
+  // Puts the rows into the columns, the first ones in the first column. The row
+  // that moved stays where it is if it can, and the others go around it.
+  function fill(all,row){
+    var cols=Array.from(list.querySelectorAll(".col")),half=Math.ceil(all.length/cols.length);
+    cols.forEach(function(col,c){
+      var want=all.slice(c*half,(c+1)*half),has=Array.from(col.querySelectorAll(".drow")),k=want.indexOf(row);
+      if(want.length===has.length&&want.every(function(r,i){return r===has[i]}))return;
+      if(k<0||row.parentNode!==col){col.append.apply(col,want);return}
+      row.before.apply(row,want.slice(0,k));row.after.apply(row,want.slice(k+1));
+    });
+  }
 
   // Moves a row in the page. Everything glides from where it's seen now, so
   // it can also start in the middle of a drag or of the last glide. The
   // neighbours are moved around the row, because taking the row itself out
   // would lose its focus and its shadow.
   function place(row,from,to){
-    var all=rows(),seen=all.map(middle);
+    var all=rows(),seen=all.map(spot),next=all.slice(),focus=document.activeElement;
     all.forEach(function(r){r.getAnimations().forEach(function(a){if(a.id==="glide")a.cancel();});r.style.translate="";});
-    if(to>from)row.before.apply(row,all.slice(from+1,to+1));
-    if(to<from)row.after.apply(row,all.slice(to,from));
+    next.splice(to,0,next.splice(from,1)[0]);
+    if(to!==from)fill(next,row);
+    // A row that changed its column lost the focus.
+    if(row.contains(focus))focus.focus({preventScroll:true});
     if(!ckMotion.on())return;
     all.forEach(function(r,i){
-      var now=middle(r),by=seen[i]-now;
-      if(Math.abs(by)<.5||(Math.max(now,seen[i])<0)||(Math.min(now,seen[i])>innerHeight))return;
-      r.animate({translate:["0 "+by+"px","0 0"]},{id:"glide",duration:ckMotion.ms(420),easing:"cubic-bezier(.2,.9,.25,1)"});
+      var now=spot(r),was=seen[i],x=was.x-now.x,y=was.y-now.y;
+      if((Math.abs(x)<.5&&Math.abs(y)<.5)||(Math.max(now.y,was.y)<0)||(Math.min(now.y,was.y)>innerHeight))return;
+      r.animate({translate:[x+"px "+y+"px","0 0"]},{id:"glide",duration:ckMotion.ms(420),easing:"cubic-bezier(.2,.9,.25,1)"});
     });
   }
   // One save at a time, or two quick moves could arrive in the wrong order.
   function save(row){
-    var above=row.previousElementSibling.dataset.name||"",place=rows().indexOf(row)+1;
+    var all=rows(),place=all.indexOf(row)+1,above=place>1?all[place-2].dataset.name:"";
     saving=saving.then(function(){
       return fetch(row.dataset.move,{method:"POST",body:new URLSearchParams({after:above})});
     }).then(function(res){
@@ -94,14 +111,14 @@ glides into its place from wherever it was let go. */}}
     settleIn();
     var row=grip.closest(".drow"),all=rows(),from=all.indexOf(row);
     all.forEach(function(r){r.getAnimations().forEach(function(a){if(a.id==="glide")a.finish();});});
-    drag={row:row,from:from,to:from,all:all,height:row.offsetHeight,
-      mids:all.map(function(r){return r.offsetTop+r.offsetHeight/2;}),
-      id:e.pointerId,y:e.clientY,start:e.clientY+scrollY};
+    drag={row:row,from:from,to:from,all:all,
+      at:all.map(function(r){return{x:r.offsetLeft,y:r.offsetTop+r.offsetHeight/2};}),
+      id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,start:e.clientY+scrollY};
     grip.setPointerCapture(e.pointerId);
     list.classList.add("sorting");row.classList.add("lift");
     requestAnimationFrame(follow);
   });
-  list.addEventListener("pointermove",function(e){if(drag&&e.pointerId===drag.id)drag.y=e.clientY;});
+  list.addEventListener("pointermove",function(e){if(drag&&e.pointerId===drag.id){drag.x=e.clientX;drag.y=e.clientY;}});
   // Runs every frame while dragging, so it also goes on when the page
   // scrolls under a pointer that doesn't move.
   function follow(){
@@ -112,16 +129,20 @@ glides into its place from wherever it was let go. */}}
     requestAnimationFrame(follow);
   }
   function update(){
-    var d=drag,mids=d.mids,last=mids.length-1,mid=mids[d.from],half=d.height/2,
-      by=Math.max(mids[0]-mid,Math.min(mids[last]-mid,d.y+scrollY-d.start)),to=d.from;
-    d.row.style.translate="0 "+by+"px";
-    while(to<last&&mid+by+half>mids[to+1])to++;
-    while(to>0&&to<=d.from&&mid+by-half<mids[to-1])to--;
+    // Not past the first and the last row, or the left and the right column.
+    var d=drag,at=d.at,me=at[d.from],to=d.from,near=Infinity;
+    function keepIn(v,all){return Math.max(Math.min.apply(null,all),Math.min(Math.max.apply(null,all),v));}
+    var x=keepIn(me.x+d.x-d.startX,at.map(function(s){return s.x;})),y=keepIn(me.y+d.y+scrollY-d.start,at.map(function(s){return s.y;}));
+    d.row.style.translate=(x-me.x)+"px "+(y-me.y)+"px";
+    // It takes the spot it's closest to.
+    at.forEach(function(s,i){var far=Math.hypot(s.x-x,s.y-y);if(far<near){near=far;to=i;}});
     if(to===d.to)return;
-    // Only the rows between the old and the new spot have to move.
+    // Only the rows between the old and the new spot have to move, each to the
+    // spot of its neighbour.
     for(var i=Math.min(d.to,to,d.from);i<=Math.max(d.to,to,d.from);i++){
       if(i===d.from)continue;
-      d.all[i].style.translate=i>d.from&&i<=to?"0 "+-d.height+"px":i<d.from&&i>=to?"0 "+d.height+"px":"";
+      var goes=i>d.from&&i<=to?at[i-1]:i<d.from&&i>=to?at[i+1]:null;
+      d.all[i].style.translate=goes?(goes.x-at[i].x)+"px "+(goes.y-at[i].y)+"px":"";
     }
     d.to=to;
   }
@@ -134,7 +155,7 @@ glides into its place from wherever it was let go. */}}
     d.row.classList.remove("lift");
     if(keep&&d.to!==d.from)save(d.row);
   }
-  list.addEventListener("pointerup",function(e){if(drag&&e.pointerId===drag.id){drag.y=e.clientY;drop(true);}});
+  list.addEventListener("pointerup",function(e){if(drag&&e.pointerId===drag.id){drag.x=e.clientX;drag.y=e.clientY;drop(true);}});
   list.addEventListener("pointercancel",function(e){if(drag&&e.pointerId===drag.id)drop(false);});
   document.addEventListener("keydown",function(e){
     if(drag){if(e.key==="Escape")drop(false);return;}

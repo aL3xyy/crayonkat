@@ -39,6 +39,9 @@ everything else covers the checks kept in memory. */}}
     {{range .Uptimes}}<div><span class="lab">Uptime, {{.Span}}</span><b>{{units .Percent}}</b><span class="meter" aria-hidden="true"><i style="width:{{.Percent}}"></i></span><span class="dim">{{.Note}}</span></div>{{end}}
   </section>
   {{end}}
+  {{end}}
+  <div class="mp-graphs">
+  {{with $.Long}}
   {{if .HasChart}}
   <section class="card block">
     <div class="block-h"><h2>Last 24 hours</h2><span class="dim">Response time, average per {{.ChartStep}}</span></div>
@@ -67,6 +70,7 @@ everything else covers the checks kept in memory. */}}
   </section>
   {{end}}
   {{end}}
+  </div>
 
   <div class="mp-cols">
     <div class="mp-main">

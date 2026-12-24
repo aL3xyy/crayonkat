@@ -90,15 +90,15 @@ func TestLayoutOnThePage(t *testing.T) {
 	if got := order(); got != "path chart servers way best played outages" {
 		t.Errorf("at first: %s", got)
 	}
-	if rec := do(h, "POST", "/admin/connection/layout", url.Values{"rows": {"best,chart|outages|path|servers|way|played"}}); rec.Code != http.StatusNoContent {
-		t.Fatalf("save = %d", rec.Code)
+	if rec := do(h, "POST", "/admin/connection/layout", url.Values{"rows": {"best,chart|outages|path|servers|way|played"}}); rec.Code != http.StatusOK || rec.Body.String() != "best,chart|outages|path|servers,way|played" {
+		t.Fatalf("save = %d, the wide rows are %q", rec.Code, rec.Body)
 	}
 	if got := order(); got != "best chart outages path servers way played" {
 		t.Errorf("after a change: %s", got)
 	}
 	// A narrow card next to a wide one gets a third of the row. Not data-by:
 	// the tabs of the best time card use that, and look for it above them too.
-	if body := do(h, "GET", "/admin/connection", nil).Body.String(); !strings.Contains(body, `data-part="best" data-mate="chart" style="grid-column:span 2"`) || !strings.Contains(body, `data-part="chart" data-mate="best" style="grid-column:span 4"`) {
+	if body := do(h, "GET", "/admin/connection", nil).Body.String(); !strings.Contains(body, `data-part="best" data-mate="chart" data-wmate="chart" style="--n:0;--s:2;--wn:0;--ws:2"`) || !strings.Contains(body, `data-part="chart" data-mate="best" data-wmate="best" style="--n:1;--s:4;--wn:1;--ws:4"`) {
 		t.Error("the widths are wrong")
 	}
 	do(h, "POST", "/admin/connection/layout", url.Values{"rows": {""}})
@@ -142,5 +142,69 @@ func TestLayoutIsMovedOnThePage(t *testing.T) {
 	do(h, "POST", "/admin/connection/layout", url.Values{"rows": {"chart|path|servers|way|best|played|outages"}})
 	if strings.Contains(reset(page()), "disabled") {
 		t.Error("Reset layout doesn't work after a card moved")
+	}
+}
+
+// Wide starts from the order of Standard, with two cards in a row where there
+// was one. The route has three boxes and keeps its row.
+func TestWideRows(t *testing.T) {
+	tests := []struct{ name, rows, want string }{
+		{"usual", usualLayout, "path|chart,servers|way,best|played,outages"},
+		{"own pairs stay", "chart|way,best|path|servers|outages,played", "chart|way,best|path|servers|outages,played"},
+		{"only neighbours pair up", "servers|path|chart|outages|played|way|best", "servers|path|chart,outages|played,way|best"},
+		{"the route in a pair stays there", "path,outages|chart|servers|way|best|played", "path,outages|chart,servers|way,best|played"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := joinLayout(widen(splitLayout(tt.rows))); got != tt.want {
+				t.Errorf("got  %s\nwant %s", got, tt.want)
+			}
+		})
+	}
+}
+
+// Moving a card in one of them must never move it in the other.
+func TestWideHasItsOwnLayout(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "menu.json")
+	m := NewMenu(path)
+	const own = "chart,servers|path|way,best|played,outages"
+	if err := m.ArrangeWide(splitLayout(own)); err != nil {
+		t.Fatal(err)
+	}
+	m = NewMenu(path) // A restart.
+	if std, wide := joinLayout(m.layout()), joinLayout(m.wideLayout()); std != usualLayout || wide != own {
+		t.Errorf("after a change in Wide: %s and %s", std, wide)
+	}
+	const std = "outages|path|chart|servers|way|best|played"
+	if err := m.Arrange(splitLayout(std)); err != nil {
+		t.Fatal(err)
+	}
+	if got := joinLayout(m.wideLayout()); got != own {
+		t.Errorf("a change in Standard moved Wide: %s", got)
+	}
+	if err := m.ArrangeWide(nil); err != nil { // Reset.
+		t.Fatal(err)
+	}
+	if got := joinLayout(m.wideLayout()); got != "outages|path|chart,servers|way,best|played" {
+		t.Errorf("after a reset Wide doesn't follow Standard: %s", got)
+	}
+	// Standard gets the order Wide already has: from here on Wide follows again.
+	if err := m.ArrangeWide(splitLayout(own)); err != nil {
+		t.Fatal(err)
+	}
+	for _, rows := range []string{"chart|servers|path|way|best|played|outages", "outages|chart|servers|path|way|best|played"} {
+		if err := m.Arrange(splitLayout(rows)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := joinLayout(m.wideLayout()); got != "outages,chart|servers|path|way,best|played" {
+		t.Errorf("Wide is stuck at an old layout: %s", got)
+	}
+	// The rows Wide would have anyway aren't saved, so it goes on following.
+	if err := m.ArrangeWide(m.wideLayout()); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || strings.Contains(string(data), "layout_wide") {
+		t.Errorf("saved for nothing: %s %v", data, err)
 	}
 }

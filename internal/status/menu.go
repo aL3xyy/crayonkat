@@ -52,6 +52,8 @@ type menuFile struct {
 	Side []string `json:"side,omitempty"`
 	// Layout is the rows of the Connection page, nothing for the usual ones.
 	Layout [][]string `json:"layout,omitempty"`
+	// Wide is its rows in the wide layout, nothing if they follow Layout.
+	Wide [][]string `json:"layout_wide,omitempty"`
 	// NoCat hides the cat on every page.
 	NoCat bool `json:"no_cat,omitempty"`
 }

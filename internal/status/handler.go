@@ -39,6 +39,7 @@ var fontFiles embed.FS
 var templates = template.Must(template.New("").
 	Funcs(template.FuncMap{"path": url.PathEscape, "units": units, "initial": initial, "logo": logo,
 		"pingColor": pingColor, "jitterColor": jitterColor, "colored": colored, "label": update.Label, "brand": colorBrands, "mbit": mbitText,
+		"half":  func(n int) int { return (n + 1) / 2 }, // How many of n rows go in the first of two columns.
 		"looks": func() []look { return looks }, "colors": func() []swatch { return colors }}).
 	ParseFS(templateFiles, "*.html"))
 

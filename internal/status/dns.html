@@ -107,6 +107,20 @@ draws everything below the headline again after each click. */}}
 .own-w input{width:100%;min-width:0}
 .own-w .dns-do{justify-content:flex-end}
 .dns-two{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+/* wide: Protection next to DNS server, two tiles in a row in each */
+@container (min-width:1200px){
+  #dns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}
+  #dns>:is(.dns-said,.dns-ask){grid-column:1/-1}
+  /* The card with less in it gets taller tiles, so both end on the same line. */
+  #dns>.card:not(.dns-ask){display:flex;flex-direction:column}
+  #dns .tiles{flex:1}
+  .tiles .tile:nth-child(n){grid-column:span 3}
+  .tiles .tile:last-child:nth-child(odd){grid-column:span 6}
+  .know{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@container (min-width:1200px) and (max-width:1420px){
+  .acts{grid-template-columns:1fr}
+}
 @media (max-width:900px){
   .tiles .tile:nth-child(n){grid-column:span 3}
   .tiles .tile:last-child:nth-child(odd){grid-column:span 6}

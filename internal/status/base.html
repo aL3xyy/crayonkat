@@ -14,6 +14,7 @@ try{var look=localStorage.getItem("ck-look"),color=localStorage.getItem("ck-colo
 if({{looks}}.some(function(l){return l.ID===look}))d.dataset.look=look;
 if(/^#[0-9a-f]{6}$/.test(color)){d.dataset.color="";d.style.setProperty("--pick",color)}}catch(e){}
 try{if(localStorage.getItem("ck-rail")==="small")d.classList.add("rail-small")}catch(e){}
+try{if(localStorage.getItem("ck-layout")==="wide")d.classList.add("wide")}catch(e){}
 // Animations: on or off, and how fast, saved in localStorage like the theme.
 // Until someone uses the switch, the motion setting of the system decides.
 window.ckMotion=(function(){
@@ -142,6 +143,31 @@ h2{font-size:16px;font-weight:500;margin:0}
 :focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:8px}
 .wrap{max-width:1120px;margin:0 auto;padding:0 32px}
 main.wrap{padding-top:36px;padding-bottom:64px;container-type:inline-size}
+/* The wide layout, for big windows. This only lets the page get wider. Each
+   page then puts its parts next to each other once it's 1200px wide inside,
+   which Standard never is. With less room than that the clamp falls back to the
+   width of Standard, so a small window has no layout in between. */
+.wide main.wrap:not(.narrow){max-width:clamp(1120px,(100% - 1264px)*9999,1824px)}
+.wide main.alerts{max-width:clamp(704px,(100% - 1264px)*9999,1392px)}
+/* the button for it, only where there's room for Wide. The header keeps its
+   width, so the button stays under the mouse. */
+.top{container:top/inline-size}
+.lay{position:relative;display:none;padding:4px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--surface);color:var(--text-3);cursor:pointer}
+@container top (min-width:1265px){.js body:not(:has(main.narrow:not(.alerts))) .lay{display:flex}}
+.lay svg{position:relative;z-index:1;width:34px;height:34px;padding:9px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round;transition:color calc(.2s*var(--t))}
+.lay:hover svg{color:var(--text)}
+.lay i{position:absolute;top:4px;left:4px;width:34px;height:34px;border-radius:50%;background:var(--text);transition:transform calc(.35s*var(--t)) var(--ease)}
+.wide .lay i{transform:translateX(34px)}
+:root:not(.wide) .lay svg:nth-of-type(1),.wide .lay svg:nth-of-type(2){color:var(--surface)}
+.lay:focus-visible{border-radius:var(--r-pill)}
+/* Each part glides from its old place and size to the new one. The pictures of
+   it aren't stretched, they fade into each other. */
+.laying::view-transition{pointer-events:none}
+.laying::view-transition-group(*){animation-duration:calc(.5s*var(--t));animation-timing-function:var(--ease)}
+.laying::view-transition-image-pair(*){overflow:clip}
+.laying::view-transition-old(*),.laying::view-transition-new(*){width:auto;height:auto;animation-duration:calc(.3s*var(--t))}
+.laying::view-transition-new(root){animation:none}
+.laying.fade::view-transition-new(root){animation:cat-in calc(.3s*var(--t)) ease-out}
 
 /* These stay dark in light mode too. The text colour has to be set again,
    it was inherited already worked out. */
@@ -326,6 +352,8 @@ main.wrap{padding-top:36px;padding-bottom:64px;container-type:inline-size}
 .seg i{position:absolute;top:4px;left:4px;width:68px;height:34px;border-radius:var(--r-pill);background:var(--text);transform:translateX(calc(var(--i,1)*68px));transition:transform calc(.35s*var(--t)) var(--ease)}
 .seg:has(:nth-of-type(1)[aria-checked=true]){--i:0}.seg:has(:nth-of-type(3)[aria-checked=true]){--i:2}
 .seg:has(:disabled){opacity:.45}
+.seg.two{grid-template-columns:repeat(2,84px)}
+.seg.two i{width:84px;transform:translateX(calc(var(--i,1)*84px))}
 .seg button:disabled{cursor:default;pointer-events:none}
 .set-new a.dim{font-size:13px}
 
@@ -626,10 +654,17 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 .narrow .title-st h1{margin:0}
 .title-st+.sub{margin:6px 0 24px}
 .alerts{display:grid;gap:16px}
-.alerts>*{margin:0;min-width:0}
+.alerts>*,.al-cols>*{margin:0;min-width:0}
+.al-cols{display:contents} /* Only there for Wide. */
+/* wide: the messages next to the channels */
+@container (min-width:1200px){
+  .al-cols{display:grid;gap:16px;align-items:start;grid-template:auto 1fr/repeat(2,minmax(0,1fr))}
+  #texts{grid-area:1/2/span 2}
+  #power[hidden]~#channel{grid-row:1/span 2}
+}
 .alerts>.sub{margin:-10px 0 8px}
 .alerts [hidden]{display:none}
-.alerts>#remove{display:none}
+.alerts #remove{display:none}
 .power{padding:22px 28px;display:flex;align-items:center;justify-content:space-between;gap:24px}
 .switch{flex:none;width:60px;height:34px;padding:4px;border:1px solid var(--edge);border-radius:var(--r-pill);background:var(--tile);cursor:pointer;transition:background calc(.35s*var(--t)) var(--ease),border-color calc(.35s*var(--t)) var(--ease)}
 .switch i{display:block;width:24px;height:24px;border-radius:50%;background:var(--unknown);transition:transform calc(.35s*var(--t)) var(--ease),background calc(.35s*var(--t)) var(--ease)}
@@ -762,6 +797,28 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
 .kv dd{margin:0;text-align:right}
 .kv .mono{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
 
+/* The wide layout of the lists: one half of the rows next to the other, each
+   half with its own heading. In Standard they're below each other. */
+.col+.col>:is(.thead,.dhead){display:none}
+/* These only wrap parts for Wide. In Standard it's as if they weren't there. */
+.mp-graphs,.nf-cols{display:contents}
+.mp-graphs>*{min-width:0}
+@container (min-width:1200px){
+  .mp-graphs:has(>*){display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mp-graphs>.block:has(.strip){order:1;grid-column:1/-1}
+  .mp-graphs>.block:not(:has(.strip)):not(:has(~.block:not(:has(.strip)))):not(.block:not(:has(.strip))~*){grid-column:1/-1}
+  .mp-main{grid-template-columns:repeat(auto-fit,minmax(500px,1fr));align-items:start}
+}
+/* A row of a list has a lot in it, so half of one needs more room. */
+@container (min-width:1420px){
+  .list:has(>.col+.col){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;align-items:start}
+  .col+.col>:is(.thead,.dhead){display:grid}
+  .list:has(>.col+.col) :is(.dhead,.drow){grid-template-columns:24px minmax(150px,1fr) minmax(150px,1.2fr) 52px 118px 64px;gap:12px}
+  .list:has(>.col+.col) :is(.thead,.row>summary){grid-template-columns:minmax(145px,1.2fr) 104px minmax(230px,2.4fr) 56px 66px 16px;gap:10px;padding:0 12px}
+  .list:has(>.col+.col) .row .bars i{width:3px}
+  .list:has(>.col+.col) .detail{grid-template-columns:minmax(0,1fr);padding:4px 12px 16px}
+}
+
 /* These two go by the width of the page's own column, which the sidebar makes smaller. */
 @container (max-width:1016px){
   .row .bars i{width:3px}
@@ -814,21 +871,22 @@ code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background
    thousands. The script marks blocks as "unseen" until they're scrolled into
    view, so without it nothing stays hidden. Windows are left out: with the
    delay of their place on the page they'd show, vanish and then fade in. */
-.enter main>:not(dialog),.enter .row:nth-child(-n+14),.enter .drow:nth-child(-n+14){animation:rise calc(.5s*var(--t)) var(--ease) backwards}
+.enter main>:not(dialog),.enter .row.early,.enter .drow.early,.enter :is(.nf-cols,.al-cols,.mp-graphs)>*{animation:rise calc(.5s*var(--t)) var(--ease) backwards}
 .enter main>:nth-child(2):not(dialog){animation-delay:calc(.05s*var(--t))}.enter main>:nth-child(3):not(dialog){animation-delay:calc(.1s*var(--t))}
 .enter main>:nth-child(4):not(dialog){animation-delay:calc(.15s*var(--t))}.enter main>:nth-child(n+5):not(dialog){animation-delay:calc(.2s*var(--t))}
-.enter :is(.row,.drow):nth-child(3){animation-delay:calc(.05s*var(--t))}.enter :is(.row,.drow):nth-child(4){animation-delay:calc(.1s*var(--t))}
-.enter :is(.row,.drow):nth-child(5){animation-delay:calc(.15s*var(--t))}.enter :is(.row,.drow):nth-child(6){animation-delay:calc(.2s*var(--t))}
-.enter :is(.row,.drow):nth-child(7){animation-delay:calc(.25s*var(--t))}.enter :is(.row,.drow):nth-child(n+8){animation-delay:calc(.3s*var(--t))}
+.enter :is(.row,.drow).early{animation-delay:calc(min(var(--at),6)*.05s*var(--t))}
+/* What's in the wrappers of the wide layout goes on counting. */
+.enter :is(.nf-cols,.al-cols,.mp-graphs)>*,.enter main>.nf-cols~*{animation-delay:calc(.2s*var(--t))}
+.enter .nf-cols>:first-child{animation-delay:calc(.1s*var(--t))}.enter .nf-cols>:nth-child(2){animation-delay:calc(.15s*var(--t))}
 @keyframes rise{from{opacity:0;transform:translateY(16px)}}
 /* The box comes with the rest of the page, and the cat fades in inside it. */
 .enter .cat>.whole{animation:cat-in calc(.7s*var(--t)) calc(.1s*var(--t)) ease-out backwards}
 @keyframes cat-in{from{opacity:0}}
 /* First the dark strip, then a dot for every check, then each bar grows out
    of its dot, one after the other. The script sets --wait. */
-.enter :is(.row:nth-child(-n+14),.block.seen) .strip{animation:strip-in calc(.6s*var(--t)) calc(.1s*var(--t)) var(--ease) backwards}
-.enter :is(.row:nth-child(-n+14),.block.seen) .bars{animation:draw calc(.8s*var(--t)) calc(.5s*var(--t)) ease-in-out backwards}
-.enter :is(.row:nth-child(-n+14),.block.seen) .bars i:not(.b-empty){animation:grow calc(.8s*var(--t)) calc((1.2s + var(--wait,0ms))*var(--t)) cubic-bezier(.4,0,.2,1) backwards}
+.enter :is(.row.early,.block.seen) .strip{animation:strip-in calc(.6s*var(--t)) calc(.1s*var(--t)) var(--ease) backwards}
+.enter :is(.row.early,.block.seen) .bars{animation:draw calc(.8s*var(--t)) calc(.5s*var(--t)) ease-in-out backwards}
+.enter :is(.row.early,.block.seen) .bars i:not(.b-empty){animation:grow calc(.8s*var(--t)) calc((1.2s + var(--wait,0ms))*var(--t)) cubic-bezier(.4,0,.2,1) backwards}
 @keyframes grow{from{clip-path:inset(calc(50% - 2px) 0 round 2px);background:var(--bar-empty)}to{clip-path:inset(0 round 2px)}}
 @keyframes strip-in{from{opacity:0;clip-path:inset(0 100% 0 0 round 14px)}to{clip-path:inset(0 round 14px)}}
 .enter .meter i{animation:fill calc(1.1s*var(--t)) calc(.2s*var(--t)) var(--ease) backwards}
@@ -909,6 +967,7 @@ pages have no version, so nothing shows there. */}}
   })();
   </script>{{end}}
   <div class="top-r">
+    <button type="button" class="lay" aria-pressed="false" aria-label="Wide layout"><i aria-hidden="true"></i><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.500" y="3" width="13" height="10" rx="2"/><path d="M5.200 3v10M10.800 3v10"/></svg><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.500" y="3" width="13" height="10" rx="2"/><path d="M8 3v10M8 8h6.500"/></svg></button>
     {{template "theme"}}
     {{with .Settings}}
     <button type="button" class="gear" popovertarget="settings" aria-label="Settings{{if .Newer}}, a new version is available{{end}}">
@@ -976,6 +1035,7 @@ settings-script then sends them without leaving the page. */}}
   <section data-pane="looks">
   <h3>Appearance</h3>
   <div class="set-row js-only" data-local="theme"><span><b>Light or dark</b><span class="dim">Choose one, or match your system.</span></span>{{template "theme"}}</div>
+  <div class="set-row js-only" data-local="layout"><span><b id="layout-h">Page layout</b><span class="dim">Wide uses the extra space in large windows. Small windows always use Standard.</span></span><div class="seg two" role="radiogroup" aria-labelledby="layout-h"><i aria-hidden="true"></i><button type="button" role="radio" data-set-layout="standard" aria-checked="true">Standard</button><button type="button" role="radio" data-set-layout="wide" aria-checked="false">Wide</button></div></div>
   <div class="set-block js-only" data-local="look"><b id="look-h">Theme</b><div class="looks" role="radiogroup" aria-labelledby="look-h">{{range looks}}
     <button type="button" class="look" role="radio" aria-checked="false" data-set-look="{{.ID}}"><span class="look-pic" data-look="{{.ID}}" aria-hidden="true"><i></i><span><i></i><i></i><i></i></span></span>{{.Name}}</button>{{end}}
   </div></div>
@@ -1339,7 +1399,7 @@ Also opens the popup once for each new version. */}}
   }
   if(pop)offer();
   // The animation rows. A change shows right away, on the switch itself.
-  var moves=menu.querySelector("[data-local=motion] .switch"),speeds=menu.querySelectorAll(".seg button");
+  var moves=menu.querySelector("[data-local=motion] .switch"),speeds=menu.querySelectorAll("[data-local=speed] .seg button");
   function markMotion(){
     moves.setAttribute("aria-checked",ckMotion.on());
     speeds.forEach(function(b){
@@ -1581,7 +1641,7 @@ Also opens the popup once for each new version. */}}
   }
   // The bars grow from left to right. However many there are, the last one
   // starts within a second.
-  document.querySelectorAll(".row:nth-child(-n+14) .bars,.block .bars").forEach(function(bars){
+  document.querySelectorAll(".row.early .bars,.block .bars").forEach(function(bars){
     var all=bars.querySelectorAll("i:not(.b-empty)"),step=Math.min(60,1000/all.length);
     all.forEach(function(bar,i){bar.style.setProperty("--wait",i*step+"ms");});
   });
@@ -1594,7 +1654,7 @@ Also opens the popup once for each new version. */}}
       counters.get(e.target).forEach(function(run){run();});
     });
   },{threshold:.15});
-  document.querySelectorAll(".band,.block,.row:nth-child(-n+14)").forEach(function(el){
+  document.querySelectorAll(".band,.block,.row.early").forEach(function(el){
     counters.set(el,Array.from(el.querySelectorAll(".unit"),counter));
     seen.observe(el);
     el.classList.add("unseen");
@@ -1622,6 +1682,45 @@ Also opens the popup once for each new version. */}}
     d.style.setProperty("--vx",x+"px");d.style.setProperty("--vy",y+"px");
     d.style.setProperty("--vr",Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y))+"px");
     document.startViewTransition(function(){apply(p);});
+  });
+  mark();
+})();
+// The layout: Standard or Wide, saved the same way. The parts of the page glide
+// to their new places. For that each one gets a name, and the browser takes a
+// picture of all of them before and after.
+(function(){
+  var d=document.documentElement,wide=d.classList.contains("wide"),named=[],run=0;
+  function mark(){
+    document.querySelectorAll(".lay").forEach(function(b){b.setAttribute("aria-pressed",wide);b.title="Switch to the "+(wide?"standard":"wide")+" layout"});
+    document.querySelectorAll("[data-set-layout]").forEach(function(b){b.setAttribute("aria-checked",String((b.dataset.setLayout==="wide")===wide))});
+  }
+  function clear(){named.forEach(function(el){el.style.viewTransitionName=""});named=[];d.classList.remove("laying","fade")}
+  function name(){
+    document.querySelectorAll("main>:not(.sum,.page-h),.sum>*,.page-h>*,.nf-cols>*,main .card,.row,.drow,.tile").forEach(function(el){
+      var r=el.getBoundingClientRect();
+      if(named.length>99||!r.width||!r.height||r.top>innerHeight*2||r.bottom<-innerHeight||getComputedStyle(el).position==="fixed")return;
+      el.style.viewTransitionName="part-"+named.push(el);
+    });
+  }
+  function change(to){
+    if(to===wide)return;
+    wide=to;
+    try{localStorage.setItem("ck-layout",wide?"wide":"standard")}catch(e){}
+    mark();
+    function apply(){d.classList.toggle("wide",wide)}
+    clear();
+    if(!document.startViewTransition||!ckMotion.on()){apply();return}
+    // Named parts are drawn above the rest, so over an open window too. Behind
+    // the settings the page only fades.
+    var mine=++run,behind=document.querySelector("dialog[open],:popover-open");
+    d.classList.add("laying");
+    if(behind)d.classList.add("fade");else name();
+    function done(){if(mine===run)clear()}
+    document.startViewTransition(apply).finished.then(done,done);
+  }
+  document.addEventListener("click",function(e){
+    var b=e.target.closest(".lay,[data-set-layout]");
+    if(b)change(b.dataset.setLayout?b.dataset.setLayout==="wide":!wide);
   });
   mark();
 })();

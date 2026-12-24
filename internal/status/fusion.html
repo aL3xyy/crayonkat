@@ -45,6 +45,16 @@ second, and how much light there is comes from the real speed. */}}
 .win:empty{display:none}
 .win:has(mark){margin:4px 0}.win mark{padding:2px 12px 4px;border-radius:10px;background:var(--accent);color:var(--on-accent)}
 .know{padding:24px 28px;margin-bottom:24px}
+/* wide: the picture next to the test */
+@container (min-width:1200px){
+  .nf-cols:has(.stage-b){display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0 24px}
+  .nf-cols>.race{grid-area:1/2}
+  .nf-cols .stage-in{height:100%}
+  .nf-cols>.nf-note,.nf-cols>.know{grid-column:1/-1}
+  .nf-cols .know ul{columns:2;column-gap:48px}
+  .nf-cols .know li{break-inside:avoid}
+  .nf-cols .know li:first-child{margin-top:0}
+}
 .know ul{margin:10px 0 0;padding-left:20px;color:var(--text-2)}
 .know li{margin:6px 0}
 @media (max-width:820px){
@@ -59,6 +69,7 @@ second, and how much light there is comes from the real speed. */}}
   <section class="sum s-up" id="nf-sum" data-cat data-f="{{.State}}" data-p="1" data-g="1">{{.Cat}}<div class="sum-t"><h1 id="nf-head">{{.Head}}</h1><p class="sub" id="nf-sub">{{.Sub}}</p></div>
   {{if .Supported}}<button type="button" class="btn btn-primary btn-lg" id="nf-switch" hidden>Start</button>{{end}}</section>
   <p class="nf-said" id="nf-said" role="alert">{{.Err}}</p>
+  <div class="nf-cols">
 {{if .Supported}}
   <section class="card stage-b" id="nf-stage" aria-label="Your connections flowing into one">
     <canvas id="nf-flow" aria-hidden="true"></canvas>
@@ -86,6 +97,7 @@ second, and how much light there is comes from the real speed. */}}
     </ul>
     <p class="dim">Net Fusion is built on <a href="https://github.com/net-merge/net-merge" target="_blank" rel="noopener noreferrer">net-merge</a> by Rohit Mahto.</p>
   </section>
+  </div>
   {{template "version" .Nav}}
 </main>
 {{template "enter-script"}}

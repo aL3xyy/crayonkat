@@ -46,6 +46,7 @@ type connectionPage struct {
 	Follow           bool          // It notices games by itself.
 	Vacant           bool          // There's no game server after the internet.
 	Cards            []placedCard  // Where the parts of the page are.
+	Layout           connectionLayout
 }
 
 // serverRow is a game server in the list.
@@ -122,7 +123,8 @@ func (a *admin) connectionView(ctx context.Context) connectionPage {
 		return p
 	}
 	p.Riot = a.riotNotices(s.Servers)
-	p.Cards = placeCards(a.menu.layout())
+	standard, wide := a.menu.layout(), a.menu.wideLayout()
+	p.Cards, p.Layout = placeCards(standard, wide), newConnectionLayout(standard, wide)
 	p.State = placeState(s.Verdict.State)
 	p.Cat = a.menu.cat(gaming)
 	if s.Verdict.Cause == connection.LineBusy {

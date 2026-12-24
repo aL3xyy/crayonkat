@@ -37,6 +37,7 @@ data-live element from a fresh page after a change. */}}
     <div class="actions"><button type="submit" class="btn btn-ghost" formaction="/admin/alerts/test" data-busy="Sending…">Send test message</button></div>
   </form>
   {{else}}
+  <div class="al-cols">
   <form class="card power" id="power" method="post" action="/admin/alerts/pause" data-live{{if not .On}} hidden{{end}}>
     <div id="power-text" data-live>
       {{if .Paused}}<h2>Alerts are paused</h2><p class="sub">Nothing is sent. Your {{.On}} details stay saved. If a site comes back while alerts are paused, you won't get a message about it.</p>
@@ -172,6 +173,7 @@ data-live element from a fresh page after a change. */}}
     {{if .InTexts}}{{template "alert-result" .}}{{else}}{{template "no-result"}}{{end}}
     {{template "alert-buttons"}}
   </form>
+  </div>
   {{end}}
   <p class="foot">You get an alert after two failed checks in a row, so a brief interruption doesn't send one.</p>
   {{template "version" .Nav}}

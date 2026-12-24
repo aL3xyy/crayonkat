@@ -12,7 +12,7 @@ func TestAnimationsFollowTheSettings(t *testing.T) {
 	declaration := regexp.MustCompile(`(?:animation|transition)(?:-delay|-duration)?:[^;}]*`)
 	fixed := regexp.MustCompile(`(?:^|[\s:,])[\d.]*[1-9]\d*m?s\b`)
 	scaled := regexp.MustCompile(`calc\([^;}]*?\*var\(--t\)\)`)
-	script := regexp.MustCompile(`duration:\s*[^,}\s]*`)
+	script := regexp.MustCompile(`(?:^|[^-])duration:\s*[^,}\s]*`)
 	files, err := templateFiles.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)

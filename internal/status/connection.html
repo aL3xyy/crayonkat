@@ -115,7 +115,7 @@ asks for "connection-live" every second and copies what changed. */}}
 .gs .block-h{flex-wrap:wrap;margin:0;padding:14px 12px 4px}
 .gs .block-h .dim,.srv .kind{font-size:13.5px}
 .gs .none{margin:0;padding:18px 12px 20px;color:var(--text-2)}
-.srvs{display:grid;grid-template-columns:fit-content(270px) minmax(90px,1fr) repeat(3,56px) 100px 80px 22px;column-gap:24px}
+.srvs{display:grid;grid-template-columns:fit-content(270px) minmax(90px,1fr) 56px 56px var(--loss,56px) 100px 80px 22px;column-gap:24px}
 .srv{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center;min-height:68px;padding:0 12px;border-radius:20px}
 .srv-h{min-height:40px;color:var(--text-3);font-size:13.5px;text-align:center}
 .srv-h>:first-child{text-align:left}
@@ -205,8 +205,7 @@ asks for "connection-live" every second and copies what changed. */}}
 .best{display:grid;grid-template-columns:2fr 3fr;gap:20px 48px;align-content:start;padding:20px}
 .best:empty{display:none}
 .best .dim{font-size:13.5px}
-.best>.seg{grid-template-columns:repeat(2,84px);place-self:center end}
-.best>.seg i{width:84px;transform:translateX(calc(var(--i,1)*84px))}
+.best>.seg{place-self:center end}
 .bt{margin:0 0 8px;font:300 24px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:-.05em}
 .bt-s{display:flex;flex-direction:column}
 .bt-r{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:auto}
@@ -291,12 +290,20 @@ asks for "connection-live" every second and copies what changed. */}}
 #lay-reset{grid-area:2/1/3/3}
 /* The cards. Each one looks at its own width, because it can share a row. */
 .cards{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
-.part{position:relative;z-index:0;min-width:0;container-type:inline-size} /* Its grip stays inside it, so the chart's open list covers the grips of the cards below. */
+.part{grid-column:span var(--s);order:var(--n);position:relative;z-index:0;min-width:0;container-type:inline-size} /* Its grip stays inside it, so the chart's open list covers the grips of the cards below. */
 .part>.card,#way,#way>.card{height:100%}
 .part[data-part=chart]{z-index:1} /* Its open list reaches over the next card. */
 /* A card with nothing to show leaves its place to the one next to it. */
 .part:has(>.part-h+:empty){display:none}
-.cards:has(#way:empty) [data-mate=way],.cards:has(#best:empty) [data-mate=best]{grid-column:1/-1!important}
+@container (max-width:1199.98px){
+  .cards:has(#way:empty) [data-mate=way],.cards:has(#best:empty) [data-mate=best]{grid-column:1/-1}
+}
+/* The wide layout has its own order, widths and neighbours. */
+@container (min-width:1200px){
+  .cards{--loss:76px} /* "Packet loss" on one line. */
+  .cards>.part{grid-column:span var(--ws);order:var(--wn)}
+  .cards:has(#way:empty) [data-wmate=way],.cards:has(#best:empty) [data-wmate=best]{grid-column:1/-1}
+}
 /* The grip sits on the top edge of every card, in the gap above it, so it
    covers nothing of the card. It comes first in the card, so the tab key
    meets it before what's inside, in the order they're on the screen. It shows when the pointer is on the card, and
@@ -331,7 +338,7 @@ asks for "connection-live" every second and copies what changed. */}}
 .isp .dim+.link{font-size:12.5px;opacity:.75}
 .isp .link:hover{color:var(--text);opacity:1}
 @container (max-width:860px){
-  .srvs{grid-template-columns:minmax(0,1fr) repeat(3,56px) 100px 80px 22px;column-gap:16px}
+  .srvs{grid-template-columns:minmax(0,1fr) 56px 56px var(--loss,56px) 100px 80px 22px;column-gap:16px}
   .srv .mini,.srv-h>:nth-child(2){display:none}
   .path{--g:36px}
   .hop{padding:14px 12px}
@@ -460,14 +467,14 @@ asks for "connection-live" every second and copies what changed. */}}
   <section class="sum s-{{.State}}" id="sum" data-live>
     <div id="mood-{{.State}}" data-cat data-live>{{.Cat}}</div>
     <div class="sum-t" role="status"><h1 id="verdict" data-live>{{.Lead}}{{with .Word}}<span class="kw-{{$.State}}">{{.}}</span>{{end}}{{.Tail}}</h1><p class="sub" id="note" data-live>{{.Note}}</p></div>
-    <div class="sum-b"><button type="button" class="btn btn-primary js-only" id="test">Test a game</button><button type="button" class="btn btn-ghost js-only" id="lay-reset" title="To move a card, drag the handle on its top edge."{{if not .Moved}} disabled{{end}}>Reset layout</button>{{template "connection-stop"}}</div>
+    <div class="sum-b"><button type="button" class="btn btn-primary js-only" id="test">Test a game</button><button type="button" class="btn btn-ghost js-only" id="lay-reset" title="To move a card, drag the handle on its top edge."{{if not .Layout.Moved}} disabled{{end}}>Reset layout</button>{{template "connection-stop"}}</div>
   </section>
   <div class="riot" id="riot" data-set="{{.RiotSet}}">{{with .Riot}}<section class="card list" aria-labelledby="riot-t">
     <div class="riot-h">{{logo "Valorant"}}<h2 id="riot-t">Message from Riot</h2></div>{{range .}}
     <div class="riot-n"><div><b>{{.Title}}</b>{{with .Text}}<p>{{.}}</p>{{end}}</div><span class="st st-{{.State}}"><i></i>{{.Word}}</span><span class="dim">{{with .Since}}Since {{.}} · {{end}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Region}} on Riot's status page</a></span></div>{{end}}
   </section>{{end}}</div>
   <div class="cards" id="cards"><i class="slot" id="slot" hidden></i>{{range .Cards}}
-  <div class="part" data-part="{{.ID}}" data-mate="{{.Mate}}" style="grid-column:span {{.Span}}" data-size="{{.Size}}">
+  <div class="part" data-part="{{.ID}}" data-mate="{{.Standard.Mate}}" data-wmate="{{.Wide.Mate}}" style="--n:{{.Standard.N}};--s:{{.Standard.Span}};--wn:{{.Wide.N}};--ws:{{.Wide.Span}}" data-size="{{.Size}}">
   <button type="button" class="part-h js-only" aria-label="Move {{.Name}}" title="Drag to move {{.Name}}. The arrow keys work too."><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6h.01M8 6h.01M12 6h.01M4 10h.01M8 10h.01M12 10h.01"/></svg></button>
   {{- if eq .ID "path"}}{{template "connection-path" $}}
   {{- else if eq .ID "chart"}}{{template "connection-chart" $}}
@@ -536,7 +543,7 @@ asks for "connection-live" every second and copies what changed. */}}
   </section>{{end}}</div>{{end}}
 
 {{define "connection-best"}}<div><h2>Best time to play</h2><span class="dim">{{.Name}}, last 30 days</span></div>
-<div class="seg" role="radiogroup" aria-label="Show"><i aria-hidden="true"></i><button type="button" role="radio" data-by="hour" aria-checked="true">By hour</button><button type="button" role="radio" data-by="day" aria-checked="false">By day</button></div>
+<div class="seg two" role="radiogroup" aria-label="Show"><i aria-hidden="true"></i><button type="button" role="radio" data-by="hour" aria-checked="true">By hour</button><button type="button" role="radio" data-by="day" aria-checked="false">By day</button></div>
 <div class="bt-s"><p class="bt">{{.Lead}}</p><span class="dim">{{colored .Note}}</span>{{with .Low}}
   <div class="bt-r"><span><span class="dim">Best minute</span><b class="{{pingColor .Ping}}">{{units .Ping}}</b><span class="dim">{{.When}}</span></span>{{with $.High}}<span><span class="dim">Highest ping</span><b class="{{pingColor .Ping}}">{{units .Ping}}</b><span class="dim">{{.When}}</span></span>{{end}}</div>{{end}}</div>
 <div class="bt-t"><div class="bt-hour"><ul class="bt-c">{{range .Parts}}<li class="{{if .Worst}}w{{else if not .Days}}none{{end}}" title="{{.Hours}}"><em>{{if .Days}}{{.Bad}} <span>of {{.Days}}</span>{{else}}–{{end}}</em><i><b style="--h:{{.Height}}"></b></i>{{.From}}</li>{{end}}</ul><span class="dim">Days with a spike or 1% packet loss, out of the days measured</span></div>
@@ -1092,7 +1099,16 @@ asks for "connection-live" every second and copies what changed. */}}
   var cards=document.getElementById("cards");
   if(cards)(function(){
     var reset=document.getElementById("lay-reset"),slot=document.getElementById("slot"),parts=Array.from(cards.querySelectorAll(".part")),drag=null,roll=0,saving=Promise.resolve();
-    var usual={{.UsualLayout}},rows=read({{.Layout}}),saved=join(rows);
+    // Standard and Wide have their own rows. The ones on the screen are in rows,
+    // saved and usual, the others wait in sides.
+    var sides={standard:side({{.Layout.Standard}},{{.Layout.UsualStandard}}),wide:side({{.Layout.Wide}},{{.Layout.UsualWide}})},on,rows,saved,usual;
+    function side(now,usual){return{rows:read(now),saved:now,usual:usual}}
+    function shape(){return cards.offsetWidth>=1200?"wide":"standard"} // Like the rule for the wide layout above.
+    function turn(to){
+      if(on)sides[on]={rows:rows,saved:saved,usual:usual};
+      on=to;rows=sides[on].rows;saved=sides[on].saved;usual=sides[on].usual;
+      place(on,rows);settle();
+    }
     function read(s){return s.split("|").map(function(r){return r.split(",")})}
     function join(r){return r.map(function(x){return x.join(",")}).join("|")}
     function part(name){return parts.find(function(p){return p.dataset.part===name})}
@@ -1112,20 +1128,20 @@ asks for "connection-live" every second and copies what changed. */}}
       return true;
     }
     function slide(el,x,y){if(x||y)move(el,{translate:[x+"px "+y+"px","0 0"]},280)}
-    function place(){
-      var at=0;
-      rows.forEach(function(r){
+    function place(where,list){
+      var at=0,w=where==="wide";
+      list.forEach(function(r){
         var all=r.reduce(function(sum,n){return sum+ +part(n).dataset.size},0);
         r.forEach(function(n,i){
           var p=part(n);
-          p.style.order=at++;p.style.gridColumn="span "+6*p.dataset.size/all;p.dataset.mate=r.length===2?r[1-i]:"";
+          p.style.setProperty(w?"--wn":"--n",at++);p.style.setProperty(w?"--ws":"--s",6*p.dataset.size/all);p.dataset[w?"wmate":"mate"]=r.length===2?r[1-i]:"";
         });
       });
     }
     // Everything slides from where it was, also if it was still on its way.
     function arrange(next){
       var others=parts.filter(function(p){return !drag||p!==drag.el}),was=others.map(function(p){return p.getBoundingClientRect()});
-      rows=next;place();
+      rows=next;place(on,rows);
       others.forEach(function(p){p.getAnimations().forEach(function(a){a.cancel()})});
       others.forEach(function(p,i){var now=p.getBoundingClientRect();slide(p,was[i].left-now.left,was[i].top-now.top)});
     }
@@ -1140,9 +1156,29 @@ asks for "connection-live" every second and copies what changed. */}}
       reset.disabled=now===usual;
       if(now===saved)return;
       saved=now;
+      var where=on;
       saving=saving.then(function(){
-        return fetch("/admin/connection/layout",{method:"POST",body:new URLSearchParams({rows:now})}).then(function(r){if(!r.ok)throw 0});
-      }).catch(function(){saved="";toast("The layout couldn't be saved.",true)});
+        return fetch("/admin/connection/layout",{method:"POST",body:new URLSearchParams({rows:now,wide:where==="wide"?"1":""})}).then(function(r){if(!r.ok)throw 0;return r.text()});
+      }).then(follow).catch(function(){
+        if(on===where)saved="";else sides[where].saved="";
+        toast("The layout couldn't be saved.",true);
+      });
+    }
+    // Wide goes along with Standard until a card is moved in Wide. The answer
+    // of the server is the rows it then has.
+    function follow(now){
+      if(on!=="wide"){
+        if(join(sides.wide.rows)===sides.wide.usual){sides.wide=side(now,now);place("wide",sides.wide.rows)}
+        else sides.wide.usual=now;
+        return;
+      }
+      // Wide is on the screen already: the answer took longer than the switch.
+      if(now===usual)return;
+      if(drag)drop(true);
+      var own=join(rows)!==usual;
+      usual=now;
+      if(!own){saved=now;arrange(read(now))}
+      settle();
     }
     // In a small window every card has its own row on the screen, so a new
     // place there takes the pair at that place apart.
@@ -1197,6 +1233,12 @@ asks for "connection-live" every second and copies what changed. */}}
       slide(d.el,was.left-now.left,was.top-now.top);
       d.handle.focus({preventScroll:true});
     }
+    turn(shape());
+    new ResizeObserver(function(){
+      if(shape()===on)return;
+      if(drag)drop(true);
+      turn(shape());
+    }).observe(cards);
     cards.addEventListener("pointerdown",function(e){
       var h=e.target.closest(".part-h");
       if(!h||drag||e.button)return;
