@@ -38,7 +38,22 @@ Checks that a server accepts connections on a port, like a database or a mail se
 
 #### Game servers
 
-Checks your ping to the city you play in. Pick the game, and the list shows every city, the fastest first. There are 209 servers for ten games. Most games' own servers don't answer pings, so for those it's another server in or near that city. Windows only for now ([how](docs/usage.md#game-servers)).
+Checks your ping to the city you play in. Pick the game, and the list shows every city, the fastest first. There are 384 servers for 20 games. Most games' own servers don't answer pings, so for those it's another server in or near that city. Windows only for now ([how](docs/usage.md#game-servers)).
+
+| | Game | Servers | | Game | Servers |
+|---|---|---:|---|---|---:|
+| <img src="docs/assets/games/apex-legends.svg" width="28" alt=""> | Apex Legends | 9 | <img src="docs/assets/games/fortnite.svg" width="28" alt=""> | Fortnite | 7 |
+| <img src="docs/assets/games/arc-raiders.svg" width="28" alt=""> | ARC Raiders | 15 | <img src="docs/assets/games/league-of-legends.svg" width="28" alt=""> | League of Legends | 11 |
+| <img src="docs/assets/games/battlefield-6.svg" width="28" alt=""> | Battlefield 6 | 25 | <img src="docs/assets/games/marvel-rivals.svg" width="28" alt=""> | Marvel Rivals | 9 |
+| <img src="docs/assets/games/cod.svg" width="28" alt=""> | Call of Duty | 21 | <img src="docs/assets/games/overwatch.svg" width="28" alt=""> | Overwatch | 10 |
+| <img src="docs/assets/games/cs2.svg" width="28" alt=""> | Counter-Strike 2 | 42 | <img src="docs/assets/games/pubg.svg" width="28" alt=""> | PUBG | 19 |
+| <img src="docs/assets/games/deadlock.svg" width="28" alt=""> | Deadlock | 30 | <img src="docs/assets/games/r6-siege.svg" width="28" alt=""> | Rainbow Six Siege | 12 |
+| <img src="docs/assets/games/delta-force.svg" width="28" alt=""> | Delta Force | 19 | <img src="docs/assets/games/rocket-league.svg" width="28" alt=""> | Rocket League | 18 |
+| <img src="docs/assets/games/dota-2.svg" width="28" alt=""> | Dota 2 | 30 | <img src="docs/assets/games/tf2.svg" width="28" alt=""> | Team Fortress 2 | 30 |
+| <img src="docs/assets/games/ea-fc.svg" width="28" alt=""> | EA FC | 26 | <img src="docs/assets/games/the-finals.svg" width="28" alt=""> | The Finals | 16 |
+| <img src="docs/assets/games/escape-from-tarkov.svg" width="28" alt=""> | Escape from Tarkov | 12 | <img src="docs/assets/games/valorant.svg" width="28" alt=""> | Valorant | 23 |
+
+Counter-Strike 2, Deadlock, Dota 2, Fortnite and Team Fortress 2 have servers of their own that answer pings. The names and logos belong to the makers of the games. None of them has anything to do with CrayonKat.
 
 #### Domain names
 
@@ -65,7 +80,7 @@ The **Status** page has one row for each site, with its last 60 checks, its upti
 
 #### Is it you, or the server?
 
-When a game lags, the **Connection** page shows whether it's your WiFi, your provider or the game server. It sends one tiny ping a second to your router, to the internet and to the servers you play on. The three boxes at the top show how each of them is doing right now, and the chart below shows the last 10 minutes, 24 hours or 30 days. It knows Valorant, CS2, Call of Duty, Fortnite, PUBG, Rainbow Six Siege, Marvel Rivals, The Finals, Deadlock and TF2. It works on Windows only for now, and it's off until you press Start.
+When a game lags, the **Connection** page shows whether it's your WiFi, your provider or the game server. It sends one tiny ping a second to your router, to the internet and to the servers you play on. The three boxes at the top show how each of them is doing right now, and the chart below shows the last 10 minutes, 24 hours or 30 days. It knows [20 games](#game-servers) and notices when you start one. It works on Windows only for now, and it's off until you press Start.
 
 <p align="center">
   <img src="docs/assets/screens/connection.png" width="900" alt="The Connection page in light and dark: router, internet and Valorant Mumbai are good, below them a 24-hour ping chart with four spikes and a list of three game servers">

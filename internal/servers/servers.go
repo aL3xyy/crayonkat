@@ -42,7 +42,7 @@ const (
 // valveGames are the ones Valve publishes a list for, by the start of their
 // IDs, with their number on Steam. The lists were the same in December 2026,
 // but nobody promises that.
-var valveGames = map[string]string{"cs2": "730", "deadlock": "1422450", "tf2": "440"}
+var valveGames = map[string]string{"cs2": "730", "deadlock": "1422450", "dota2": "570", "tf2": "440"}
 
 // The servers, picked by hand, with the addresses Valve's games had when this
 // was built. They're the start, and what's left if Valve's lists go away.

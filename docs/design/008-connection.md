@@ -106,11 +106,11 @@ The internet box names the VPN and the DNS service. The VPN is found by its adap
 
 ### The server list
 
-You add servers from a list that comes with CrayonKat: 209 of them, for Call of Duty, CS2, Deadlock, Fortnite, Marvel Rivals, PUBG, Rainbow Six Siege, TF2, The Finals and Valorant. Nothing can be typed in, so a wrong address can't end up in there, and every entry is known to answer pings.
+You add servers from a list that comes with CrayonKat: 384 of them, for 20 games. Nothing can be typed in, so a wrong address can't end up in there, and every entry is known to answer pings.
 
 | Game | What gets pinged | Where the address comes from |
 |---|---|---|
-| CS2, Deadlock, TF2 | Valve's entry point in that city | Valve's public list for each game, no key needed |
+| CS2, Deadlock, Dota 2, TF2 | Valve's entry point in that city | Valve's public list for each game, no key needed |
 | Fortnite | Epic's own test server for the region | A name lookup |
 | All others | Another server in or near the same city, from Amazon or Valve | A name lookup, or Valve's list |
 
@@ -131,7 +131,23 @@ None of these is the match server itself. The page names Valve's and Epic's, and
 
 Rivals is as good as Valorant. Siege's list is from 2024 or older, so newer regions may be missing. PUBG and The Finals are as weak as Call of Duty: a router maker measured them, and the publishers say nothing. A few names are the nearest place that answers: Hong Kong for Shenzhen, Johannesburg for Pretoria, Oregon for Portland, Virginia for Washington and Baltimore, N. California for San Francisco, UAE for Abu Dhabi, and Dallas behind Siege's Texas.
 
-- **Only what the publisher gives out,** or else a list that says who measured it. For Apex and Battlefield there are only lists from forums, and a ping to a guessed address is worse than none. Checked in December 2026.
+**Ten more games since 2026-12-24.** Dota 2 has Valve's own servers in the same 30 cities as Deadlock. The other nine are stand-ins:
+
+| Game | Where the cities are from | Left out, nothing near them answers |
+|---|---|---|
+| EA FC | [EA's own list](https://help.ea.com/en/articles/ea-sports-fc/game-data-centers-fc/), August 2026 | Dammam, Des Moines, Istanbul, Lagos, Manama, Miami |
+| League of Legends | Its [wiki](https://wiki.leagueoflegends.com/en-us/Servers), August 2026 | Bahrain, Ho Chi Minh City, Istanbul, Miami |
+| Overwatch | Players' lists on [Blizzard's forum](https://us.forums.blizzard.com/en/overwatch/t/information-about-the-global-play-server-selection/618941) and [pingaim](https://pingaim.com/games/overwatch-2/servers/) | |
+| Rocket League | A [list](https://github.com/NathanKirby/RocketLeagueServerPing) made from the addresses in the game's own log | Doha |
+| Escape from Tarkov | The launcher's list, copied by a [guide](https://nospike.gg/guides/tarkov-server-locations), October 2026 | Several, see the guide |
+| Apex Legends | Only the cities that both [NetDuma](https://netduma.com/blog/apex-legends-server-locations) and [gameserverping](https://gameserverping.net/games-server-status/apex-legends-server-status/) have | |
+| Delta Force | A [map by NetDuma](https://netduma.com/blog/delta-force-server-locations), February 2026. The game's shorter list agrees with it | Riyadh |
+| Battlefield 6 | A [map by NetDuma](https://netduma.com/blog/battlefield-6-server-locations), May 2026 | Bahrain |
+| ARC Raiders | A [map by NetDuma](https://netduma.com/blog/arc-raiders-server-locations) from the test before the release | Brussels, Columbia, Dammam, Omaha |
+
+EA FC is the best of them, because the maker says it. Battlefield 6 and ARC Raiders are the weakest: one source each, and ARC's is older than the game. League's server in Stockholm is the one for Russia. EA FC has no year in its name, because the list is for the whole series and a new game comes every autumn.
+
+- **Only what the publisher gives out,** or else a list that says where it's from. A ping to a guessed address is worse than none. Checked in December 2026.
 - **Valve's games share their servers** at the moment, so the picker and the test ping each address once and use the answer for all of them.
 - **Addresses change,** so they're looked up again after 12 hours and kept on disk. If that fails, the old ones stay in use. Only public IPv4 addresses are accepted.
 - **Never two pings to one address at the same time.** One of them gets lost then, seen on Windows 11, and it looks like a bad connection. It happened when Test a game asked a server that was being watched. Now the second one waits and takes the first one's answer.
@@ -171,7 +187,7 @@ Most people will never add a server by hand. So when a game from the list starts
 - **Two games open:** the one that started last counts. When it's closed, it's the other one again.
 - **Taken off means off.** Remove the last server of a game and it isn't added again, until you add one by hand.
 - **A switch turns all of it off.** It's on at first, because the Start page says what it does before anything runs.
-- **`hl2.exe` isn't in it.** The old TF2 has that name, and so do dozens of other games. `Discovery.exe` is, although it's a common word: that's The Finals. The names of the newer games are from forums and guides, nobody has tried them with the game running yet.
+- **`hl2.exe` isn't in it.** The old TF2 has that name, and so do dozens of other games. `Discovery.exe` is, although it's a common word: that's The Finals. The names of the newer games are from forums and guides, and from the list Discord uses for the ten of December 24. Nobody has tried them with the game running yet. League of Legends counts as running while its client is open, not only in a match. Each match is a program of its own, and Net Fusion has to be off before that one starts.
 
 **Games you played** lists each time a game was open: how long, the average and the worst ping, loss and spikes. It says session and not match, because from outside nobody can tell when a match starts.
 

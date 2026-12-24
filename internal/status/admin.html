@@ -208,7 +208,7 @@ order goes on in a second column, so a row can move sideways too. */}}
       <select id="server" name="server" data-by-game{{if .Pings}} data-smooth="{{.Smooth}}" data-playable="{{.Playable}}"{{end}} aria-describedby="server-hint{{if .AddressErr}} server-err{{end}}"{{if .AddressErr}} aria-invalid="true"{{end}}><option value="" data-name="">Choose a server</option>{{range .Games}}<optgroup label="{{.Game}}">{{range .Servers}}<option value="{{.ID}}" data-name="{{.Name}}"{{if and (eq $.Kind "game") (eq $.Address .ID)}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>{{end}}</select>
       <div id="logos" hidden>{{range .Games}}<i data-game="{{.Game}}">{{logo .Game}}</i>{{end}}</div>
       {{with .AddressErr}}<p class="err" id="server-err">{{.}}</p>{{end}}
-      <p class="hint" id="server-hint">CS2, Deadlock, TF2 and Fortnite servers answer pings. For other games, CrayonKat measures another server in or near the same city. If it doesn't answer, the page shows “No answer” and you don't get an alert.{{if not .Pings}} Press Start on the Connection page to see your ping to each server here.{{end}}</p>
+      <p class="hint" id="server-hint">CS2, Dota 2, Deadlock, TF2 and Fortnite servers answer pings. For other games, CrayonKat measures another server in or near the same city. If it doesn't answer, the page shows “No answer” and you don't get an alert.{{if not .Pings}} Press Start on the Connection page to see your ping to each server here.{{end}}</p>
     </div>{{end}}
     <div class="field not-game{{if .AddressErr}} bad{{end}}">
       <label for="address">Address</label>

@@ -27,11 +27,27 @@ var programs = map[string]string{
 	"rainbowsix_dx11.exe":       "R6 Siege",
 	"marvel-win64-shipping.exe": "Marvel Rivals",
 	"discovery.exe":             "The Finals", // Really its name.
+	"dota2.exe":                 "Dota 2",
+	// The client is the menu, and every match is a program of its own. Without the
+	// client, Net Fusion would switch when a match starts and cut its connection.
+	"leagueclientux.exe":                  "League of Legends",
+	"league of legends.exe":               "League of Legends",
+	"rocketleague.exe":                    "Rocket League",
+	"bf6.exe":                             "Battlefield 6",
+	"deltaforceclient-win64-shipping.exe": "Delta Force",
+	"pioneergame.exe":                     "ARC Raiders", // Its working title.
+	"escapefromtarkov.exe":                "Escape from Tarkov",
+	"overwatch.exe":                       "Overwatch",
+	"r5apex.exe":                          "Apex Legends",
+	"r5apex_dx12.exe":                     "Apex Legends",
 }
 
 // newerCoD is a Call of Duty of one year, like cod25-cod.exe. The ones with sp
 // are the campaign, which you play alone.
 var newerCoD = regexp.MustCompile(`^(cod|mp)\d\d-cod\.exe$`)
+
+// eaFC is EA FC of one year, like fc26.exe, or its trial.
+var eaFC = regexp.MustCompile(`^fc\d\d(_trial)?\.exe$`)
 
 // Running returns the games that run now, by their names in our server list.
 func Running() ([]string, error) {
@@ -49,6 +65,9 @@ func find(names []string) []string {
 		game := programs[name]
 		if game == "" && newerCoD.MatchString(name) {
 			game = "CoD"
+		}
+		if eaFC.MatchString(name) {
+			game = "EA FC"
 		}
 		if game != "" && !slices.Contains(games, game) {
 			games = append(games, game)

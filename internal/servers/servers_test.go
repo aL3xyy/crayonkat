@@ -3,11 +3,13 @@ package servers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -53,7 +55,8 @@ func TestStandInGames(t *testing.T) {
 	cities := map[string][]string{}
 	for _, s := range New(filepath.Join(t.TempDir(), "servers.json")).List() {
 		cities[s.Game] = append(cities[s.Game], s.City)
-		if own := s.Game == "Fortnite" || valveGames[strings.ToLower(s.Game)] != ""; own == s.StandIn {
+		game, _, _ := strings.Cut(s.ID, "-")
+		if own := s.Game == "Fortnite" || valveGames[game] != ""; own == s.StandIn {
 			t.Errorf("%s: stand-in is %v", s.Name(), s.StandIn)
 		}
 	}
@@ -67,8 +70,32 @@ func TestStandInGames(t *testing.T) {
 			t.Errorf("%s isn't in Mumbai: %v", game, cities[game])
 		}
 	}
-	if len(cities["R6 Siege"]) != 12 {
-		t.Errorf("R6 Siege in %v", cities["R6 Siege"])
+	for game, n := range map[string]int{
+		"Apex Legends": 9, "ARC Raiders": 15, "Battlefield 6": 25, "Delta Force": 19, "EA FC": 26, "Escape from Tarkov": 12,
+		"League of Legends": 11, "Overwatch": 10, "R6 Siege": 12, "Rocket League": 18,
+	} {
+		if len(cities[game]) != n {
+			t.Errorf("%s in %d cities, want %d: %v", game, len(cities[game]), n, cities[game])
+		}
+	}
+	if !slices.Equal(cities["Dota 2"], cities["Deadlock"]) {
+		t.Errorf("Valve runs both in the same places, but Dota 2 is in %v", cities["Dota 2"])
+	}
+}
+
+// A city is the same place for every game, or two of them would show different
+// pings to it.
+func TestOneTargetPerCity(t *testing.T) {
+	target := map[string]string{}
+	for _, s := range New(filepath.Join(t.TempDir(), "servers.json")).List() {
+		if !s.StandIn {
+			continue
+		}
+		to := s.Host + s.Near
+		if was := target[s.City]; was != "" && was != to {
+			t.Errorf("%s goes to %s, others in that city to %s", s.Name(), to, was)
+		}
+		target[s.City] = to
 	}
 }
 
@@ -133,6 +160,7 @@ func TestRefresh(t *testing.T) {
 		}
 		check("first", "cs2-bom2", "155.133.1.1")
 		check("first", "deadlock-bom2", "155.133.1.1")
+		check("first", "dota2-bom2", "155.133.1.1")
 		check("first", "tf2-bom2", "155.133.2.2")
 		check("first", "valorant-dallas", "155.133.3.3") // From CS2 Dallas.
 		check("first", "fortnite-asia", "35.0.0.1", "35.0.0.2")
@@ -285,6 +313,32 @@ func TestNote(t *testing.T) {
 	for id, want := range map[string]string{"cs2-bom2": "Valve's server", "fortnite-asia": "Epic's server", "valorant-mumbai": "Ping to Mumbai", "valorant-atlanta": "Ping to Atlanta"} {
 		if s, ok := c.Find(id); !ok || s.Note() != want {
 			t.Errorf("%s: %q, want %q", id, s.Note(), want)
+		}
+	}
+}
+
+// The README lists every game with its number of servers.
+func TestReadme(t *testing.T) {
+	b, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme, count := string(b), map[string]int{}
+	list := New(filepath.Join(t.TempDir(), "servers.json")).List()
+	for _, s := range list {
+		count[s.Game]++
+	}
+	if want := fmt.Sprintf("%d servers for %d games", len(list), len(count)); !strings.Contains(readme, want) {
+		t.Errorf("README doesn't say %q", want)
+	}
+	for game, n := range count {
+		logo := "docs/assets/games/" + strings.ReplaceAll(strings.ToLower(game), " ", "-") + ".svg"
+		row := regexp.MustCompile(regexp.QuoteMeta(logo) + `"[^|]*\|[^|]+\| (\d+) \|`).FindStringSubmatch(readme)
+		if row == nil || row[1] != strconv.Itoa(n) {
+			t.Errorf("%s has %d servers, the README's row: %q", game, n, row)
+		}
+		if _, err := os.Stat("../../" + logo); err != nil {
+			t.Error(err)
 		}
 	}
 }

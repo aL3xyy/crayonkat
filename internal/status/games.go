@@ -13,7 +13,11 @@ import (
 // server is for. Built in, so nobody's browser has to ask another website.
 // CS2, Fortnite and Valorant are from simpleicons.org, TF2 and Deadlock (the
 // D of its name) from Wikimedia Commons, PUBG and The Finals from simpleicons.org too, and Marvel Rivals is
-// the R of dashboardicons.com's. CoD's and R6 Siege's are only their letters.
+// the R of dashboardicons.com's. Dota 2 and League of Legends are from
+// simpleicons.org as well. Overwatch, EA FC and Apex Legends (the A of its name)
+// are from Wikimedia Commons. ARC Raiders is its four stripes, drawn again. CoD,
+// R6 Siege, Battlefield 6, Delta Force, Escape from Tarkov and Rocket League are
+// only their letters.
 //
 //go:embed games/*.svg
 var gameFiles embed.FS
