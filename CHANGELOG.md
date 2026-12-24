@@ -8,6 +8,7 @@ The points of a version show up in the update popup, so keep them short, in plai
 - Added automatic detection for the new games, so CrayonKat adds the nearest server when you start one of them
 - Added a Questions page to Settings, with answers to common questions and the reasons behind them, including how CrayonKat works alongside anti-cheat software
 - Improved the details about a game server, which now explain why the ping in your game can be a few milliseconds higher or lower
+- Fixed the Wide layout, where a card could stretch when the one next to it got taller
 
 ## v0.7.0
 
