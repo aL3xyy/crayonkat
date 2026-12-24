@@ -260,20 +260,29 @@ main.wrap{padding-top:36px;padding-bottom:64px;container-type:inline-size}
 .set-tab .gear-dot{position:static;margin-left:auto}
 .set-main{position:relative;overflow-y:auto;scrollbar-gutter:stable;padding:24px 28px}
 .set-main h3{margin:0 0 16px;font-size:16px;font-weight:500}
-.settings:has([value=general]:checked) [data-pane]:not([data-pane=general]),.settings:has([value=looks]:checked) [data-pane]:not([data-pane=looks]),.settings:has([value=checkup]:checked) [data-pane]:not([data-pane=checkup]),.settings:has([value=updates]:checked) [data-pane]:not([data-pane=updates]),.settings:has([value=notes]:checked) [data-pane]:not([data-pane=notes]){display:none}
-/* the release notes: a version folds, the one that runs is open */
+.settings:has([value=general]:checked) [data-pane]:not([data-pane=general]),.settings:has([value=looks]:checked) [data-pane]:not([data-pane=looks]),.settings:has([value=checkup]:checked) [data-pane]:not([data-pane=checkup]),.settings:has([value=updates]:checked) [data-pane]:not([data-pane=updates]),.settings:has([value=notes]:checked) [data-pane]:not([data-pane=notes]),.settings:has([value=questions]:checked) [data-pane]:not([data-pane=questions]){display:none}
+/* the release notes and the common questions fold. The version that runs is open. */
 .notes-tip{margin-bottom:16px;padding:14px 16px;border-radius:14px;background:var(--tile)}
 .notes-tip b{font-weight:500}
 .notes-tip p{margin:4px 0 8px;font-size:14px;color:var(--text-2)}
 .notes-tip a{font-size:13px;color:var(--text-2);text-underline-offset:3px}
-[data-notes]{border-top:1px solid var(--line)}
-[data-notes] summary{display:flex;align-items:center;gap:12px;padding:14px 0;cursor:pointer;list-style:none}
-[data-notes] summary::-webkit-details-marker{display:none}
-[data-notes] summary b{font-weight:500}
-[data-notes] summary::after{content:"";flex:none;width:7px;height:7px;margin:-3px 4px 0 auto;border:solid var(--text-3);border-width:0 1.4px 1.4px 0;rotate:45deg;transition:rotate calc(.25s*var(--t)) var(--ease)}
-[data-notes][open] summary::after{rotate:225deg;margin-top:4px}
-[data-notes] ul{margin:0;padding:0 0 16px 18px;color:var(--text-2)}
-[data-notes] li+li{margin-top:8px}
+.fold{border-top:1px solid var(--line)}
+.fold summary{display:flex;align-items:center;gap:12px;padding:14px 0;cursor:pointer;list-style:none}
+.fold summary::-webkit-details-marker{display:none}
+.fold summary b{font-weight:500}
+.fold summary::after{content:"";flex:none;width:7px;height:7px;margin:-3px 4px 0 auto;border:solid var(--text-3);border-width:0 1.4px 1.4px 0;rotate:45deg;transition:rotate calc(.25s*var(--t)) var(--ease)}
+.fold[open] summary::after{rotate:225deg;margin-top:4px}
+.fold ul{margin:0;padding:0 0 16px 18px;color:var(--text-2)}
+.fold li+li{margin-top:8px}
+.fold summary:focus-visible{outline-offset:-2px}
+.fold>p{margin:0;padding:0 24px 14px 0;color:var(--text-2)}
+.fold>p b{display:block;font-weight:500;color:var(--text)}
+.set-main{interpolate-size:allow-keywords}
+.fold::details-content{height:0;overflow:clip;transition:height calc(.32s*var(--t)) var(--ease),content-visibility calc(.32s*var(--t)) allow-discrete}
+.fold[open]::details-content{height:auto}
+.still .fold::details-content{transition:none}
+.set-main h4{margin:24px 0 8px;font-size:13px;font-weight:500;color:var(--text-3)}
+.set-main h3+[data-local] h4:first-child{margin-top:0}
 .set-x{position:absolute;z-index:1;top:16px;right:18px;width:36px;height:36px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--text-3);cursor:pointer}
 .set-x:hover{background:var(--tile);color:var(--text)}
 .set-x svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round}
@@ -1009,6 +1018,7 @@ settings-script then sends them without leaving the page. */}}
       {{if .Checkup}}<label class="set-tab js-only"><input type="radio" name="section" value="checkup"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8.500h3l2-5 3 9 2-4h3"/></svg>Checkup</label>{{end}}
       <label class="set-tab"><input type="radio" name="section" value="updates"{{if .Newer}} checked{{end}}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 13.5h11"/></svg>Updates{{if .Newer}}<span class="gear-dot" aria-hidden="true"></span>{{end}}</label>
       {{if .Releases}}<label class="set-tab"><input type="radio" name="section" value="notes"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h8v12H4zM6.5 5.5h3M6.5 8h3M6.5 10.500h2"/></svg>Release notes</label>{{end}}
+      <label class="set-tab"><input type="radio" name="section" value="questions"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.300 6.400a1.750 1.750 0 1 1 2.600 1.500c-.6.350-.9.700-.9 1.300M8 11.300h.01"/></svg>Questions</label>
     </div>
   </div>
   <button type="button" class="set-x" popovertarget="settings" popovertargetaction="hide" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
@@ -1091,10 +1101,17 @@ settings-script then sends them without leaving the page. */}}
   {{if .Windows}}<div class="notes-tip"><b>When Windows asks for permission</b>
     <p>CrayonKat only needs admin rights when you change or clear your DNS, use a traffic mode or start Net Fusion. If Windows asks about CrayonKat at any other time, choose No.</p>
     <a href="https://github.com/aL3xyy/crayonkat/blob/main/docs/design/014-admin-helpers.md" target="_blank" rel="noopener noreferrer">Read more about security</a></div>{{end}}
-  {{range .Releases}}<details data-notes{{if .Open}} open{{end}}><summary><b>{{label .Version.Version}}</b>{{if .Yours}}<span class="dim">Your version</span>{{end}}</summary>
+  {{range .Releases}}<details class="fold" data-notes{{if .Open}} open{{end}}><summary><b>{{label .Version.Version}}</b>{{if .Yours}}<span class="dim">Your version</span>{{end}}</summary>
     <ul>{{range .Notes}}<li>{{.}}</li>{{end}}</ul></details>
   {{end}}</div>
   </section>{{end}}
+  <section data-pane="questions">
+  <h3>Common questions</h3>
+  <div data-local="questions">{{range .Questions}}
+  <h4>{{.Name}}</h4>
+  {{range .Questions}}<details class="fold"><summary><b>{{.Ask}}</b></summary><p>{{.Answer}}</p><p><b>Why it works this way</b>{{.Why}}</p></details>
+  {{end}}{{end}}</div>
+  </section>
   </div>
 {{end}}
 

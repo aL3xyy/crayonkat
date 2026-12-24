@@ -181,10 +181,10 @@ func TestReleaseNotes(t *testing.T) {
 		"v1.1.1-0.20261223135615-95fa8d914964+dirty": "v1.1.0", // A build after it: the newest.
 	} {
 		body := page(version, log)
-		if n := strings.Count(body, "<details data-notes"); n != 3 {
+		if n := strings.Count(body, `<details class="fold" data-notes`); n != 3 {
 			t.Errorf("%s: %d versions, want 3", version, n)
 		}
-		if strings.Count(body, "<details data-notes open") != 1 || !strings.Contains(body, `<details data-notes open><summary><b>`+update.Label(open)) {
+		if strings.Count(body, `<details class="fold" data-notes open`) != 1 || !strings.Contains(body, `<details class="fold" data-notes open><summary><b>`+update.Label(open)) {
 			t.Errorf("%s: %s isn't the one that's open", version, open)
 		}
 		if got := strings.Contains(body, "Your version</span></summary>"); got != (version == open) {

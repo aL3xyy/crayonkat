@@ -46,6 +46,8 @@ type settingsMenu struct {
 	Cat bool
 	// Checkup is false where nothing can be pinged.
 	Checkup bool
+	// Questions are the common ones, with their answers.
+	Questions []questionGroup
 	// Background is false without a window of its own, like on a server.
 	Background, BackgroundOn bool
 }
@@ -91,6 +93,7 @@ func (a *admin) settings(r *http.Request) *settingsMenu {
 	if a.background != nil {
 		m.Background, m.BackgroundOn = true, a.background.On()
 	}
+	m.Questions = questions(m.Windows, m.Background)
 	m.Checkup = a.connection != nil && a.connection.CanPing()
 	if a.updates == nil {
 		return m

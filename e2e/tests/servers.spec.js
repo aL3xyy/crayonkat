@@ -21,6 +21,7 @@ test('the button opens what is known about a server', async ({ page }) => {
   await button.click();
   const about = page.getByRole('dialog', { name: 'CS2 Mumbai' });
   await expect(about).toContainText('Valve');
+  await expect(about).toContainText('the ping in your game can be a few milliseconds higher or lower');
   await expect(about).toContainText(ip);
   await page.keyboard.press('Escape');
   await expect(about).toBeHidden();
