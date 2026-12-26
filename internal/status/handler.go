@@ -262,10 +262,14 @@ func Handler(store *Store, opts Options) http.Handler {
 		http.ServeFileFS(w, r, fontFiles, "fonts/"+r.PathValue("file"))
 	})
 	mux.HandleFunc("GET /pictures/{file}", opts.Pictures.serve)
-	// For everyone, because it's the same text in every copy. It has no version
-	// numbers, which a stranger could use to look for known holes.
+	// Only for whoever runs CrayonKat. It names versions, which a stranger could
+	// use to look for known holes.
 	if opts.Notices != "" {
 		mux.HandleFunc("GET /licenses", func(w http.ResponseWriter, r *http.Request) {
+			if !fromThisMachine(r) {
+				http.NotFound(w, r)
+				return
+			}
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			http.ServeContent(w, r, "", time.Time{}, strings.NewReader(opts.Notices))
 		})
@@ -276,9 +280,9 @@ func Handler(store *Store, opts Options) http.Handler {
 		mux.Handle("/admin/", h)
 	}
 	if a != nil {
-		return ownName(mux)
+		return ownName(noBody(mux))
 	}
-	return mux
+	return noBody(mux)
 }
 
 // publicNav is the top bar of the pages everyone may see. Only someone at this

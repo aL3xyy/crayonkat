@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -49,24 +50,26 @@ func Open(ctx context.Context, path string) (*DB, error) {
 // Damaged says if err is about a file that isn't a database, or not a whole one
 // anymore.
 func Damaged(err error) bool {
-	var e *sqlite.Error
-	if !errors.As(err, &e) {
-		return false
-	}
-	code := e.Code() & 0xff // The low byte is the kind of error.
-	return code == sqlite3.SQLITE_NOTADB || code == sqlite3.SQLITE_CORRUPT
+	return isCode(err, sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_CORRUPT)
 }
 
 // NoRoom says if err is about a disk that's full, or can't be read or written.
 // SQLite can't always tell which: on a full disk, its helper file already fails
 // with a plain I/O error.
 func NoRoom(err error) bool {
-	var e *sqlite.Error
-	if !errors.As(err, &e) {
-		return false
+	return isCode(err, sqlite3.SQLITE_FULL, sqlite3.SQLITE_IOERR)
+}
+
+// CantOpen says if err is about a file that can't be opened, or made. SQLite
+// needs some more next to the history.
+func CantOpen(err error) bool { return isCode(err, sqlite3.SQLITE_CANTOPEN) }
+
+func isCode(err error, kinds ...int) bool {
+	var e interface {
+		error
+		Code() int
 	}
-	code := e.Code() & 0xff
-	return code == sqlite3.SQLITE_FULL || code == sqlite3.SQLITE_IOERR
+	return errors.As(err, &e) && slices.Contains(kinds, e.Code()&0xff) // The low byte is the kind of error.
 }
 
 // ErrNewer is about a file that a newer version of CrayonKat has changed.

@@ -30,7 +30,8 @@ var systems = []string{"windows/amd64", "linux/amd64", "linux/arm64", "darwin/am
 const goName = "Go (the language and its library)"
 
 // bundled is what was copied into this repository. go list doesn't know about it.
-// The logos from simpleicons.org are CC0, which asks for nothing.
+// The logos from simpleicons.org are CC0, which asks for nothing,
+// and the ones from Wikimedia Commons are public domain.
 var bundled = map[string]string{
 	"Dashboard Icons (the Marvel Rivals logo)": "internal/status/licenses/dashboard-icons.txt",
 	"Lucide (the webhook icon)":                "internal/status/licenses/lucide.txt",

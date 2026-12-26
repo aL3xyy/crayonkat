@@ -145,7 +145,9 @@ func (c outageEnded) save(ctx context.Context, tx *changeTx) error {
 
 // states returns how each monitor was doing when the last run stopped, by
 // monitor id: an outage that's still open, or a failed last check. Monitors
-// that were fine are left out.
+// that were fine are left out, and so are those whose last check had no
+// internet. That the count already started over once isn't remembered: it can do
+// that once more then, which is at worst a late outage and never a false one.
 func (d *DB) states(ctx context.Context) (map[int64]outage.State, error) {
 	states := make(map[int64]outage.State)
 	read := func(query string, state func(at time.Time, reason probe.Reason) outage.State) error {

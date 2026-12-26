@@ -40,6 +40,9 @@ jobs:
           go-version-file: go.mod
       - name: go test
         run: go test -race ./...
+      # Go can show an old result here: it doesn't see what go list reads.
+      - name: licenses
+        run: go test -count=1 ./cmd/makenotices
 
   # The Windows setup: it has to build, install, install again and uninstall.
   # The wizard pages are checked by hand before a release.

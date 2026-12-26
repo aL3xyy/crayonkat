@@ -28,6 +28,9 @@ type State struct {
 	Since  time.Time    // The first failed check, zero without one.
 	Reason probe.Reason // Why that check failed.
 	fails  int
+	// startedOver is true once a check without internet made the count start
+	// over. It stays until the site answers.
+	startedOver bool
 }
 
 // Open is the state of a site whose outage is already known, for picking it
@@ -41,6 +44,8 @@ func Open(since time.Time, reason probe.Reason) State {
 // UP and DEGRADED both mean the site answered. UNKNOWN says nothing about the
 // site, so it changes nothing, not even the count. Only without internet the
 // count starts over: a failure from before that was often the first sign of it.
+// That happens once until the site answers again. With an internet that keeps
+// dropping, a site that's really down would otherwise never count as down.
 func (s State) Next(status probe.Status, reason probe.Reason, at time.Time) (State, Event) {
 	switch status {
 	case probe.StatusDown:
@@ -59,8 +64,8 @@ func (s State) Next(status probe.Status, reason probe.Reason, at time.Time) (Sta
 		}
 		return State{}, None
 	default:
-		if reason == probe.ReasonNoInternet && !s.Down {
-			return State{}, None
+		if reason == probe.ReasonNoInternet && !s.Down && s.fails > 0 && !s.startedOver {
+			return State{startedOver: true}, None
 		}
 		return s, None
 	}

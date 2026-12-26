@@ -314,9 +314,20 @@ func TestSwapWithoutHistory(t *testing.T) {
 // The PC can go off before the old version has cleaned up. The copy of the
 // history is as big as the history, so the next start takes it away, unless
 // that start is a way back: then it may still be needed.
+//
+// A copy that was just made can belong to an update that's still going on, when
+// someone starts the new version by hand meanwhile.
 func TestReadyRemovesOldCopy(t *testing.T) {
-	for _, failed := range []string{"", "v0.2.0"} {
-		t.Run("failed "+failed, func(t *testing.T) {
+	for _, tt := range []struct {
+		name, failed string
+		age          time.Duration
+		kept         bool
+	}{
+		{"left over", "", time.Hour, false},
+		{"after an update that failed", "v0.2.0", time.Hour, true},
+		{"during an update", "", time.Second, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
 			db := filepath.Join(t.TempDir(), "app.db")
 			backup := db + ".before-update"
 			for _, path := range []string{db, backup} {
@@ -324,7 +335,11 @@ func TestReadyRemovesOldCopy(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := (Started{Failed: failed}).Ready(t.Context(), "v0.3.0", db); err != nil {
+			made := time.Now().Add(-tt.age)
+			if err := os.Chtimes(backup, made, made); err != nil {
+				t.Fatal(err)
+			}
+			if err := (Started{Failed: tt.failed}).Ready(t.Context(), "v0.3.0", db); err != nil {
 				t.Fatal(err)
 			}
 			for range 40 {
@@ -333,7 +348,7 @@ func TestReadyRemovesOldCopy(t *testing.T) {
 				}
 				time.Sleep(25 * time.Millisecond)
 			}
-			if kept := exists(backup); kept != (failed != "") {
+			if kept := exists(backup); kept != tt.kept {
 				t.Errorf("the copy is still there: %v", kept)
 			}
 			if !exists(db) {

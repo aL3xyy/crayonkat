@@ -131,6 +131,81 @@ func TestServerSlowBody(t *testing.T) {
 	}
 }
 
+// Visitors who never read their answer keep their connections. Without a limit
+// they take all the files that CrayonKat may open, and then every check fails.
+func TestVisitorsAreLimited(t *testing.T) {
+	port, _, err := takePort(t.Context(), "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer port.release()
+	srv := newServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("page")) }))
+	if srv.IdleTimeout == 0 || srv.IdleTimeout > 15*time.Second {
+		t.Errorf("a visitor who does nothing keeps the connection for %v", srv.IdleTimeout)
+	}
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(limitVisitors(port, 2)) }()
+
+	visit := func() net.Conn {
+		conn, err := net.Dial("tcp", port.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		if _, err := io.WriteString(conn, "GET / HTTP/1.1\r\nHost: x\r\n\r\n"); err != nil {
+			t.Fatal(err)
+		}
+		return conn
+	}
+	answered := func(conn net.Conn, wait time.Duration) bool {
+		_ = conn.SetReadDeadline(time.Now().Add(wait))
+		_, err := conn.Read(make([]byte, 1))
+		return err == nil
+	}
+	first, second := visit(), visit()
+	if !answered(first, 5*time.Second) || !answered(second, 5*time.Second) {
+		t.Fatal("no answer below the limit")
+	}
+	third := visit()
+	if answered(third, 200*time.Millisecond) {
+		t.Error("more visitors than the limit")
+	}
+	first.Close()
+	if !answered(third, 5*time.Second) {
+		t.Error("no answer after another one left")
+	}
+	// Full or not, it has to stop.
+	visit()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(ctx)
+	select {
+	case <-served:
+	case <-ctx.Done():
+		t.Error("it doesn't stop while it's full")
+	}
+}
+
+func TestPageOptions(t *testing.T) {
+	db, err := history.Open(t.Context(), filepath.Join(t.TempDir(), "crayonkat.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	writer, err := db.StartWriter(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Stop(t.Context())
+	opts := pageOptions("monitors.json", db, writer)
+	if opts.History != db || opts.Saving != writer {
+		t.Error("the dashboard can't say when the history isn't saved")
+	}
+	if opts.Notices == "" || opts.Changelog == "" {
+		t.Error("no licenses or release notes")
+	}
+}
+
 func TestTakePort(t *testing.T) {
 	first, _, err := takePort(t.Context(), "127.0.0.1:0")
 	if err != nil {
@@ -250,6 +325,22 @@ func TestExplainFullDisk(t *testing.T) {
 	}
 }
 
+// A file system can have space left and still take no new files. SQLite needs
+// one next to the history. A folder in its place fails the same way.
+func TestExplainNoNewFiles(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "crayonkat.db")
+	if err := os.MkdirAll(filepath.Join(path+"-journal", "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_, err := history.Open(t.Context(), path)
+	if err == nil {
+		t.Fatal("it opened")
+	}
+	if got := explainHistory(err, path); !errors.Is(got, err) || !strings.Contains(got.Error(), "new files") || !strings.Contains(got.Error(), path) {
+		t.Errorf("got %q", got)
+	}
+}
+
 func TestExplainHistory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "crayonkat.db")
 	if err := os.WriteFile(path, []byte(strings.Repeat("not a database ", 100)), 0o600); err != nil {
@@ -265,7 +356,7 @@ func TestExplainHistory(t *testing.T) {
 	if err := os.WriteFile(backup, []byte("history"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := explainHistory(err, path).Error(); !strings.Contains(got, backup) || strings.Contains(got, "empty history") {
+	if got := explainHistory(err, path).Error(); !strings.Contains(got, backup) || strings.Contains(got, "empty history") || !strings.Contains(got, "rename crayonkat.db.before-update to crayonkat.db") {
 		t.Errorf("a damaged file with a copy: %s", got)
 	}
 	// Moving the file away wouldn't help here.

@@ -90,3 +90,37 @@ func TestNoInternetResetsTheCount(t *testing.T) {
 		t.Errorf("no internet during an outage: event %v, down %v", ev, s.Down)
 	}
 }
+
+// The count starts over once, not every time. An internet that keeps dropping
+// would otherwise hide a site that's really down for good.
+func TestUnstableInternetDoesntHideAnOutage(t *testing.T) {
+	var s State
+	var ev Event
+	for i := range 5 {
+		if i%2 == 0 {
+			s, ev = s.Next(down, probe.ReasonTimeout, at(i))
+		} else {
+			s, ev = s.Next(unknown, probe.ReasonNoInternet, at(i))
+		}
+		if want := i == 4; (ev == Started) != want {
+			t.Errorf("check %d: event %v", i, ev)
+		}
+	}
+	if !s.Since.Equal(at(2)) {
+		t.Errorf("since %s, want the first failure that counts", s.Since)
+	}
+	// Once it answered, the next failure can be the internet going away again.
+	s, _ = s.Next(up, "", at(5))
+	s, _ = s.Next(down, probe.ReasonTimeout, at(6))
+	s, _ = s.Next(unknown, probe.ReasonNoInternet, at(7))
+	if s, ev = s.Next(down, probe.ReasonTimeout, at(8)); ev != None {
+		t.Errorf("after an answer: event %v, since %s", ev, s.Since)
+	}
+	// No internet before the first failure says nothing about that failure.
+	s, _ = State{}.Next(unknown, probe.ReasonNoInternet, at(0))
+	s, _ = s.Next(down, probe.ReasonTimeout, at(1))
+	s, _ = s.Next(unknown, probe.ReasonNoInternet, at(2))
+	if _, ev = s.Next(down, probe.ReasonTimeout, at(3)); ev != None {
+		t.Errorf("no internet first: event %v", ev)
+	}
+}

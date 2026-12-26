@@ -70,6 +70,9 @@ func (s Started) Ready(ctx context.Context, version, history string) error {
 	if s.Failed != "" {
 		return nil // Back after an update that failed. Better keep everything.
 	}
+	if s.ready == "" && underWay(history) {
+		return nil // Started by hand. What's left over goes at a later start.
+	}
 	go func() {
 		for range 150 {
 			if s.agreed() {
@@ -86,6 +89,13 @@ func (s Started) Ready(ctx context.Context, version, history string) error {
 		}
 	}()
 	return nil
+}
+
+// underWay says if an update may still be going on. It makes the copy of the
+// history first, and takes far less than 5 minutes.
+func underWay(history string) bool {
+	copied, err := os.Stat(Backup(history))
+	return err == nil && time.Since(copied.ModTime()).Abs() < 5*time.Minute
 }
 
 // agreed says if the old version is done with this one. It takes its file away

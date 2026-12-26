@@ -35,6 +35,11 @@ func TestOtherWebsitesCantReadThePages(t *testing.T) {
 		// A name can't be pointed anywhere if there is none.
 		{"an address", "192.0.2.7:" + port, http.StatusOK},
 		{"an IPv6 address", "[2001:db8::7]:" + port, http.StatusOK},
+		// Nobody but this computer can have these names.
+		{"localhost with a dot", "localhost.:" + port, http.StatusOK},
+		{"a name under localhost", "status.localhost:" + port, http.StatusOK},
+		{"not under localhost", "notlocalhost:" + port, http.StatusForbidden},
+		{"localhost in front", "localhost.rebind.example:" + port, http.StatusForbidden},
 		// Behind a proxy the browser talks to the proxy's port.
 		{"a proxy", "status.example.com", http.StatusOK},
 		{"a proxy with a port", "status.example.com:8443", http.StatusOK},
@@ -99,13 +104,42 @@ func TestPagesAreCompressed(t *testing.T) {
 		}
 	}
 	// On the same computer it would only cost time.
-	r := httptest.NewRequest("GET", "/", nil)
-	r.Host, r.RemoteAddr = "127.0.0.1:8080", "127.0.0.1:50000"
-	r.Header.Set("Accept-Encoding", "gzip")
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, r)
-	if got := rec.Header().Get("Content-Encoding"); got != "" {
-		t.Errorf("this computer got %q", got)
+	for _, path := range []string{"/", "/m/blog"} {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Host, r.RemoteAddr = "127.0.0.1:8080", "127.0.0.1:50000"
+		r.Header.Set("Accept-Encoding", "gzip")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if got := rec.Header().Get("Content-Encoding"); rec.Code != 200 || got != "" {
+			t.Errorf("%s: this computer got %d, %q", path, rec.Code, got)
+		}
+	}
+}
+
+// Someone can announce a body and never send it. Go waits for it before it
+// sends the answer, with the whole page in memory.
+func TestPagesTakeNoBody(t *testing.T) {
+	srv := httptest.NewServer(Handler(NewStore([]scheduler.Monitor{mon("blog")}), Options{Notices: "x"}))
+	defer srv.Close()
+	for _, path := range []string{"/", "/m/blog", "/licenses", "/fonts/x"} {
+		for _, body := range []string{"Content-Length: 100000", "Transfer-Encoding: chunked"} {
+			for _, method := range []string{"GET", "HEAD"} {
+				conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+				if err != nil {
+					t.Fatal(err)
+				}
+				_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+				if _, err := io.WriteString(conn, method+" "+path+" HTTP/1.1\r\nHost: x\r\n"+body+"\r\n\r\n"); err != nil {
+					t.Fatal(err)
+				}
+				// All of it, so this also sees that the server hangs up.
+				answer, err := io.ReadAll(conn)
+				conn.Close()
+				if err != nil || !strings.HasPrefix(string(answer), "HTTP/1.1 400") {
+					t.Errorf("%s %s with %s: %.40q, %v", method, path, body, answer, err)
+				}
+			}
+		}
 	}
 }
 

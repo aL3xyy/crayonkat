@@ -15,7 +15,8 @@ import (
 // D of its name) from Wikimedia Commons, PUBG and The Finals from simpleicons.org too, and Marvel Rivals is
 // the R of dashboardicons.com's. Dota 2 and League of Legends are from
 // simpleicons.org as well. Overwatch, EA FC and Apex Legends (the A of its name)
-// are from Wikimedia Commons. ARC Raiders is its four stripes, drawn again. CoD,
+// are from Wikimedia Commons. All of those are public domain there, so they
+// need no line in cmd/makenotices. ARC Raiders is its four stripes, drawn again. CoD,
 // R6 Siege, Battlefield 6, Delta Force, Escape from Tarkov and Rocket League are
 // only their letters.
 //

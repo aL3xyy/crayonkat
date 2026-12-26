@@ -53,7 +53,7 @@ The script inside the pages has browser tests of its own: they open the real app
 
 ## Licenses of others
 
-`THIRD_PARTY_NOTICES.txt` has the licenses of everything from others in CrayonKat. It's built into the program, and Settings > Updates links to it. After adding or updating a dependency, run `go generate .`, and a test fails if you forget. Something copied into the repository also needs a line in `cmd/makenotices`.
+`THIRD_PARTY_NOTICES.txt` has the licenses of everything from others in CrayonKat. It's built into the program, and Settings > Updates links to it. The page is `/licenses` and only opens on the computer CrayonKat runs on, because the text names versions. The Docker image has the file at `/THIRD_PARTY_NOTICES.txt`. After adding or updating a dependency, run `go generate .`, and a test fails if you forget. Something copied into the repository also needs a line in `cmd/makenotices`.
 
 ## Making a release
 

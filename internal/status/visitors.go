@@ -90,8 +90,8 @@ func compress(page []byte) []byte {
 // ownName refuses requests from other websites that pointed their name at this
 // machine (DNS rebinding). The browser takes the page for theirs then, and
 // their script can read it. That only works on CrayonKat's own port, so a name
-// with another port, or none, comes from a proxy in front and is fine. An
-// address can't be pointed anywhere.
+// with another port comes from a proxy in front and is fine. An address can't
+// be pointed anywhere.
 //
 // It's only for a server that nobody but this machine can reach.
 func ownName(next http.Handler) http.Handler {
@@ -105,11 +105,30 @@ func ownName(next http.Handler) http.Handler {
 	})
 }
 
-// namedHere reports whether host is a name other than localhost with this port.
+// namedHere reports whether host is a name with this port that someone else can
+// have. localhost and the names under it always mean this machine.
 func namedHere(host string, port int) bool {
 	name, p, err := net.SplitHostPort(host)
 	if err != nil {
 		name, p = strings.Trim(host, "[]"), "80" // Browsers leave that one out.
 	}
-	return p == strconv.Itoa(port) && !isLoopback(name) && net.ParseIP(name) == nil
+	local := strings.HasSuffix("."+strings.ToLower(strings.TrimSuffix(name, ".")), ".localhost")
+	return p == strconv.Itoa(port) && !local && net.ParseIP(name) == nil
+}
+
+// noBody refuses to open a page for a request that comes with a body. No
+// browser sends one. The server would wait for it before it sends the page, and
+// keep the page in memory until then, for each one who announces a body and
+// never sends it.
+func noBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.ContentLength != 0 {
+			// So it doesn't wait for this one either, and hangs up.
+			w.Header().Set("Connection", "close")
+			_ = http.NewResponseController(w).SetReadDeadline(time.Unix(1, 0))
+			http.Error(w, "a request for a page has no body", http.StatusBadRequest)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

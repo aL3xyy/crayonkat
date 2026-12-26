@@ -408,3 +408,47 @@ func TestGameServerIsNotLocal(t *testing.T) {
 		t.Error("a dead WiFi would look like a dead game server")
 	}
 }
+
+// An answer from before a check started doesn't say if the internet was there
+// while it ran. A site would get the blame for a connection that just dropped.
+func TestOnlineIsNotReused(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fakeNet{up: online()}
+		c := newTestChecker(t, f)
+		res := func(took time.Duration) probe.Result {
+			return c.Explain(t.Context(), probe.Result{Status: probe.StatusDown, Reason: probe.ReasonTimeout, Latency: took})
+		}
+		if got := res(time.Second); got.Status != probe.StatusDown {
+			t.Fatalf("online: got %s", got.Status)
+		}
+		f.set(offline())
+		time.Sleep(500 * time.Millisecond)
+		if got := res(100 * time.Millisecond); got.Reason != probe.ReasonNoInternet {
+			t.Errorf("started after the test: got %s %s", got.Status, got.Reason)
+		}
+		// A slow check can start before a test and fail long after it.
+		f.set(online())
+		time.Sleep(fresh)
+		res(time.Second)
+		f.set(offline())
+		time.Sleep(5 * time.Second)
+		if got := res(15 * time.Second); got.Reason != probe.ReasonNoInternet {
+			t.Errorf("failed 5s after the test: got %s %s", got.Status, got.Reason)
+		}
+	})
+}
+
+// Sites that time out together still share one test.
+func TestOnlineSharedByMany(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fakeNet{up: map[string]bool{hosts[1]: true}}
+		c := newTestChecker(t, f)
+		for range 50 {
+			c.Explain(t.Context(), probe.Result{Status: probe.StatusDown, Reason: probe.ReasonTimeout, Latency: 15 * time.Second})
+		}
+		synctest.Wait()
+		if n := f.dials.Load(); n != int32(len(hosts)) {
+			t.Errorf("dials = %d, want %d (one test)", n, len(hosts))
+		}
+	})
+}

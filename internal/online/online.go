@@ -30,10 +30,13 @@ const (
 	// neither answers, the problem is on this side. They're IPs so the test
 	// needs no DNS, which may be the very thing that broke.
 	DefaultHosts = "1.1.1.1:443,8.8.8.8:443"
-	// fresh is how long a test's answer is reused. 50 sites timing out
-	// together cause one test, and a connection that drops right after a
-	// test is noticed soon.
+	// fresh is how long "no internet" is reused, so an outage isn't one test
+	// after the other.
 	fresh = 10 * time.Second
+	// freshOnline is the same for "the internet works". It's short, because
+	// then the site gets the blame, and the connection may have dropped since.
+	// 50 sites timing out together still cause one test.
+	freshOnline = time.Second
 	// testLimit is how long a test may take. A check that timed out has
 	// already used its 15 s, so the test gets its own time.
 	testLimit = 3 * time.Second
@@ -141,7 +144,7 @@ func (c *Checker) Explain(ctx context.Context, res probe.Result) probe.Result {
 	}
 	// Latency is how long the check ran until it failed.
 	started := time.Now().Add(-res.Latency)
-	if c.reachable(ctx) {
+	if c.reachable(ctx, started) {
 		return res
 	}
 	c.mu.Lock()
@@ -212,22 +215,26 @@ func answered(res probe.Result) bool {
 	return res.Reason == probe.ReasonRateLimited
 }
 
-// reachable says if any of the hosts answers, testing at most once every
-// 10 seconds.
-func (c *Checker) reachable(ctx context.Context) bool {
+// reachable says if any of the hosts answers, for a check that began at
+// started. It reuses the last answer if that still says something about it.
+func (c *Checker) reachable(ctx context.Context, started time.Time) bool {
 	c.testing.Lock()
 	defer c.testing.Unlock()
 	c.mu.Lock()
-	if !c.tested.IsZero() && time.Since(c.tested) < fresh {
-		online := c.online
-		c.mu.Unlock()
-		return online
+	online, age := c.online, time.Since(c.tested)
+	reuse := !c.tested.IsZero() && age < fresh
+	if online {
+		// One from before the check says nothing about the time it ran.
+		reuse = reuse && age < freshOnline && c.tested.After(started)
 	}
 	c.mu.Unlock()
+	if reuse {
+		return online
+	}
 
 	tctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), testLimit)
 	defer cancel()
-	online := c.test(tctx)
+	online = c.test(tctx)
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -282,7 +289,7 @@ func (c *Checker) back() {
 	}
 	c.learning = true
 	go func() {
-		c.reachable(context.Background())
+		c.reachable(context.Background(), time.Now())
 		c.mu.Lock()
 		c.learning = false
 		c.mu.Unlock()

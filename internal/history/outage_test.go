@@ -16,6 +16,7 @@ import (
 func TestOutages(t *testing.T) {
 	down := probe.Result{Status: probe.StatusDown, Reason: probe.ReasonRefused}
 	slow := probe.Result{Status: probe.StatusDown, Reason: probe.ReasonTimeout}
+	offline := probe.Result{Status: probe.StatusUnknown, Reason: probe.ReasonNoInternet}
 	moved := shop
 	moved.Target = "https://new.example.com"
 	store := named(shop, "store")
@@ -73,6 +74,32 @@ func TestOutages(t *testing.T) {
 			}},
 			{list(shop), func(w *Writer, at func(int) time.Time) { w.Record(shop, down, at(2)) }},
 		}, nil},
+		// Only two failures without a break count after a restart.
+		{"no internet twice, then a restart", []run{
+			{list(shop), func(w *Writer, at func(int) time.Time) {
+				w.Record(shop, down, at(-4))
+				w.Record(shop, offline, at(-3))
+				w.Record(shop, down, at(-2))
+				w.Record(shop, offline, at(-1))
+			}},
+			{list(shop), func(w *Writer, at func(int) time.Time) { w.Record(shop, slow, at(0)); w.Record(shop, down, at(1)) }},
+		}, []string{"shop 0 - - TIMEOUT"}},
+		// Added again, it's a new site, so its count can start over again.
+		{"no internet, added again, and a restart", []run{
+			{list(shop, blog), func(w *Writer, at func(int) time.Time) {
+				w.Record(shop, down, at(-4))
+				w.Record(shop, offline, at(-3))
+			}},
+			{list(blog), idle},
+			{list(shop, blog), func(w *Writer, at func(int) time.Time) { w.Record(shop, down, at(-2)); w.Record(shop, offline, at(-1)) }},
+			{list(shop, blog), func(w *Writer, at func(int) time.Time) { w.Record(shop, down, at(0)) }},
+		}, nil},
+		// The outage ended with the removal, so its failures aren't a new one.
+		{"removed while down, and back after a restart", []run{
+			{list(shop, blog), func(w *Writer, at func(int) time.Time) { w.Record(shop, down, at(0)); w.Record(shop, down, at(1)) }},
+			{list(blog), idle},
+			{list(shop, blog), func(w *Writer, at func(int) time.Time) { w.Record(shop, slow, at(2)) }},
+		}, []string{"shop 0 now removed REFUSED", "shop 1 - - REFUSED"}},
 		// Nobody looked for an hour, so two failures don't make an outage.
 		{"an old failure doesn't count", []run{
 			{list(shop), func(w *Writer, at func(int) time.Time) { w.Record(shop, down, at(-60)) }},

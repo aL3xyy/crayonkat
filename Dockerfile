@@ -15,6 +15,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/crayonkat ./cmd/cr
 # and a user that isn't root.
 FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=build /out/crayonkat /crayonkat
+COPY LICENSE THIRD_PARTY_NOTICES.txt /
 # A new volume copies the owner of the folder it's mounted on. Without this
 # it would belong to root, and CrayonKat couldn't write to it.
 COPY --from=build --chown=nonroot:nonroot /out/data /data

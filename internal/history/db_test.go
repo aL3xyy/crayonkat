@@ -2,6 +2,7 @@ package history
 
 import (
 	"database/sql"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -269,4 +270,32 @@ func queryInt(t *testing.T, db *sql.DB, query string) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+type codeError int
+
+func (codeError) Error() string { return "from SQLite" }
+func (e codeError) Code() int   { return int(e) }
+
+func TestKindsOfErrors(t *testing.T) {
+	for _, tt := range []struct {
+		name                      string
+		code                      int
+		damaged, noRoom, cantOpen bool
+	}{
+		{"SQLITE_FULL", 13, false, true, false},
+		{"SQLITE_IOERR", 10, false, true, false},
+		// What a disk that's really full gives.
+		{"SQLITE_IOERR_WRITE", 10 | 3<<8, false, true, false},
+		{"SQLITE_IOERR_SHMSIZE", 10 | 19<<8, false, true, false},
+		{"SQLITE_CORRUPT", 11, true, false, false},
+		{"SQLITE_NOTADB", 26, true, false, false},
+		{"SQLITE_CANTOPEN", 14, false, false, true},
+		{"SQLITE_BUSY", 5, false, false, false},
+	} {
+		err := fmt.Errorf("open: %w", codeError(tt.code))
+		if Damaged(err) != tt.damaged || NoRoom(err) != tt.noRoom || CantOpen(err) != tt.cantOpen {
+			t.Errorf("%s: damaged %v, no room %v, can't open %v", tt.name, Damaged(err), NoRoom(err), CantOpen(err))
+		}
+	}
 }

@@ -15,6 +15,7 @@ The points of a version show up in the update popup, so keep them short, in plai
 - Fixed the Status page, which stopped refreshing while an answer under Questions in Settings was left open
 - Fixed alerts that could be sent after a single failed check when your internet had been interrupted before
 - Fixed high memory use when the Status page is open to a network and receives many incomplete requests
+- Fixed the page that follows an update, which could stop when the restart took longer
 
 ## v0.9.0
 

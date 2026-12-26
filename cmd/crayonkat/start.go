@@ -13,10 +13,14 @@ import (
 	"runtime/debug"
 	"time"
 
+	"golang.org/x/net/netutil"
+
+	"github.com/aL3xyy/crayonkat"
 	"github.com/aL3xyy/crayonkat/internal/files"
 	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
+	"github.com/aL3xyy/crayonkat/internal/status"
 	"github.com/aL3xyy/crayonkat/internal/update"
 	"github.com/aL3xyy/crayonkat/internal/visitor"
 )
@@ -158,10 +162,13 @@ func settingsFiles(monitors string) []string {
 // from before the update, it never says to start empty: that deletes the copy.
 func explainHistory(err error, path string) error {
 	if backup := update.Backup(path); (errors.Is(err, history.ErrNewer) || history.Damaged(err)) && exists(backup) {
-		return fmt.Errorf("the last update didn't work, and the history from before it couldn't be put back. It's safe in %s. To use it, move %s to another folder, and also the files with the same name and -wal or -shm at the end, if there are any. Then rename the first file to %s and start CrayonKat again. Your monitors and settings stay. Details: %w", backup, path, filepath.Base(path), err)
+		return fmt.Errorf("the last update didn't work, and the history from before it couldn't be put back. It's safe in %s. To use it, move %s to another folder, and also the files with the same name and -wal or -shm at the end, if there are any. Then rename %s to %s and start CrayonKat again. Your monitors and settings stay. Details: %w", backup, path, filepath.Base(backup), filepath.Base(path), err)
 	}
 	if history.NoRoom(err) {
 		return fmt.Errorf("the history file %s can't be read or written. The disk is probably full. Free up some space and start CrayonKat again. Nothing was deleted. Details: %w", path, err)
+	}
+	if history.CantOpen(err) {
+		return fmt.Errorf("the history file %s, or one of the files CrayonKat needs next to it, can't be opened. Check that CrayonKat may write to this folder, and that the disk has room for new files. Nothing was deleted. Details: %w", path, err)
 	}
 	if !history.Damaged(err) {
 		return err
@@ -181,7 +188,33 @@ func newServer(pages http.Handler) *http.Server {
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
-		IdleTimeout:       time.Minute,
+		// Short, so visitors who left make room for others (see maxVisitors).
+		IdleTimeout: 15 * time.Second,
+	}
+}
+
+// maxVisitors is how many connections the pages take at once. The next ones
+// wait. Each is an open file, a system may allow only 1024 of them, and the
+// checks need some too.
+const maxVisitors = 500
+
+func limitVisitors(port heldPort, most int) net.Listener {
+	return visitor.Listen(netutil.LimitListener(port, most))
+}
+
+// pageOptions is what the pages show in every CrayonKat, with or without the
+// dashboard. file is the monitors file.
+func pageOptions(file string, db *history.DB, writer *history.Writer) status.Options {
+	folder := filepath.Dir(file)
+	return status.Options{
+		History:   db,
+		Saving:    writer,
+		Version:   version(),
+		Changelog: crayonkat.Changelog,
+		Notices:   crayonkat.Notices,
+		Folder:    folder,
+		Pictures:  status.Pictures(filepath.Join(folder, "crayonkat-pictures")),
+		Menu:      status.NewMenu(filepath.Join(folder, "crayonkat-menu.json")),
 	}
 }
 

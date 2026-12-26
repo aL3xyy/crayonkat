@@ -21,7 +21,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/aL3xyy/crayonkat"
 	"github.com/aL3xyy/crayonkat/internal/alert"
 	"github.com/aL3xyy/crayonkat/internal/connection"
 	"github.com/aL3xyy/crayonkat/internal/dns"
@@ -38,7 +37,6 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/status"
 	"github.com/aL3xyy/crayonkat/internal/tunnel"
 	"github.com/aL3xyy/crayonkat/internal/update"
-	"github.com/aL3xyy/crayonkat/internal/visitor"
 )
 
 func main() {
@@ -157,7 +155,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 		return nil, fmt.Errorf("CrayonKat is already running at %s", running)
 	}
 	defer ln.release()
-	visitors := visitor.Listen(ln)
+	visitors := limitVisitors(ln, maxVisitors)
 	// After the port, so it's let go before it: whoever waits for the port finds
 	// the history free.
 	letGo, err := holdHistory(ctx, dbFile, stopLimit)
@@ -242,17 +240,8 @@ func run(how start, updated update.Started) (next func() error, err error) {
 
 	// No login yet, so the dashboard is only on when nothing but this
 	// machine can reach the server.
-	opts := status.Options{
-		ShowLinks: *showLinks,
-		History:   db,
-		Saving:    writer,
-		Version:   version(),
-		Changelog: crayonkat.Changelog,
-		Notices:   crayonkat.Notices,
-		Folder:    filepath.Dir(file),
-		Pictures:  status.Pictures(filepath.Join(filepath.Dir(file), "crayonkat-pictures")),
-		Menu:      status.NewMenu(filepath.Join(filepath.Dir(file), "crayonkat-menu.json")),
-	}
+	opts := pageOptions(file, db, writer)
+	opts.ShowLinks = *showLinks
 	if len(hosts) > 0 {
 		opts.Internet = internet
 	}
