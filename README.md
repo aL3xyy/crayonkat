@@ -20,7 +20,7 @@
   <img src="docs/assets/demo.gif" width="900" alt="A tour of CrayonKat: the Connection page, testing a game, Net Fusion, DNS, monitors, a site going down and coming back, alerts and themes">
 </p>
 
-CrayonKat is a free, open-source app that watches your websites and your own internet connection. Install it on your Windows PC and add your sites. You get a status page that shows what's up, what's down and why. It also shows where a slow connection comes from, encrypts your DNS and combines several internet connections into one.
+CrayonKat is a free, open-source app that watches your websites and your own internet connection. Install it on your Windows PC and add your sites. You get a status page that shows what's up, what's down and why. It also shows where a slow connection comes from and which way your traffic takes to a game server, encrypts your DNS and combines several internet connections into one.
 
 <p align="center">
   <img src="docs/assets/screens/status.png" width="900" alt="The Status page in light and dark: all 8 monitors are up, from GitHub and Wikipedia to example.com, each with its last 60 checks, uptime and response time">
@@ -83,19 +83,20 @@ The **Status** page has one row for each site, with its last 60 checks, its upti
 When a game lags, the **Connection** page shows whether it's your WiFi, your provider or the game server. It sends one tiny ping a second to your router, to the internet and to the servers you play on. The three boxes at the top show how each of them is doing right now, and the chart below shows the last 10 minutes, 24 hours or 30 days. It knows [20 games](#game-servers) and notices when you start one. It works on Windows only for now, and it's off until you press Start.
 
 <p align="center">
-  <img src="docs/assets/screens/connection.png" width="900" alt="The Connection page in light and dark: router, internet and Valorant Mumbai are good, below them a 24-hour ping chart with four spikes and a list of three game servers">
+  <img src="docs/assets/screens/connection.png" width="900" alt="The Connection page in light and dark: router, internet and CS2 Dubai are good, below them a route map from Athens to Dubai that takes a detour through Frankfurt, and a faster server with 52 ms">
 </p>
 
 - **Test a game** tells you how it would play right now on the servers nearest to you.
 - **After a match** you see your ping, the spikes and what probably caused them.
 - **Over time** you see the best time of day to play and a log of your internet outages.
-- **Check for a detour** when a server is slower than it should be, and copy the result for your provider.
+- **Route map:** a world map shows the cities your traffic goes through on its way to the game server. Each location says how sure it is and why.
+- **Detours:** if another server in the same city answers much faster, the map says so, and you can copy the result for your provider. Your last 5 games with a detour are saved with their route.
 - **Where a delay starts:** it shows the ping to your provider's own network next to the ping to Cloudflare or Google. You can switch between the two.
 - **Details:** your router's model and the name of your WiFi, if they're available, and who runs the game server, with its IP address.
 - **VPN and DNS:** it says if your traffic goes through a VPN, like Cloudflare WARP, and which DNS you use.
 - **Your layout:** drag the cards where you want them.
 
-It never touches your games: it only reads the names of running programs, and the results stay on your computer ([how](docs/usage.md#your-connection)).
+It never touches your games: it only reads the names of running programs. The results are saved on your computer. To locate the routers on your route, it sends their addresses to services like RIPE NCC and Globalping, which also see your IP address, like any website you open ([who gets what](docs/usage.md#your-connection)).
 
 #### Net Fusion: all your internet connections at once
 
@@ -147,7 +148,7 @@ The sidebar has every page, and the pin next to a page puts it at the top too. Y
 2. **Light.** About 60 MB of memory with 4 sites, about 100 MB with 1,000 (v0.6.1 on Windows, without its window).
 3. **Tells you why, not just "down".** Timeout, connection refused, DNS failure, bad certificate or an HTTP error code.
 4. **Keeps up.** Check every 10 seconds or once a day. In a load test it kept 10,000 sites on schedule ([numbers](docs/development.md#performance)).
-5. **Yours alone.** No tracking, and your data stays on your computer. The dashboard only opens on the machine that runs it, and on Windows only in your own account. The Windows app only installs updates with the right signature.
+5. **Yours alone.** No tracking, and your sites, history and settings are saved on your computer. The dashboard only opens on the machine that runs it, and on Windows only in your own account. The Windows app only installs updates with the right signature.
 
 ### Getting started
 
@@ -185,6 +186,8 @@ CrayonKat is early, but it works today. Coming next:
 The pictures and the video use sample data, so they say nothing about how the sites in them really do. The names and logos of games and companies belong to their owners. They only show which game a server is for or which service is used, and CrayonKat has nothing to do with the companies behind them.
 
 Net Fusion, the page that uses all your internet connections at once, runs on the engine of [net-merge](https://github.com/net-merge/net-merge) by Rohit Mahto. Thank you! It's MIT licensed too, and its driver is [Wintun](https://www.wintun.net) from the WireGuard project.
+
+The route map gets its locations from [RIPE IPmap](https://ipmap.ripe.net) by RIPE NCC and from pings by [Globalping](https://globalping.io). [Team Cymru](https://www.team-cymru.com/ip-asn-mapping) says who runs a router. The outline of the world is from [Natural Earth](https://www.naturalearthdata.com), and the flags are [circle-flags](https://github.com/HatScripts/circle-flags) by HatScripts, MIT licensed.
 
 The tunnel on the DNS page is [WireGuard](https://www.wireguard.com)'s own Go code, and [tailscale/wf](https://github.com/tailscale/wf) keeps the DNS in it. How to get an account for it was found out by [wgcf](https://github.com/ViRb3/wgcf). CrayonKat has nothing to do with Cloudflare.
 
