@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net"
 	"net/http"
@@ -209,9 +210,52 @@ func TestExplainHistory(t *testing.T) {
 	if got := explainHistory(err, path).Error(); !strings.Contains(got, "is damaged") || !strings.Contains(got, "move") || !strings.Contains(got, path) {
 		t.Errorf("a damaged file: %s", got)
 	}
+	// An update that failed can leave a damaged one too. Starting with an empty
+	// history would then delete the good copy, so that can't be the advice.
+	backup := path + ".before-update"
+	if err := os.WriteFile(backup, []byte("history"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := explainHistory(err, path).Error(); !strings.Contains(got, backup) || strings.Contains(got, "empty history") {
+		t.Errorf("a damaged file with a copy: %s", got)
+	}
 	// Moving the file away wouldn't help here.
 	full := errors.New("disk is full")
 	if got := explainHistory(full, path); got != full {
+		t.Errorf("another error became %q", got)
+	}
+}
+
+// After an update that failed, the history can be one that only the new version
+// can read. If the copy from before is still there, the message has to say so.
+func TestExplainNewerHistory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "crayonkat.db")
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec("PRAGMA user_version = 999"); err != nil {
+		t.Fatal(err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_, newer := history.Open(t.Context(), path)
+	if newer == nil {
+		t.Fatal("opened a history from a newer version")
+	}
+	if got := explainHistory(newer, path); got != newer {
+		t.Errorf("without a copy: %q, want only the error itself", got)
+	}
+	backup := path + ".before-update"
+	if err := os.WriteFile(backup, []byte("history"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := explainHistory(newer, path); !errors.Is(got, newer) || !strings.Contains(got.Error(), backup) {
+		t.Errorf("with a copy: %q, want it to name %s", got, backup)
+	}
+	other := errors.New("disk is full")
+	if got := explainHistory(other, path); got != other {
 		t.Errorf("another error became %q", got)
 	}
 }

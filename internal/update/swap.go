@@ -23,8 +23,9 @@ const (
 	failedEnv = "CRAYONKAT_UPDATE_FAILED"
 )
 
-// backupEnd is what the copy of the history has after its name.
-const backupEnd = ".before-update"
+// Backup is where the copy of the history goes during an update. It stays there
+// if it couldn't be put back.
+func Backup(history string) string { return history + ".before-update" }
 
 // startLimit is how long a new version gets to start.
 const startLimit = 30 * time.Second
@@ -72,7 +73,7 @@ func (s Started) Ready(ctx context.Context, version, history string) error {
 	go func() {
 		for range 150 {
 			if s.agreed() {
-				_ = remove(history + backupEnd)
+				_ = remove(Backup(history))
 				if err := os.Remove(oldPath(exe)); err == nil || errors.Is(err, fs.ErrNotExist) {
 					return
 				}
@@ -142,8 +143,15 @@ func (s *Staged) swap(history string, settings []string) (old string, err error)
 	// A new version may change the history so that the old one can't read it
 	// anymore. The copy is made now, because one from before the stop could
 	// miss the newest checks.
-	backup := history + backupEnd
-	undo = append(undo, func() error { return remove(newPath(s.exe)) }, func() error { return remove(backup) })
+	backup := Backup(history)
+	// If it can't be put back, it's the only history the old one can surely read.
+	keep := false
+	undo = append(undo, func() error { return remove(newPath(s.exe)) }, func() error {
+		if keep {
+			return nil
+		}
+		return remove(backup)
+	})
 	// SQLite removes this one when it closes the history. If it's still there,
 	// the newest checks are in it, and a copy of the main file would miss them.
 	if _, err := os.Stat(history + "-wal"); err == nil {
@@ -187,7 +195,13 @@ func (s *Staged) swap(history string, settings []string) (old string, err error)
 		return old, err
 	}
 	if err := s.waitReady(p, ready); err != nil {
-		undo = append(undo, func() error { return restore(history, backup) }, func() error { return putBack(before) })
+		undo = append(undo, func() error {
+			if err := restore(history, backup); err != nil {
+				keep = true
+				return fmt.Errorf("put the history back: %w. The copy from before the update is still at %s", err, backup)
+			}
+			return nil
+		}, func() error { return putBack(before) })
 		return old, err
 	}
 	// It runs. From here on nothing may be undone, not even for a leftover.

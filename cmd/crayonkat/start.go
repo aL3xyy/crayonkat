@@ -17,6 +17,7 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
+	"github.com/aL3xyy/crayonkat/internal/update"
 )
 
 // start says how CrayonKat was started.
@@ -151,8 +152,13 @@ func settingsFiles(monitors string) []string {
 	return list
 }
 
-// explainHistory adds what to do when the history file is damaged.
+// explainHistory adds what to do when the history file is damaged, or when an
+// update that failed left one that only the new version can read. With a copy
+// from before the update, it never says to start empty: that deletes the copy.
 func explainHistory(err error, path string) error {
+	if backup := update.Backup(path); (errors.Is(err, history.ErrNewer) || history.Damaged(err)) && exists(backup) {
+		return fmt.Errorf("the last update didn't work, and the history from before it couldn't be put back. It's safe in %s. To use it, move %s to another folder, and also the files with the same name and -wal or -shm at the end, if there are any. Then rename the first file to %s and start CrayonKat again. Your monitors and settings stay. Details: %w", backup, path, filepath.Base(path), err)
+	}
 	if !history.Damaged(err) {
 		return err
 	}

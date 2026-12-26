@@ -61,6 +61,14 @@ func actAs(kind, dir string) {
 		note("app.db", "changed by the new one")
 		note("app.db-wal", "changed by the new one")
 		os.Exit(3)
+	case "holds the history":
+		note("app.db", "changed by the new one")
+		// A folder that isn't empty can't be removed, like a file that an
+		// antivirus still has open.
+		if err := os.MkdirAll(filepath.Join(dir, "app.db-wal", "x"), 0o700); err != nil {
+			panic(err)
+		}
+		os.Exit(3)
 	case "in the way":
 		// Folders that aren't empty take both names, which no rename replaces.
 		exe := filepath.Join(dir, "app.exe")
@@ -253,6 +261,33 @@ func TestSwapNameTaken(t *testing.T) {
 	waitFor(t, filepath.Join(dir, "old-started"))
 	if got := kindOf(t, oldPath(exe)); got != "old" {
 		t.Errorf("the old program is %q", got)
+	}
+	time.Sleep(300 * time.Millisecond)
+}
+
+// When the copy of the history can't be put back, it's the only one that the
+// old version can surely read. So it stays, and the reason says where it is.
+func TestSwapKeepsCopy(t *testing.T) {
+	dir := t.TempDir()
+	exe, db := filepath.Join(dir, "app.exe"), filepath.Join(dir, "app.db")
+	program(t, exe, "old")
+	program(t, newPath(exe), "holds the history")
+	if err := os.WriteFile(db, []byte("history"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := &Staged{Version: "v0.2.0", exe: exe, wait: 20 * time.Second}
+	if err := s.Run(db); err != nil {
+		t.Fatal(err)
+	}
+	backup := db + ".before-update"
+	if got := waitFor(t, filepath.Join(dir, "old-started")); !strings.Contains(got, backup) {
+		t.Errorf("the old version was told %q, want it to name %s", got, backup)
+	}
+	if got := kindOf(t, exe); got != "old" {
+		t.Errorf("the program is %q, want the old one", got)
+	}
+	if got, err := os.ReadFile(backup); err != nil || string(got) != "history" {
+		t.Errorf("the copy = %q, %v, want the history from before the update", got, err)
 	}
 	time.Sleep(300 * time.Millisecond)
 }

@@ -56,6 +56,9 @@ func Damaged(err error) bool {
 	return code == sqlite3.SQLITE_NOTADB || code == sqlite3.SQLITE_CORRUPT
 }
 
+// ErrNewer is about a file that a newer version of CrayonKat has changed.
+var ErrNewer = errors.New("it was made by a newer version of CrayonKat")
+
 // Close closes the file.
 func (d *DB) Close() error { return d.sql.Close() }
 
@@ -164,7 +167,7 @@ func migrate(ctx context.Context, db *sql.DB, files fs.FS) error {
 		return err
 	}
 	if version > len(names) {
-		return fmt.Errorf("it was made by a newer version of CrayonKat (file version %d, this one knows up to %d)", version, len(names))
+		return fmt.Errorf("%w (file version %d, this one knows up to %d)", ErrNewer, version, len(names))
 	}
 	for _, name := range names[version:] {
 		script, err := fs.ReadFile(files, name)
