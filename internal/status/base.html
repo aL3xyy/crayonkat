@@ -1550,6 +1550,9 @@ Also opens the popup once for each new version. */}}
   function tell(text,busy){
     all("[data-install-said]",function(el){if(el.textContent!==text)el.textContent=text});
     all(installs+" button:not([data-close])",function(b){b.disabled=busy});
+    // The Status page doesn't refresh meanwhile, or it could do that right in
+    // the restart and find nobody there.
+    all(installs,function(f){f.toggleAttribute("data-installing",busy)});
   }
   function follow(){
     fetch("/admin/updates/install").then(function(r){
@@ -1561,7 +1564,8 @@ Also opens the popup once for each new version. */}}
       });
     }).catch(function(){
       tell(++gone<90?"Opening the new version…":"CrayonKat didn't reopen. Open it yourself to continue.",true);
-      if(gone<90)setTimeout(follow,1000);
+      // Opened by hand, it answers again, however long that takes.
+      setTimeout(follow,gone<90?1000:5000);
     });
   }
   document.addEventListener("submit",function(e){

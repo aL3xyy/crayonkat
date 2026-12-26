@@ -85,7 +85,15 @@ func detailHandler(store *Store, opts Options, a *admin) http.HandlerFunc {
 				view.Failed = err != nil
 				p.Long = view
 			}
-			render(w, "detail", p, http.StatusOK)
+			page, err := build("detail", p)
+			if err != nil {
+				http.Error(w, "internal error", http.StatusInternalServerError)
+				return
+			}
+			if takesGzip(r) {
+				page = compress(page)
+			}
+			sendTo(w, r, page)
 			return
 		}
 		http.NotFound(w, r)

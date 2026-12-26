@@ -166,7 +166,7 @@ func (d *DB) states(ctx context.Context) (map[int64]outage.State, error) {
 	}
 
 	err := read(`SELECT m.id, c.at, c.reason FROM monitors m JOIN checks c ON c.monitor_id = m.id
-		AND c.at = (SELECT at FROM checks WHERE monitor_id = m.id AND status != 'UNKNOWN' ORDER BY at DESC LIMIT 1)
+		AND c.at = (SELECT at FROM checks WHERE monitor_id = m.id AND (status != 'UNKNOWN' OR reason = 'NO_INTERNET') ORDER BY at DESC LIMIT 1)
 		WHERE c.status = 'DOWN'`,
 		func(at time.Time, reason probe.Reason) outage.State {
 			s, _ := outage.State{}.Next(probe.StatusDown, reason, at)

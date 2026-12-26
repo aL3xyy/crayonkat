@@ -1,8 +1,6 @@
-# Windows checkouts would turn these into CRLF, which breaks bash and gofmt.
-*.sh text eol=lf
-*.go text eol=lf
+# Windows checkouts would turn text into CRLF. That breaks bash and gofmt, and
+# what's built into the program would differ from system to system.
+* text=auto eol=lf
 # Signed files: changing even a line ending breaks the signature.
 internal/update/testdata/* -text
 *.dll binary
-# Built into the program, so every system gets the same bytes.
-THIRD_PARTY_NOTICES.txt text eol=lf

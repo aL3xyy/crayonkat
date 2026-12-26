@@ -2,6 +2,20 @@
 
 The points of a version show up in the update popup, so keep them short, in plain words and without formatting.
 
+## v1.0.0
+
+- This is the first stable version of CrayonKat. Thank you to everyone who used the beta
+- Added release notes to Settings, so you can read what changed in each version
+- Added a list of the open-source software in CrayonKat and its licenses, under Updates in Settings
+- Added a message to the Dashboard when your history cannot be saved, with the reason
+- Improved the Status page, which now loads faster for visitors with a slow connection
+- Improved security: other websites can no longer read a Status page that is only open to your own computer
+- Improved updates, which now keep a copy of your history if a new version does not start and the history cannot be restored
+- Fixed settings that sometimes could not be saved while another program, such as an antivirus, was using the file
+- Fixed the Status page, which stopped refreshing while an answer under Questions in Settings was left open
+- Fixed alerts that could be sent after a single failed check when your internet had been interrupted before
+- Fixed high memory use when the Status page is open to a network and receives many incomplete requests
+
 ## v0.9.0
 
 - Added a route map to the Connection page: it shows the path to your game server on a world map, with the cities your traffic goes through and the live ping

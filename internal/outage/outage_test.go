@@ -73,3 +73,20 @@ func TestReasonIsTheFirst(t *testing.T) {
 		t.Errorf("reason = %s, want %s", s.Reason, probe.ReasonRefused)
 	}
 }
+
+// A failure from before the internet was gone says little about now, so it
+// doesn't count towards a new outage. One that was already reported goes on.
+func TestNoInternetResetsTheCount(t *testing.T) {
+	s, _ := State{}.Next(down, probe.ReasonTimeout, at(0))
+	s, _ = s.Next(unknown, probe.ReasonNoInternet, at(1))
+	s, ev := s.Next(down, probe.ReasonTimeout, at(2))
+	if ev != None || !s.Since.Equal(at(2)) {
+		t.Errorf("one failure since the internet is back: event %v, since %s", ev, s.Since)
+	}
+	if s, ev = s.Next(down, probe.ReasonTimeout, at(3)); ev != Started || !s.Since.Equal(at(2)) {
+		t.Errorf("two failures: event %v, since %s", ev, s.Since)
+	}
+	if s, ev = s.Next(unknown, probe.ReasonNoInternet, at(4)); ev != None || !s.Down {
+		t.Errorf("no internet during an outage: event %v, down %v", ev, s.Down)
+	}
+}

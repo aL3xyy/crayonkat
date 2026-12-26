@@ -23,11 +23,13 @@ test('the release notes list the versions and fold', async ({ page }) => {
   // A switch in another section loads the window again. What's open stays open.
   await page.locator('.set-tab', { hasText: 'Appearance' }).click();
   const cat = page.getByRole('switch', { name: 'Show the cat' });
-  const was = await cat.getAttribute('aria-checked');
-  const saved = page.waitForResponse((r) => r.url().endsWith('/admin'));
-  await cat.click();
-  await saved;
-  await expect(cat).toHaveAttribute('aria-checked', was === 'true' ? 'false' : 'true');
+  // Off and on again: the other tests use the same app.
+  for (const now of ['false', 'true']) {
+    const saved = page.waitForResponse((r) => r.url().endsWith('/admin'));
+    await cat.click();
+    await saved;
+    await expect(cat).toHaveAttribute('aria-checked', now);
+  }
   await page.locator('.set-tab', { hasText: 'Release notes' }).click();
   await expect(versions.nth(1).locator('li').first()).toBeVisible();
 });
@@ -156,4 +158,59 @@ test('in the app window the licenses open in the browser', async ({ page }) => {
   await page.locator('.set-tab', { hasText: 'Updates' }).click();
   await page.getByRole('link', { name: 'View the open-source licenses' }).click();
   await expect.poll(() => page.evaluate(() => [location.pathname, ...(window.opened || []).map((u) => new URL(u).pathname)])).toEqual(['/admin', '/licenses']);
+});
+
+// The settings are on every page, also while they're closed.
+test('something left open in the closed settings does not stop the Status page from refreshing', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await page.evaluate(() => { window.marked = true; });
+  await page.evaluate(() => { document.querySelector('#settings details').open = true; });
+  await page.clock.runFor(31_000);
+  await expect.poll(() => page.evaluate(() => window.marked === true).catch(() => true), { timeout: 4000 }).toBe(false);
+});
+
+test('an update that starts with a click holds the refresh back', async ({ page }) => {
+  let state = 'downloading';
+  await page.route('**/admin/updates/install', (route) => route.fulfill({ json: { state, said: 'Downloading…' } }));
+  await page.clock.install();
+  await page.goto('/');
+  await page.evaluate(() => {
+    window.marked = true;
+    // The app under test is no release, so it never has this form.
+    document.body.insertAdjacentHTML('beforeend', '<form method="post" action="/admin/updates/install" data-install><span data-install-said></span><button id="go">Install</button></form>');
+  });
+  await page.locator('#go').click();
+  await expect(page.locator('[data-install-said]')).toHaveText('Downloading…');
+  await page.clock.runFor(35_000);
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => window.marked)).toBe(true);
+
+  // Once it has failed, the page goes on as usual.
+  state = 'failed';
+  await page.clock.runFor(31_000);
+  await expect.poll(() => page.evaluate(() => window.marked === true).catch(() => true), { timeout: 4000 }).toBe(false);
+});
+
+test('a page that lost CrayonKat after an update comes back when it is opened by hand', async ({ page }) => {
+  let running = true;
+  await page.route('**/admin/updates/install', (route) => (running ? route.fulfill({ json: { state: 'restarting', said: 'Restarting…' } }) : route.abort()));
+  await page.clock.install();
+  await page.goto('/');
+  await page.evaluate(() => {
+    window.marked = true;
+    document.body.insertAdjacentHTML('beforeend', '<form method="post" action="/admin/updates/install" data-install><span data-install-said></span><button id="go">Install</button></form>');
+  });
+  await page.locator('#go').click();
+  await expect(page.locator('[data-install-said]')).toHaveText('Restarting…');
+  running = false;
+  await expect.poll(async () => {
+    await page.clock.runFor(1000);
+    return page.locator('[data-install-said]').textContent();
+  }, { timeout: 20_000, intervals: [10] }).toContain('Open it yourself');
+  expect(await page.evaluate(() => window.marked)).toBe(true);
+
+  running = true;
+  await page.clock.runFor(6000);
+  await expect.poll(() => page.evaluate(() => window.marked === true).catch(() => true), { timeout: 4000 }).toBe(false);
 });

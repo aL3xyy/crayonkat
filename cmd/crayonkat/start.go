@@ -160,6 +160,9 @@ func explainHistory(err error, path string) error {
 	if backup := update.Backup(path); (errors.Is(err, history.ErrNewer) || history.Damaged(err)) && exists(backup) {
 		return fmt.Errorf("the last update didn't work, and the history from before it couldn't be put back. It's safe in %s. To use it, move %s to another folder, and also the files with the same name and -wal or -shm at the end, if there are any. Then rename the first file to %s and start CrayonKat again. Your monitors and settings stay. Details: %w", backup, path, filepath.Base(path), err)
 	}
+	if history.NoRoom(err) {
+		return fmt.Errorf("the history file %s can't be read or written. The disk is probably full. Free up some space and start CrayonKat again. Nothing was deleted. Details: %w", path, err)
+	}
 	if !history.Damaged(err) {
 		return err
 	}

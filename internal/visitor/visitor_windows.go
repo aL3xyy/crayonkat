@@ -44,7 +44,9 @@ func (thisPC) process(client, server netip.AddrPort) (uint32, error) {
 		family, row, size = windows.AF_INET6, readRow6, rowSize6
 	}
 	buf := make([]byte, 32<<10)
-	for range 5 { // It can grow in between.
+	// It can grow in between. More than half as much again each time, so nobody
+	// can open connections fast enough to keep it from fitting.
+	for range 5 {
 		n := uint32(len(buf))
 		code, _, _ := getExtendedTCPTable.Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n)), 0, family, connections, 0)
 		switch err := windows.Errno(code); err {
@@ -61,7 +63,7 @@ func (thisPC) process(client, server netip.AddrPort) (uint32, error) {
 			}
 			return 0, nil
 		case windows.ERROR_INSUFFICIENT_BUFFER:
-			buf = make([]byte, n+8<<10)
+			buf = make([]byte, n+n/2+8<<10)
 		default:
 			return 0, fmt.Errorf("list the connections: %w", err)
 		}
@@ -126,7 +128,7 @@ func (thisPC) desktopOf(pid uint32) (uint32, bool, error) {
 		var n uint32
 		err := windows.NtQuerySystemInformation(windows.SystemProcessInformation, unsafe.Pointer(&buf[0]), uint32(len(buf)*8), &n)
 		if errors.Is(err, windows.STATUS_INFO_LENGTH_MISMATCH) {
-			buf = make([]uint64, n/8+8<<10)
+			buf = make([]uint64, n/8+n/16+8<<10)
 			continue
 		}
 		if err != nil {

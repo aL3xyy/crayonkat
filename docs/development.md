@@ -37,7 +37,7 @@ To run it yourself, start the test server in one terminal and the scheduler in a
 go build -o bin/ ./cmd/...
 bin/fakeserver                          # answers every request after 500ms
 bin/genmonitors -n 5000 -o load5000.json
-bin/crayonkat -monitors load5000.json > run.log
+bin/crayonkat -monitors load5000.json -addr 127.0.0.1:8081 > run.log
 grep 'msg=lateness' run.log             # one summary per minute
 ```
 

@@ -233,6 +233,23 @@ func TestSettingsFiles(t *testing.T) {
 	}
 }
 
+func TestExplainFullDisk(t *testing.T) {
+	raw, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "small.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	raw.SetMaxOpenConns(1) // The limit is per connection.
+	// SQLite's own way to act as if there's no more space.
+	_, err = raw.Exec("PRAGMA max_page_count = 2; CREATE TABLE a (x); CREATE TABLE b (x); CREATE TABLE c (x)")
+	if err == nil {
+		t.Fatal("everything fit")
+	}
+	if got := explainHistory(err, "crayonkat.db"); !errors.Is(got, err) || !strings.Contains(got.Error(), "probably full") || !strings.Contains(got.Error(), "crayonkat.db") {
+		t.Errorf("got %q", got)
+	}
+}
+
 func TestExplainHistory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "crayonkat.db")
 	if err := os.WriteFile(path, []byte(strings.Repeat("not a database ", 100)), 0o600); err != nil {

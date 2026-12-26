@@ -65,6 +65,14 @@ func TestOutages(t *testing.T) {
 			}},
 			{list(shop), func(w *Writer, at func(int) time.Time) { w.Record(shop, down, at(2)) }},
 		}, []string{"shop 0 - - REFUSED"}},
+		// The failure may have been the internet going away.
+		{"no internet in between", []run{
+			{list(shop), func(w *Writer, at func(int) time.Time) {
+				w.Record(shop, down, at(0))
+				w.Record(shop, probe.Result{Status: probe.StatusUnknown, Reason: probe.ReasonNoInternet}, at(1))
+			}},
+			{list(shop), func(w *Writer, at func(int) time.Time) { w.Record(shop, down, at(2)) }},
+		}, nil},
 		// Nobody looked for an hour, so two failures don't make an outage.
 		{"an old failure doesn't count", []run{
 			{list(shop), func(w *Writer, at func(int) time.Time) { w.Record(shop, down, at(-60)) }},

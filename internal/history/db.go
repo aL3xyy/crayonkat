@@ -31,7 +31,8 @@ const lockTimeout = 5 * time.Second
 
 // DB is an open history file.
 type DB struct {
-	sql *sql.DB
+	sql  *sql.DB
+	path string
 }
 
 // Open opens the history file at path, creates it if it's missing, and
@@ -42,7 +43,7 @@ func Open(ctx context.Context, path string) (*DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open history %s: %w", path, err)
 	}
-	return &DB{sql: db}, nil
+	return &DB{sql: db, path: path}, nil
 }
 
 // Damaged says if err is about a file that isn't a database, or not a whole one
@@ -56,8 +57,23 @@ func Damaged(err error) bool {
 	return code == sqlite3.SQLITE_NOTADB || code == sqlite3.SQLITE_CORRUPT
 }
 
+// NoRoom says if err is about a disk that's full, or can't be read or written.
+// SQLite can't always tell which: on a full disk, its helper file already fails
+// with a plain I/O error.
+func NoRoom(err error) bool {
+	var e *sqlite.Error
+	if !errors.As(err, &e) {
+		return false
+	}
+	code := e.Code() & 0xff
+	return code == sqlite3.SQLITE_FULL || code == sqlite3.SQLITE_IOERR
+}
+
 // ErrNewer is about a file that a newer version of CrayonKat has changed.
 var ErrNewer = errors.New("it was made by a newer version of CrayonKat")
+
+// Path is where the file is.
+func (d *DB) Path() string { return d.path }
 
 // Close closes the file.
 func (d *DB) Close() error { return d.sql.Close() }

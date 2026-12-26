@@ -52,6 +52,7 @@ type admin struct {
 	fusion     Fusion
 	// history is nil without a database.
 	history *history.DB
+	saving  Saving
 	outages lastRead[connection.Outage]
 	played  lastRead[connection.Session]
 	detours lastRead[connection.Session]
@@ -64,7 +65,7 @@ type admin struct {
 }
 
 func newAdmin(store *Store, opts Options) *admin {
-	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, background: opts.Background, dns: opts.DNS, tunnel: opts.Tunnel, connection: opts.Connection, servers: opts.Servers, menu: opts.Menu, history: opts.History, riot: opts.Riot, provider: opts.Provider, near: opts.Near, home: opts.Home, routers: opts.Routers, router: opts.Router, fusion: opts.Fusion, version: opts.Version, folder: opts.Folder, releases: notesFor(opts.Changelog, opts.Version), licenses: opts.Notices != ""}
+	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, background: opts.Background, dns: opts.DNS, tunnel: opts.Tunnel, connection: opts.Connection, servers: opts.Servers, menu: opts.Menu, history: opts.History, saving: opts.Saving, riot: opts.Riot, provider: opts.Provider, near: opts.Near, home: opts.Home, routers: opts.Routers, router: opts.Router, fusion: opts.Fusion, version: opts.Version, folder: opts.Folder, releases: notesFor(opts.Changelog, opts.Version), licenses: opts.Notices != ""}
 }
 
 func (a *admin) handler() http.Handler {
@@ -218,6 +219,11 @@ type adminPage struct {
 	// Offline is when this machine lost the internet, while it has, as a
 	// time of day. Empty while online.
 	Offline string
+	// Unsaved is since when the history can't be saved, as a time of day. Empty
+	// while it can.
+	Unsaved string
+	// HistoryDamaged is the history file, when it's damaged.
+	HistoryDamaged string
 	// AlertsDamaged means that alerts are off because their file was damaged.
 	AlertsDamaged bool
 }
@@ -234,6 +240,14 @@ func (a *admin) list(w http.ResponseWriter, r *http.Request) {
 	if a.internet != nil {
 		if s := a.internet.Status(); s.Offline {
 			p.Offline = words.Clock(s.Since, now, "15:04")
+		}
+	}
+	if a.saving != nil {
+		if since, err := a.saving.Trouble(); err != nil {
+			p.Unsaved = words.Clock(since, now, "15:04")
+			if history.Damaged(err) && a.history != nil {
+				p.HistoryDamaged = a.history.Path()
+			}
 		}
 	}
 	p.AlertsDamaged = a.alerts != nil && a.alerts.Damaged()

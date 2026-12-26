@@ -1,13 +1,19 @@
 package status
 
 import (
+	"errors"
+	"html"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/aL3xyy/crayonkat/internal/history"
 	"github.com/aL3xyy/crayonkat/internal/online"
+	"github.com/aL3xyy/crayonkat/internal/words"
 )
 
 // fakeInternet stands in for online.Checker.
@@ -84,7 +90,7 @@ func TestOfflineLine(t *testing.T) {
 	since := time.Now().Add(-5 * time.Minute)
 	off := &fakeInternet{status: online.Status{On: true, Offline: true, Since: since}}
 	body := do(internetServer(t, off), "GET", "/admin", nil).Body.String()
-	if want := "CrayonKat hasn't reached the internet since " + since.Format("15:04"); !strings.Contains(body, want) {
+	if want := "CrayonKat hasn't reached the internet since " + words.Clock(since, time.Now(), "15:04"); !strings.Contains(body, want) {
 		t.Errorf("dashboard is missing %q", want)
 	}
 	if body := do(internetServer(t, off), "GET", "/", nil).Body.String(); strings.Contains(body, "reached the internet since") {
@@ -93,5 +99,52 @@ func TestOfflineLine(t *testing.T) {
 	on := &fakeInternet{status: online.Status{On: true}}
 	if body := do(internetServer(t, on), "GET", "/admin", nil).Body.String(); strings.Contains(body, "reached the internet since") {
 		t.Error("online, but the dashboard shows the offline line")
+	}
+}
+
+type fakeSaving struct {
+	since time.Time
+	err   error
+}
+
+func (f fakeSaving) Trouble() (time.Time, error) { return f.since, f.err }
+
+func TestUnsavedLine(t *testing.T) {
+	const line = "history hasn&#39;t been saved since"
+	file := filepath.Join(t.TempDir(), "damaged.db")
+	if err := os.WriteFile(file, []byte(strings.Repeat("not a database ", 100)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, damaged := history.Open(t.Context(), file)
+	db, err := history.Open(t.Context(), filepath.Join(t.TempDir(), "crayonkat.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	since := time.Now().Add(-5 * time.Minute)
+	tests := []struct {
+		name          string
+		saving        fakeSaving
+		want, wantNot string
+	}{
+		{"fine", fakeSaving{}, "", line},
+		{"disk full", fakeSaving{since, errors.New("disk full")}, "enough free space", "is damaged"},
+		{"damaged", fakeSaving{since, damaged}, "crayonkat.db is damaged", "enough free space"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := NewMonitors("", nil, nil)
+			h := Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), History: db, Saving: tt.saving})
+			body := html.UnescapeString(do(h, "GET", "/admin", nil).Body.String())
+			if tt.want != "" && (!strings.Contains(body, tt.want) || !strings.Contains(body, html.UnescapeString(line))) {
+				t.Errorf("missing %q", tt.want)
+			}
+			if strings.Contains(body, html.UnescapeString(tt.wantNot)) {
+				t.Errorf("shows %q", tt.wantNot)
+			}
+			if body := visit(h, "/", "").Body.String(); strings.Contains(body, "been saved since") {
+				t.Error("strangers can see it")
+			}
+		})
 	}
 }

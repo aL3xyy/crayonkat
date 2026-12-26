@@ -275,6 +275,7 @@ func TestLookUpTimeFast(t *testing.T) {
 // that's no network problem.
 func TestCheckupTunnelBlocksHome(t *testing.T) {
 	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		w.lookUp = func(context.Context, string) (time.Duration, error) { return 20 * time.Millisecond, nil }
 		n.set(func() { n.tunnel, n.refused = true, map[netip.Addr]bool{homeRouter: true} })
 		time.Sleep(20 * time.Second)
 		c, err := w.Checkup(t.Context(), false, func(Step) {})

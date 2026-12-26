@@ -23,6 +23,9 @@ const (
 	queueSize = 4096
 	// A full disk shouldn't be filled further by its own error messages.
 	logEvery = time.Minute
+	// How long saves have to fail before Trouble says so. A backup or an
+	// antivirus can block the file for a moment.
+	troubleAfter = time.Minute
 	// How often old history is deleted.
 	cleanEvery = time.Hour
 )
@@ -65,6 +68,9 @@ type Writer struct {
 	changes  []change      // Not in the file yet.
 	onOutage func(OutageEvent)
 	onCert   func(CertEvent)
+	trouble  error     // Why the last save failed, nil once one worked.
+	failing  time.Time // The first save that failed since one worked.
+	failed   time.Time // The last one.
 
 	queue  chan check
 	full   atomic.Int64 // Checks dropped because the queue was full.
@@ -95,7 +101,7 @@ func startWriter(ctx context.Context, d disk, monitors []scheduler.Monitor) (*Wr
 		onOutage: func(OutageEvent) {}, onCert: func(CertEvent) {}}
 	w.SetMonitors(monitors, scheduler.Rename{})
 	// Saved right here, so a file that can't be written is a startup error.
-	if err := w.flushChanges(ctx); err != nil {
+	if _, err := w.flushChanges(ctx); err != nil {
 		return nil, fmt.Errorf("start history: %w", err)
 	}
 	if err := w.resume(ctx, monitors, time.Now()); err != nil {
@@ -246,11 +252,12 @@ func (w *Writer) run(ctx context.Context) {
 	var cleaned int64       // The last monitor this round of cleaning got to.
 	nextClean := time.Now() // Right away: the program may not run for an hour.
 	flush := func() (ok bool) {
-		err := w.flush(ctx, batch)
+		saved, err := w.flush(ctx, batch)
 		if err != nil {
 			lost.failed += int64(len(batch))
 			lost.err = err
 		}
+		w.note(saved, err)
 		batch = batch[:0]
 		lost.full += w.full.Swap(0)
 		return err == nil
@@ -283,35 +290,62 @@ func (w *Writer) run(ctx context.Context) {
 	}
 }
 
-// flush saves the changes and then the checks, which need the rows that new
-// monitors get.
-func (w *Writer) flush(ctx context.Context, checks []check) error {
-	if err := w.flushChanges(ctx); err != nil {
-		return err
+// note keeps what Trouble says up to date. A round with nothing to save proves
+// nothing.
+func (w *Writer) note(saved bool, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	switch {
+	case err != nil:
+		w.failed = time.Now()
+		if w.trouble == nil {
+			w.failing = w.failed
+		}
+		w.trouble = err
+	case saved:
+		w.trouble = nil
 	}
-	if len(checks) == 0 {
-		return nil
-	}
-	return w.disk.saveChecks(ctx, checks)
 }
 
-// flushChanges saves the list changes and outages. Unlike checks, they're kept
-// when that fails.
-func (w *Writer) flushChanges(ctx context.Context) error {
+// Trouble says since when nothing could be saved, and why. The error is nil
+// while saving works, and after a single save that failed: with one check a day
+// it can take that long until the next one shows if it's over.
+func (w *Writer) Trouble() (since time.Time, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.trouble == nil || w.failed.Sub(w.failing) < troubleAfter {
+		return time.Time{}, nil
+	}
+	return w.failing, w.trouble
+}
+
+// flush saves the changes and then the checks, which need the rows that new
+// monitors get. It says if there was anything to save.
+func (w *Writer) flush(ctx context.Context, checks []check) (saved bool, err error) {
+	changed, err := w.flushChanges(ctx)
+	if err != nil || len(checks) == 0 {
+		return changed, err
+	}
+	return true, w.disk.saveChecks(ctx, checks)
+}
+
+// flushChanges saves the list changes and outages, if there are any. Unlike
+// checks, they're kept when that fails.
+func (w *Writer) flushChanges(ctx context.Context) (saved bool, err error) {
 	w.mu.Lock()
 	changes := w.changes
 	w.mu.Unlock()
 	if len(changes) == 0 {
-		return nil
+		return false, nil
 	}
 	if err := w.disk.saveChanges(ctx, changes); err != nil {
-		return fmt.Errorf("save changes: %w", err)
+		return false, fmt.Errorf("save changes: %w", err)
 	}
 	// More can have come in during the save.
 	w.mu.Lock()
 	w.changes = w.changes[len(changes):]
 	w.mu.Unlock()
-	return nil
+	return true, nil
 }
 
 // listed returns the ids of the monitors in the list.

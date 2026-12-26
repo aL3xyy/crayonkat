@@ -91,10 +91,11 @@
 // Refresh every 30 seconds, but never while a row is open (it would snap
 // shut), a page of the sidebar is dragged or the tab is hidden. A skipped
 // reload happens as soon as the row closes or the tab comes back, and after
-// a drag with the next one.
+// a drag with the next one. Only the rows count: the settings are in the page
+// too, and the newest release notes in there are always open.
 (function(){
   var due=false;
-  function reload(){if(due&&!document.hidden&&!document.querySelector("details[open],dialog[open],:popover-open,[data-installing],.sorting"))location.reload();}
+  function reload(){if(due&&!document.hidden&&!document.querySelector(".row[open],dialog[open],:popover-open,[data-installing],.sorting"))location.reload();}
   setInterval(function(){due=true;reload();},30000);
   document.addEventListener("toggle",reload,true);
   document.addEventListener("visibilitychange",reload);

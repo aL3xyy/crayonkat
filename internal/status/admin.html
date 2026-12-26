@@ -5,6 +5,9 @@
 <body>
 {{template "top" .Nav}}
 <main class="wrap">
+  {{with .Unsaved}}
+  <p class="card notice" role="status">Your history hasn't been saved since {{.}}. Your sites are still checked, and alerts still work. {{if $.HistoryDamaged}}The file {{$.HistoryDamaged}} is damaged. To save again, quit CrayonKat, move this file to another folder, and open CrayonKat again. The history then starts empty. Your monitors and settings stay.{{else}}The disk may be full, so check if there is enough free space.{{end}}</p>
+  {{end}}
   {{with .Offline}}
   <p class="card notice" role="status">CrayonKat hasn't reached the internet since {{.}}. Until it's back, checks without an answer show “No internet”.</p>
   {{end}}

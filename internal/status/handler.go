@@ -62,6 +62,9 @@ type Options struct {
 	// History adds long-term uptime, outages and a 24-hour chart to the
 	// details pages.
 	History *history.DB
+	// Saving says if checks can't be saved, for a line in the dashboard. Nil
+	// means nobody knows.
+	Saving Saving
 	// Version and Folder, where everything is saved, show up in the dashboard.
 	Version, Folder string
 	// Changelog is CHANGELOG.md, for the release notes in the settings.
@@ -108,6 +111,11 @@ type Options struct {
 	// Menu has the pages pinned to the top, and if the cat is shown. Nil means the usual ones, and
 	// changes last until CrayonKat stops.
 	Menu *Menu
+}
+
+// Saving is what the dashboard needs from history.Writer.
+type Saving interface {
+	Trouble() (since time.Time, err error)
 }
 
 // Internet is what the dashboard needs from online.Checker.
@@ -233,10 +241,18 @@ func Handler(store *Store, opts Options) http.Handler {
 		a = newAdmin(store, opts)
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+	statusPage := func(n nav) page {
 		p := buildPage(store.Snapshot(), time.Now(), opts.ShowLinks)
-		p.Nav, p.Cat = a.publicNav(w, r), opts.Menu.cat(drawing)
-		render(w, "status", p, http.StatusOK)
+		p.Nav, p.Cat = n, opts.Menu.cat(drawing)
+		return p
+	}
+	var strangers shared
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		if a != nil && fromThisMachine(r) {
+			render(w, "status", statusPage(a.publicNav(w, r)), http.StatusOK)
+			return
+		}
+		strangers.serve(w, r, func() ([]byte, error) { return build("status", statusPage(nav{})) })
 	})
 	mux.HandleFunc("GET /m/{name}", detailHandler(store, opts, a))
 	mux.HandleFunc("GET /fonts/{file}", func(w http.ResponseWriter, r *http.Request) {
@@ -259,6 +275,9 @@ func Handler(store *Store, opts Options) http.Handler {
 		mux.Handle("/admin", h)
 		mux.Handle("/admin/", h)
 	}
+	if a != nil {
+		return ownName(mux)
+	}
 	return mux
 }
 
@@ -272,19 +291,32 @@ func (a *admin) publicNav(w http.ResponseWriter, r *http.Request) nav {
 	return a.nav(r, "status")
 }
 
-// render runs a template into a buffer first. If it fails halfway, the
-// visitor gets a clean 500 instead of half a page marked 200 OK.
+// render answers with a page.
 func render(w http.ResponseWriter, name string, data any, code int) {
-	var buf bytes.Buffer
-	if err := templates.ExecuteTemplate(&buf, name, data); err != nil {
-		slog.Error("render page", "page", name, "err", err)
+	page, err := build(name, data)
+	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	send(w, page, code)
+}
+
+// build runs a template into memory first. If it fails halfway, the visitor
+// gets a clean 500 instead of half a page marked 200 OK.
+func build(name string, data any) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := templates.ExecuteTemplate(&buf, name, data); err != nil {
+		slog.Error("render page", "page", name, "err", err)
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func send(w http.ResponseWriter, page []byte, code int) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	// A second CrayonKat on this machine looks for it, to tell who has the port.
 	w.Header().Set("Server", "CrayonKat")
 	w.WriteHeader(code)
 	// A failed write only means the visitor went away; nothing to do.
-	_, _ = buf.WriteTo(w)
+	_, _ = w.Write(page)
 }

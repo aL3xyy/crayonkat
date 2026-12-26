@@ -339,3 +339,65 @@ func sumOf(t *testing.T, log, key string) int {
 	}
 	return total
 }
+
+func TestTrouble(t *testing.T) {
+	captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		var broken error
+		disk := &fakeDisk{}
+		disk.save = func(context.Context) error {
+			disk.mu.Lock()
+			defer disk.mu.Unlock()
+			return broken
+		}
+		set := func(err error) { disk.mu.Lock(); broken = err; disk.mu.Unlock() }
+		w := startFake(t, t.Context(), disk)
+		save := func(times int) {
+			for range times {
+				w.Record(shop, up, time.Now())
+				time.Sleep(saveEvery)
+				synctest.Wait()
+			}
+		}
+		wait := func(d time.Duration) { time.Sleep(d); synctest.Wait() }
+		check := func(when string, want error) {
+			t.Helper()
+			if _, err := w.Trouble(); err != want {
+				t.Errorf("%s: got %v, want %v", when, err, want)
+			}
+		}
+		full := errors.New("disk full")
+
+		save(1)
+		check("all is fine", nil)
+		// A backup can block the file for a moment. With one check an hour,
+		// nothing is saved for a long time after that, and nothing is wrong.
+		set(full)
+		save(1)
+		wait(time.Hour)
+		check("one failed save, an hour ago", nil)
+		save(1)
+		check("the next one failed too", full)
+		set(nil)
+		wait(saveEvery)
+		check("nothing was saved since", full)
+		save(1)
+		check("saved again", nil)
+
+		set(full)
+		first := time.Now()
+		save(int(3 * troubleAfter / saveEvery))
+		if since, err := w.Trouble(); err != full || since.Sub(first) > saveEvery {
+			t.Errorf("since %v, %v, want since the first one, %v", since, err, first)
+		}
+		// A change to the list reaches the file as well.
+		set(nil)
+		w.SetMonitors(nil, scheduler.Rename{})
+		w.SetMonitors(list(blog), scheduler.Rename{})
+		wait(saveEvery)
+		check("a change was saved", nil)
+		if err := w.Stop(t.Context()); err != nil {
+			t.Error(err)
+		}
+	})
+}

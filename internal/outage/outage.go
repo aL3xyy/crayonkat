@@ -39,7 +39,8 @@ func Open(since time.Time, reason probe.Reason) State {
 // Next returns the state after one more check, and what that check changed.
 //
 // UP and DEGRADED both mean the site answered. UNKNOWN says nothing about the
-// site, so it changes nothing, not even the count.
+// site, so it changes nothing, not even the count. Only without internet the
+// count starts over: a failure from before that was often the first sign of it.
 func (s State) Next(status probe.Status, reason probe.Reason, at time.Time) (State, Event) {
 	switch status {
 	case probe.StatusDown:
@@ -58,6 +59,9 @@ func (s State) Next(status probe.Status, reason probe.Reason, at time.Time) (Sta
 		}
 		return State{}, None
 	default:
+		if reason == probe.ReasonNoInternet && !s.Down {
+			return State{}, None
+		}
 		return s, None
 	}
 }

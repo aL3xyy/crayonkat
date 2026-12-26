@@ -245,6 +245,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 	opts := status.Options{
 		ShowLinks: *showLinks,
 		History:   db,
+		Saving:    writer,
 		Version:   version(),
 		Changelog: crayonkat.Changelog,
 		Notices:   crayonkat.Notices,

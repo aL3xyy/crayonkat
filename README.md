@@ -175,11 +175,10 @@ Or run it on a server with Docker: `cp monitors.example.json monitors.json`, the
 
 ### What's next
 
-CrayonKat is early, but it works today. Coming next:
+Coming next:
 
 - A finished Docker image to download, so a server doesn't have to build it
 - Alerts by email
-- Release notes in the settings, from v1.0.0 on
 
 ## License and thanks
 
