@@ -18,6 +18,7 @@ import (
 	"github.com/aL3xyy/crayonkat/internal/probe"
 	"github.com/aL3xyy/crayonkat/internal/scheduler"
 	"github.com/aL3xyy/crayonkat/internal/update"
+	"github.com/aL3xyy/crayonkat/internal/visitor"
 )
 
 // start says how CrayonKat was started.
@@ -163,6 +164,22 @@ func explainHistory(err error, path string) error {
 		return err
 	}
 	return fmt.Errorf("the history file %s is damaged. CrayonKat hasn't deleted it. To start with an empty history, move this file to another folder and start CrayonKat again. Your monitors and settings stay. Details: %w", path, err)
+}
+
+// newServer is the web server for all pages.
+func newServer(pages http.Handler) *http.Server {
+	return &http.Server{
+		Handler: pages,
+		// So the dashboard can tell the other accounts on this PC apart.
+		ConnContext: visitor.Remember,
+		// Timeouts so a slow or stuck client can't hold a connection forever.
+		// ReadTimeout ends once a request is here completely, so it doesn't stop
+		// the tests on the Connection page, which take longer.
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       time.Minute,
+	}
 }
 
 // heldPort stays taken when the server closes it, until release. The last

@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +26,7 @@ type fakeConnection struct {
 	err    error
 	addErr []error       // What Add says, one after the other.
 	done   []string      // What was asked of it.
-	slow   time.Duration // How long Try takes.
+	slow   time.Duration // How long the tests take.
 
 	cantPing bool
 	pinged   []servers.Server // What Once was asked for.
@@ -66,7 +68,20 @@ func (f *fakeConnection) SetGoogle(on bool) error {
 	return f.err
 }
 
-func (f *fakeConnection) CheckWay(_ context.Context, id string, full bool) error {
+// wait takes as long as a real test, or until nobody waits for the answer.
+func (f *fakeConnection) wait(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(f.slow):
+		return nil
+	}
+}
+
+func (f *fakeConnection) CheckWay(ctx context.Context, id string, full bool) error {
+	if err := f.wait(ctx); err != nil {
+		return err
+	}
 	f.done = append(f.done, fmt.Sprint("way ", id, " ", full))
 	return f.err
 }
@@ -76,8 +91,10 @@ func (f *fakeConnection) Once(_ context.Context, list []servers.Server) (map[str
 	return map[string]time.Duration{"cs2-mumbai": 40600 * time.Microsecond}, f.err
 }
 
-func (f *fakeConnection) Try(_ context.Context, list []servers.Server) ([]connection.Trial, error) {
-	time.Sleep(f.slow)
+func (f *fakeConnection) Try(ctx context.Context, list []servers.Server) ([]connection.Trial, error) {
+	if err := f.wait(ctx); err != nil {
+		return nil, err
+	}
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -88,7 +105,10 @@ func (f *fakeConnection) Try(_ context.Context, list []servers.Server) ([]connec
 	return trials, nil
 }
 
-func (f *fakeConnection) Checkup(_ context.Context, busy bool, step func(connection.Step)) (connection.Checkup, error) {
+func (f *fakeConnection) Checkup(ctx context.Context, busy bool, step func(connection.Step)) (connection.Checkup, error) {
+	if err := f.wait(ctx); err != nil {
+		return connection.Checkup{}, err
+	}
 	if errors.Is(f.err, connection.ErrBusy) {
 		return connection.Checkup{}, f.err
 	}
@@ -402,21 +422,57 @@ func TestGameTest(t *testing.T) {
 	}
 }
 
-// The web server cuts answers off after a while. A test takes longer than that.
-func TestGameTestGetsMoreTime(t *testing.T) {
+// The web server gives a request only a while, to arrive and to be answered.
+// These take longer than that.
+func TestSlowTestsGetMoreTime(t *testing.T) {
+	const limit = 200 * time.Millisecond
 	m, _, _ := newTestMonitors(t)
-	c := &fakeConnection{status: connection.Status{On: true}, slow: 300 * time.Millisecond}
+	c := &fakeConnection{status: connection.Status{On: true}, checkup: goodCheckup(), slow: 3 * limit}
 	srv := httptest.NewUnstartedServer(Handler(NewStore(nil), Options{Monitors: m, Alerts: newTestControl(t, ""), Connection: c, Servers: &fakeServers{}}))
-	srv.Config.WriteTimeout = 100 * time.Millisecond
+	srv.Config.ReadTimeout, srv.Config.WriteTimeout = limit, limit
+	// Without it, the read limit counts for idle connections too, and one could
+	// be closed just when the next test uses it.
+	srv.Config.IdleTimeout = time.Minute
 	srv.Start()
 	defer srv.Close()
-	resp, err := http.PostForm(srv.URL+"/admin/connection/test", url.Values{"game": {"CS2"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if body, err := io.ReadAll(resp.Body); err != nil || resp.StatusCode != 200 || !strings.Contains(string(body), "Smooth on Mumbai") {
-		t.Errorf("code %d, err %v, body %q", resp.StatusCode, err, body)
+	client := srv.Client()
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	for _, tt := range []struct {
+		path string
+		form url.Values
+		code int
+		want string
+	}{
+		{"test", url.Values{"game": {"CS2"}}, 200, "Smooth on Mumbai"},
+		{"checkup", url.Values{"busy": {"1"}}, 200, "Grade A"},
+		{"way", url.Values{"id": {"cs2-mumbai"}}, 303, ""},
+	} {
+		t.Run(tt.path, func(t *testing.T) {
+			resp, err := client.PostForm(srv.URL+"/admin/connection/"+tt.path, tt.form)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			if body, err := io.ReadAll(resp.Body); err != nil || resp.StatusCode != tt.code || !strings.Contains(string(body), tt.want) {
+				t.Errorf("code %d, err %v, body %q", resp.StatusCode, err, body)
+			}
+		})
+		t.Run(tt.path+" without its form", func(t *testing.T) {
+			conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			if _, err := fmt.Fprintf(conn, "POST /admin/connection/%s HTTP/1.1\r\nHost: %s\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 1000\r\n\r\n", tt.path, srv.Listener.Addr()); err != nil {
+				t.Fatal(err)
+			}
+			if err := conn.SetReadDeadline(time.Now().Add(10 * limit)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := io.Copy(io.Discard, conn); errors.Is(err, os.ErrDeadlineExceeded) {
+				t.Error("the connection is still open")
+			}
+		})
 	}
 }
 

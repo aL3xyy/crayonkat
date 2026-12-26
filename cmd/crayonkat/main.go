@@ -332,15 +332,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 			return nil
 		})
 	}
-	srv := &http.Server{
-		Handler: status.Handler(store, opts),
-		// So the dashboard can tell the other accounts on this PC apart.
-		ConnContext: visitor.Remember,
-		// Timeouts so a slow or stuck client can't hold a connection forever.
-		ReadHeaderTimeout: 5 * time.Second,
-		WriteTimeout:      10 * time.Second,
-		IdleTimeout:       time.Minute,
-	}
+	srv := newServer(status.Handler(store, opts))
 	go func() {
 		if err := srv.Serve(visitors); !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("status page stopped", "err", err)
