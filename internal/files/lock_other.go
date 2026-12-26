@@ -15,3 +15,6 @@ func lock(f *os.File) error {
 	}
 	return err
 }
+
+// blocked is only for Windows. Here an open file can be replaced.
+func blocked(error) bool { return false }

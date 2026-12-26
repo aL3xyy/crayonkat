@@ -1,9 +1,14 @@
 package connection
 
 import (
+	"bytes"
 	"fmt"
+	"log/slog"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -299,6 +304,53 @@ func withTF2(w *Watch) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.list = append(c.list, servers.Server{ID: "tf2-singapore", Game: "TF2", Addresses: []netip.Addr{singapore}})
+}
+
+// Each try to save can wait for a blocked file, and no ping is written down
+// meanwhile. So a game that runs for hours can't try it at every look.
+func TestGameServerNotSaved(t *testing.T) {
+	onFakeTime(t, func(t *testing.T, w *Watch, n *fakeNet) {
+		withTF2(w)
+		if err := w.Add("tf2-singapore"); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Pick("cs2-mumbai"); err != nil {
+			t.Fatal(err)
+		}
+		// Its folder is missing. A blocked file would be waited for with the lock
+		// held, and the fake time stands still while anyone waits for a lock.
+		w.mu.Lock()
+		w.path = filepath.Join(t.TempDir(), "missing", "connection.json")
+		w.mu.Unlock()
+		var log bytes.Buffer
+		old := slog.Default()
+		defer slog.SetDefault(old)
+		slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+		tries := func() int {
+			w.mu.Lock() // It's held while a try is logged.
+			defer w.mu.Unlock()
+			return strings.Count(log.String(), "switch to the server of a game")
+		}
+
+		n.play("TF2")
+		time.Sleep(10 * time.Minute)
+		if got := tries(); got != addTries {
+			t.Errorf("tried %d times in 10 minutes, want %d", got, addTries)
+		}
+
+		// The next game gets its tries again, and one that works is enough.
+		n.play()
+		time.Sleep(30 * time.Second)
+		n.play("TF2")
+		time.Sleep(30 * time.Second)
+		if err := os.Mkdir(filepath.Dir(w.path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(90 * time.Second)
+		if id, _ := pickedNow(w); id != "tf2-singapore" {
+			t.Errorf("picked %q once it could be saved", id)
+		}
+	})
 }
 
 // CS2 stays open in the background.

@@ -286,7 +286,7 @@ func putBack(before map[string][]byte) error {
 		if now, err := os.ReadFile(path); err == nil && bytes.Equal(now, data) {
 			continue
 		}
-		errs = append(errs, patiently(func() error { return files.Replace(path, data) }))
+		errs = append(errs, files.Replace(path, data)) // It waits for a blocked file by itself.
 	}
 	return errors.Join(errs...)
 }

@@ -4,6 +4,7 @@ package files
 import (
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // Replace writes data to path so a crash can't leave half a file. It goes to
@@ -40,11 +41,25 @@ func Replace(path string, data []byte) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
+	if err := rename(tmp.Name(), path); err != nil {
 		return err
 	}
 	syncDir(filepath.Dir(path))
 	return nil
+}
+
+// rename tries for up to 2 seconds while another program blocks one of the
+// files. On Windows an antivirus or a backup can do that, mostly for a few
+// milliseconds. Callers can hold a lock meanwhile, so it doesn't wait longer.
+func rename(from, to string) error {
+	end := time.Now().Add(2 * time.Second)
+	for wait := 5 * time.Millisecond; ; wait = min(2*wait, 100*time.Millisecond) {
+		err := os.Rename(from, to)
+		if err == nil || !blocked(err) || time.Now().After(end) {
+			return err
+		}
+		time.Sleep(wait)
+	}
 }
 
 // syncDir flushes the folder itself, so the rename (a change to the folder)

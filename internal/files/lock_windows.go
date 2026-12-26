@@ -15,3 +15,8 @@ func lock(f *os.File) error {
 	}
 	return err
 }
+
+// blocked says if err can be because another program has the file open.
+func blocked(err error) bool {
+	return errors.Is(err, windows.ERROR_ACCESS_DENIED) || errors.Is(err, windows.ERROR_SHARING_VIOLATION)
+}

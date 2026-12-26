@@ -25,7 +25,7 @@ const (
 	// crashed at the start, or was opened by accident.
 	shortest = 60
 	// addAgain and addTries are for when no server answers, like with WiFi
-	// that isn't up yet.
+	// that isn't up yet. Also for when switching to the server can't be saved.
 	addAgain = 60
 	addTries = 5
 	// spikeOver is how much more than usual a ping has to take to be a spike.
@@ -57,6 +57,8 @@ type playing struct {
 	saved       int64
 	tried       int64 // When it last looked for a server to add.
 	tries       int
+	pickedAt    int64 // The same for switching to the one it has.
+	pickTries   int
 	wayAt       int64 // When the way was last checked, and the spikes until then.
 	waySpikes   int
 	detour      Detour
@@ -233,7 +235,10 @@ func (w *Watch) saw(ctx context.Context, games []string) (needsServer string) {
 	}
 	// Only while the session has none: someone who picks another one while
 	// playing means it.
-	if id := w.serverFor(p.game); p.server == "" && id != "" && id != w.saved.Picked {
+	if id := w.serverFor(p.game); p.server == "" && id != "" && id != w.saved.Picked &&
+		p.pickTries < addTries && now-p.pickedAt >= addAgain {
+		p.pickedAt = now
+		p.pickTries++
 		if err := w.pick(id); err != nil {
 			slog.Warn("switch to the server of a game", "err", err)
 		}
