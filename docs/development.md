@@ -51,6 +51,10 @@ The tests don't need internet. They start real servers on `127.0.0.1` and cause 
 
 The script inside the pages has browser tests of its own: they open the real app in Chromium and click, drag and reload like a person would. How to set them up and run them: [e2e/README.md](../e2e/README.md).
 
+## Licenses of others
+
+`THIRD_PARTY_NOTICES.txt` has the licenses of everything from others in CrayonKat. It's built into the program, and Settings > Updates links to it. After adding or updating a dependency, run `go generate .`, and a test fails if you forget. Something copied into the repository also needs a line in `cmd/makenotices`.
+
 ## Making a release
 
 Only on the laptop with the release key (`~/.crayonkat-keys/release`, or set `CRAYONKAT_KEY`). Needs [GoReleaser](https://goreleaser.com/), the [GitHub CLI](https://cli.github.com/), logged in, and [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 or newer for the Windows setup. On Windows, run it from Git Bash.

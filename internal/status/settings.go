@@ -50,6 +50,8 @@ type settingsMenu struct {
 	Questions []questionGroup
 	// Background is false without a window of its own, like on a server.
 	Background, BackgroundOn bool
+	// Licenses is true if there's a page with those of others.
+	Licenses bool
 }
 
 // releaseNotes is a version in the settings.
@@ -81,7 +83,7 @@ func notesFor(changelog, running string) []releaseNotes {
 }
 
 func (a *admin) settings(r *http.Request) *settingsMenu {
-	m := &settingsMenu{Back: "/admin", Version: a.version, Releases: a.releases, Windows: runtime.GOOS == "windows", Cat: a.menu.HasCat()}
+	m := &settingsMenu{Back: "/admin", Version: a.version, Releases: a.releases, Windows: runtime.GOOS == "windows", Cat: a.menu.HasCat(), Licenses: a.licenses}
 	// A page shown after a POST, like a form with a mistake in it, has no
 	// address of its own to come back to.
 	if r.Method == http.MethodGet {

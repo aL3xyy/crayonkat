@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/aL3xyy/crayonkat/internal/alert"
@@ -65,6 +66,8 @@ type Options struct {
 	Version, Folder string
 	// Changelog is CHANGELOG.md, for the release notes in the settings.
 	Changelog string
+	// Notices are the licenses of what CrayonKat contains from others.
+	Notices string
 	// Updates fills the settings: the switch, Check now, and the popup
 	// when a newer release is out. Nil for a build between tags, which
 	// never looks.
@@ -243,6 +246,14 @@ func Handler(store *Store, opts Options) http.Handler {
 		http.ServeFileFS(w, r, fontFiles, "fonts/"+r.PathValue("file"))
 	})
 	mux.HandleFunc("GET /pictures/{file}", opts.Pictures.serve)
+	// For everyone, because it's the same text in every copy. It has no version
+	// numbers, which a stranger could use to look for known holes.
+	if opts.Notices != "" {
+		mux.HandleFunc("GET /licenses", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			http.ServeContent(w, r, "", time.Time{}, strings.NewReader(opts.Notices))
+		})
+	}
 	if a != nil {
 		h := a.handler()
 		mux.Handle("/admin", h)

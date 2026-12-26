@@ -247,6 +247,7 @@ func run(how start, updated update.Started) (next func() error, err error) {
 		History:   db,
 		Version:   version(),
 		Changelog: crayonkat.Changelog,
+		Notices:   crayonkat.Notices,
 		Folder:    filepath.Dir(file),
 		Pictures:  status.Pictures(filepath.Join(filepath.Dir(file), "crayonkat-pictures")),
 		Menu:      status.NewMenu(filepath.Join(filepath.Dir(file), "crayonkat-menu.json")),

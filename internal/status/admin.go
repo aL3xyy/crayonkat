@@ -60,10 +60,11 @@ type admin struct {
 
 	version, folder string
 	releases        []releaseNotes
+	licenses        bool
 }
 
 func newAdmin(store *Store, opts Options) *admin {
-	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, background: opts.Background, dns: opts.DNS, tunnel: opts.Tunnel, connection: opts.Connection, servers: opts.Servers, menu: opts.Menu, history: opts.History, riot: opts.Riot, provider: opts.Provider, near: opts.Near, home: opts.Home, routers: opts.Routers, router: opts.Router, fusion: opts.Fusion, version: opts.Version, folder: opts.Folder, releases: notesFor(opts.Changelog, opts.Version)}
+	return &admin{store: store, monitors: opts.Monitors, pictures: opts.Pictures, alerts: opts.Alerts, updates: opts.Updates, install: opts.Install, internet: opts.Internet, background: opts.Background, dns: opts.DNS, tunnel: opts.Tunnel, connection: opts.Connection, servers: opts.Servers, menu: opts.Menu, history: opts.History, riot: opts.Riot, provider: opts.Provider, near: opts.Near, home: opts.Home, routers: opts.Routers, router: opts.Router, fusion: opts.Fusion, version: opts.Version, folder: opts.Folder, releases: notesFor(opts.Changelog, opts.Version), licenses: opts.Notices != ""}
 }
 
 func (a *admin) handler() http.Handler {

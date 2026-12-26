@@ -1,4 +1,6 @@
 // The settings window.
+const fs = require('fs');
+const path = require('path');
 const { test, expect } = require('@playwright/test');
 
 test('the release notes list the versions and fold', async ({ page }) => {
@@ -135,4 +137,23 @@ test('the picture on Net Fusion is not drawn behind another program', async ({ p
   }, front);
   expect(await count(true)).toBeGreaterThan(20);
   expect(await count(false)).toBeLessThanOrEqual(3);
+});
+
+// The app's window has no back button, so a page without a menu would be a dead end.
+test('in the app window the licenses open in the browser', async ({ page }) => {
+  const source = fs.readFileSync(path.join(__dirname, '../../cmd/crayonkat/window_windows.go'), 'utf8');
+  const script = source.match(/const windowScript = `([^`]*)`/)[1];
+  await page.addInitScript(() => {
+    window.opened = [];
+    window.crayonkatOpen = (url) => window.opened.push(url);
+    window.crayonkatAt = window.crayonkatDark = () => {};
+    window.crayonkatActive = async () => true;
+    window.crayonkatMinimized = async () => false;
+  });
+  await page.addInitScript(script);
+  await page.goto('/admin');
+  await page.locator('[popovertarget="settings"]:visible').first().click();
+  await page.locator('.set-tab', { hasText: 'Updates' }).click();
+  await page.getByRole('link', { name: 'View the open-source licenses' }).click();
+  await expect.poll(() => page.evaluate(() => [location.pathname, ...(window.opened || []).map((u) => new URL(u).pathname)])).toEqual(['/admin', '/licenses']);
 });

@@ -163,6 +163,7 @@ func showPage(ctx context.Context, t *tray, data string, last *string, ready fun
 
 // windowScript runs in every page before its own scripts. Links to other sites
 // open in the real browser, where people have their logins and an address bar.
+// So does a page of ours without a menu (data-browser): this window has no way back.
 // Everything else stays in this one window. The title bar follows the theme of
 // the page. And WebView2 doesn't notice when the window is minimized or hidden, so
 // document.hidden gets its answer from here. The pages stop asking for new
@@ -172,7 +173,7 @@ const windowScript = `
   function link(e){
     var a=e.target.closest&&e.target.closest("a[href]");
     if(!a||e.button>1)return;
-    if(a.origin!==location.origin){e.preventDefault();crayonkatOpen(a.href);return;}
+    if(a.origin!==location.origin||a.hasAttribute("data-browser")){e.preventDefault();crayonkatOpen(a.href);return;}
     if(e.button===1||e.ctrlKey||e.shiftKey||a.target==="_blank"){e.preventDefault();location.href=a.href;}
   }
   addEventListener("click",link,true);

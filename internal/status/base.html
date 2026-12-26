@@ -1100,6 +1100,9 @@ settings-script then sends them without leaving the page. */}}
   {{else}}
   <p class="set-row dim">This version doesn't check for updates.</p>
   {{end}}
+  {{if .Licenses}}
+  <div class="set-row"><span><b>Open-source licenses</b><span class="dim">Lists the software from others that CrayonKat contains, and their licenses.</span></span><a class="btn btn-ghost btn-sm" href="/licenses" target="_blank" rel="noopener" data-browser aria-label="View the open-source licenses">View</a></div>
+  {{end}}
   </section>
   {{if .Releases}}<section data-pane="notes">
   <h3>Release notes</h3>
